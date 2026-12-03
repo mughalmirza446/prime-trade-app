@@ -27,7 +27,7 @@ GitHub Actions workflow .github/workflows/android-apk.yml، android-apk-build br
 ## موجودہ Build کی واضح حدود
 - اس ابتدائی APK میں موجودہ live Official workspace محفوظ HTTPS WebView کے ذریعے کھلتا ہے؛ پہلے ورژن کے لیے انٹرنیٹ درکار ہے۔
 - اس Build میں offline bill entry / encrypted local invoice queue فعال نہیں ہے۔
-- اس Build میں background GPS tracking فعال نہیں کی گئی۔ ملازمین کی location صرف واضح اطلاع اور رضامندی کے بعد active work shift کے دوران ہونی چاہیے؛ متعلقہ native permissions اور production backend integration مکمل ہونے تک APK GPS نہیں بھیجتی۔
+- اس Build میں foreground GPS sharing دستیاب ہے: ملازم پہلے واضح location notice قبول کرے، پھر active field shift شروع کرے اور Android location permission دے۔ GPS updates تب تک بھیجی جاتی ہیں جب PRIME TRADE app کھلی ہو؛ background/locked-phone tracking اس ورژن میں فعال نہیں، اس لیے Owner map آخری موصولہ point اور اس کا وقت دکھائے گا۔
 - Google sign-in کو اس WebView build میں چھپایا گیا ہے؛ Android ایپ میں verified email اور one-time code والا sign-in استعمال کریں۔
 - یہ Debug APK ہے، Play Store کے لیے signed Release/AAB نہیں۔
 - اصل device پر OTP، تمام business flows، bill print/PDF اور مختلف فون سائز کی جانچ کیے بغیر اسے Play Store release قرار نہیں دیا جائے گا۔
