@@ -283,7 +283,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void go(String section){
-        String js="(function(){var x=document.querySelector('#mainNav .nav-item[data-section="+quote(section)+"]');if(!x||x.hidden){if(window.PTNativeNav)window.PTNativeNav.onNavigationBlocked("+quote(section)+");return;}x.click();})();";
+        String js="(function(){var x=Array.from(document.querySelectorAll('#mainNav .nav-item[data-section]')).find(function(n){return n.getAttribute('data-section')==="+quote(section)+";});if(!x||x.hidden){if(window.PTNativeNav)window.PTNativeNav.onNavigationBlocked("+quote(section)+");return;}x.click();})();";
         web.evaluateJavascript(js,null);
     }
 
