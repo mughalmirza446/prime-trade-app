@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pt_navy">#0B1F34</color>
+    <color name="pt_gold">#D9B36D</color>
+    <color name="pt_white">#F4F6F8</color>
+    <color name="pt_teal">#42C4C5</color>
+    <color name="launcher_bg">#0B1F34</color>
+</resources>
