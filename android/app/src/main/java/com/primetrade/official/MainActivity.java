@@ -61,7 +61,7 @@ public class MainActivity extends FragmentActivity {
     private final List<Item> nav=new ArrayList<>();
     private SharedPreferences securePrefs;
     private boolean lockEnabled=false, locked=false, lockPromptInFlight=false, credentialFallbackInFlight=false, uiReady=false;
-    private boolean pendingEnableAfterAuth=false;
+    private Boolean pendingLockSetting=null;
     private long backgroundAt=0L;
 
     @Override public void onCreate(Bundle state) {
@@ -113,7 +113,7 @@ public class MainActivity extends FragmentActivity {
         if(lockEnabled){
             locked=true;
             lockOverlay.setVisibility(View.VISIBLE);
-            lockOverlay.postDelayed(()->requestAuthentication(false),350);
+            lockOverlay.postDelayed(()->requestAuthentication(null),350);
         }
         updateLockButton();
     }
@@ -432,7 +432,7 @@ public class MainActivity extends FragmentActivity {
         LinearLayout.LayoutParams buttonLp=new LinearLayout.LayoutParams(-1,dp(50));
         buttonLp.topMargin=dp(24);
         box.addView(unlock,buttonLp);
-        unlock.setOnClickListener(v->requestAuthentication(false));
+        unlock.setOnClickListener(v->requestAuthentication(null));
 
         TextView foot=new TextView(this);
         foot.setText("Your biometric data stays with Android. PRIME TRADE receives only the success / failure result.");
@@ -450,12 +450,12 @@ public class MainActivity extends FragmentActivity {
         requestAuthentication(!lockEnabled);
     }
 
-    private void requestAuthentication(boolean enableAfter){
+    private void requestAuthentication(Boolean lockSettingAfter){
         if(lockPromptInFlight||credentialFallbackInFlight)return;
-        pendingEnableAfterAuth=enableAfter;
+        pendingLockSetting=lockSettingAfter;
         int availability=BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
         if(availability!=BiometricManager.BIOMETRIC_SUCCESS){
-            startDeviceCredentialFallback(enableAfter);
+            startDeviceCredentialFallback(lockSettingAfter);
             return;
         }
         lockPromptInFlight=true;
@@ -469,7 +469,7 @@ public class MainActivity extends FragmentActivity {
                 super.onAuthenticationError(code,message);
                 lockPromptInFlight=false;
                 if(code==BiometricPrompt.ERROR_NEGATIVE_BUTTON){
-                    startDeviceCredentialFallback(enableAfter);
+                    startDeviceCredentialFallback(lockSettingAfter);
                 }else if(locked){
                     Toast.makeText(MainActivity.this,"Verification cancelled. Tap Unlock securely to try again.",Toast.LENGTH_SHORT).show();
                 }else{
@@ -478,7 +478,7 @@ public class MainActivity extends FragmentActivity {
             }
         });
         BiometricPrompt.PromptInfo info=new BiometricPrompt.PromptInfo.Builder()
-            .setTitle(enableAfter?"Enable PRIME TRADE app lock":"Unlock PRIME TRADE")
+            .setTitle(lockSettingAfter==null?"Unlock PRIME TRADE":lockSettingAfter?"Enable PRIME TRADE app lock":"Turn off PRIME TRADE app lock")
             .setSubtitle("Use fingerprint or supported face recognition")
             .setDescription("Your phone may offer screen-lock PIN / pattern as a fallback.")
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
@@ -491,9 +491,9 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
-    private void startDeviceCredentialFallback(boolean enableAfter){
+    private void startDeviceCredentialFallback(Boolean lockSettingAfter){
         lockPromptInFlight=false;
-        pendingEnableAfterAuth=enableAfter;
+        pendingLockSetting=lockSettingAfter;
         KeyguardManager keyguard=(KeyguardManager)getSystemService(Context.KEYGUARD_SERVICE);
         if(keyguard==null||!keyguard.isDeviceSecure()){
             Toast.makeText(this,"First set a phone PIN, pattern or password, or enrol a fingerprint / face in Android Settings.",Toast.LENGTH_LONG).show();
@@ -520,13 +520,15 @@ public class MainActivity extends FragmentActivity {
         lockPromptInFlight=false;
         credentialFallbackInFlight=false;
         backgroundAt=0L;
-        lockEnabled=pendingEnableAfterAuth;
-        securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,lockEnabled).apply();
+        if(pendingLockSetting!=null){
+            lockEnabled=pendingLockSetting;
+            securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,lockEnabled).apply();
+            Toast.makeText(this,lockEnabled?"PRIME TRADE app lock is ON.":"PRIME TRADE app lock is OFF.",Toast.LENGTH_SHORT).show();
+        }
+        pendingLockSetting=null;
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
-        if(lockEnabled)Toast.makeText(this,"PRIME TRADE app lock is ON.",Toast.LENGTH_SHORT).show();
-        else Toast.makeText(this,"PRIME TRADE app lock is OFF.",Toast.LENGTH_SHORT).show();
     }
 
     private void updateLockButton(){
@@ -540,7 +542,7 @@ public class MainActivity extends FragmentActivity {
         locked=true;
         if(lockOverlay!=null){
             lockOverlay.setVisibility(View.VISIBLE);
-            if(autoPrompt)lockOverlay.postDelayed(()->requestAuthentication(false),250);
+            if(autoPrompt)lockOverlay.postDelayed(()->requestAuthentication(null),250);
         }
     }
 
