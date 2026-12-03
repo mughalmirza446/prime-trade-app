@@ -56,8 +56,7 @@ public class MainActivity extends FragmentActivity {
     private static final String PREF_BIOMETRIC_LOCK="biometric_app_lock";
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
     private static final int GEOLOCATION_PERMISSION_REQUEST=4302;
-    private static final long LOCK_AFTER_BACKGROUND_MS=5_000L;
-
+    
     private WebView web;
     private TextView offline, lockButton;
     private FrameLayout appFrame;
@@ -66,7 +65,6 @@ public class MainActivity extends FragmentActivity {
     private SharedPreferences securePrefs;
     private boolean lockEnabled=false, locked=false, lockPromptInFlight=false, credentialFallbackInFlight=false, uiReady=false;
     private Boolean pendingLockSetting=null;
-    private long backgroundAt=0L;
     private GeolocationPermissions.Callback geolocationCallback;
     private String geolocationOrigin="";
 
@@ -246,7 +244,7 @@ public class MainActivity extends FragmentActivity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.0.4");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.0.5");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.addJavascriptInterface(new Bridge(),"PTNativeNav");
@@ -545,7 +543,6 @@ public class MainActivity extends FragmentActivity {
     private void completeAuthentication(){
         lockPromptInFlight=false;
         credentialFallbackInFlight=false;
-        backgroundAt=0L;
         if(pendingLockSetting!=null){
             lockEnabled=pendingLockSetting;
             securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,lockEnabled).apply();
@@ -572,17 +569,14 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    // Backgrounding or refreshing the app does not re-lock it.
+    // A fresh Activity launch (after the app was fully closed) shows the lock overlay in onCreate.
     @Override protected void onPause(){
-        if(uiReady&&lockEnabled&&!lockPromptInFlight&&!credentialFallbackInFlight)backgroundAt=System.currentTimeMillis();
         super.onPause();
     }
 
     @Override protected void onResume(){
         super.onResume();
-        if(!uiReady||!lockEnabled||locked||backgroundAt==0L)return;
-        long away=System.currentTimeMillis()-backgroundAt;
-        backgroundAt=0L;
-        if(away>=LOCK_AFTER_BACKGROUND_MS)engageLock(true);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
