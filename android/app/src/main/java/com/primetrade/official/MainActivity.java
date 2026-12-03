@@ -487,7 +487,7 @@ public class MainActivity extends FragmentActivity {
         try{prompt.authenticate(info);}
         catch(Exception e){
             lockPromptInFlight=false;
-            startDeviceCredentialFallback(enableAfter);
+            startDeviceCredentialFallback(lockSettingAfter);
         }
     }
 
