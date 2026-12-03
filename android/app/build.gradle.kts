@@ -12,15 +12,13 @@ plugins {
 android {
     namespace = "com.primetrade.official"
     compileSdk = 36
-
     defaultConfig {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
-
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -28,18 +26,13 @@ android {
         }
         release {
             isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
     packaging {
         resources {
             excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
@@ -47,8 +40,8 @@ android {
     }
 }
 
-// Fetch the same full official logo used by the live PRIME TRADE V40 site.
-// The pinned hash stops an unexpected replacement from entering the APK.
+// Both the in-app brand bar and every launcher density use the verified original PRIME TRADE logo.
+// Only uniform resizing and Android safe-zone placement are applied: no redraw or recolouring.
 val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
     val logoFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/prime_trade_original_logo.jpg").asFile
     val foregroundFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/ic_launcher_foreground.png").asFile
@@ -77,15 +70,18 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
         logoFile.writeBytes(bytes)
         val logo = ImageIO.read(logoFile) ?: error("Official PRIME TRADE logo could not be decoded.")
 
+        // 72% of the adaptive canvas keeps the complete shield, PRIME TRADE wordmark and tagline
+        // safely visible inside Android's round/squircle launcher masks.
         val foreground = BufferedImage(432, 432, BufferedImage.TYPE_INT_ARGB)
         val foregroundGraphics = foreground.createGraphics()
         foregroundGraphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-        val safeSide = 270
+        val safeSide = 312
         foregroundGraphics.drawImage(logo, (432 - safeSide) / 2, (432 - safeSide) / 2, safeSide, safeSide, null)
         foregroundGraphics.dispose()
         foregroundFile.parentFile.mkdirs()
         ImageIO.write(foreground, "png", foregroundFile)
 
+        // Legacy launcher icons use the full original image edge-to-edge; remove the former 9% inset.
         densitySizes.forEach { (density, size) ->
             val folder = layout.projectDirectory.dir("src/main/res/mipmap-$density").asFile
             folder.mkdirs()
@@ -94,13 +90,12 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
             g.color = AwtColor(11, 31, 52)
             g.fillRect(0, 0, size, size)
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-            val margin = (size * 0.09f).toInt()
-            g.drawImage(logo, margin, margin, size - (2 * margin), size - (2 * margin), null)
+            g.drawImage(logo, 0, 0, size, size, null)
             g.dispose()
             ImageIO.write(canvas, "png", folder.resolve("ic_launcher.png"))
             ImageIO.write(canvas, "png", folder.resolve("ic_launcher_round.png"))
         }
-        println("Verified and packaged the original PRIME TRADE logo ($actualSha256).")
+        println("Verified original PRIME TRADE logo ($actualSha256); generated full-size launcher icons with 72% adaptive safe-zone scale.")
     }
 }
 
