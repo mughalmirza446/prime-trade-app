@@ -64,17 +64,29 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-$ANDROID_COMPILE_SDK" "build-tools;$ANDROID_BUILD_TOOLS"
 
-      - name: Compile debug APK with the project wrapper
+      - name: Run Android lint and unit-test tasks
+        working-directory: android
+        run: ./gradlew :app:lintDebug :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Compile installable debug APK
         working-directory: android
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Verify APK package
+      - name: Verify APK signature, package metadata and archive integrity
         working-directory: android
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          unzip -t app/build/outputs/apk/debug/app-debug.apk >/dev/null
-          sha256sum app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK" >/dev/null
+          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner verify --verbose --print-certs "$APK"
+          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$APK" | head -n 8
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+      - name: Publish Android dependency graph
+        uses: gradle/actions/dependency-submission@v4
+        with:
+          dependency-graph: generate-and-submit
 
       - name: Upload installable APK artifact
         uses: actions/upload-artifact@v4

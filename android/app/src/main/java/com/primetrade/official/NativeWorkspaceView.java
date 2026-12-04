@@ -19,6 +19,10 @@ import android.widget.Toast;
 
 import androidx.fragment.app.FragmentActivity;
 
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -473,11 +477,47 @@ public class NativeWorkspaceView extends LinearLayout {
         });
     }
 
+    private void scanBarcode(EditText target) {
+        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(
+                        Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8,
+                        Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
+                        Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39,
+                        Barcode.FORMAT_ITF, Barcode.FORMAT_QR_CODE,
+                        Barcode.FORMAT_PDF417)
+                .build();
+        try {
+            GmsBarcodeScanning.getClient(activity, options).startScan()
+                    .addOnSuccessListener(result -> {
+                        String value = result == null ? null : result.getRawValue();
+                        if (value != null && !value.trim().isEmpty()) {
+                            target.setText(value.trim());
+                            target.setSelection(target.getText().length());
+                            Toast.makeText(activity, "Barcode / QR captured.", Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(activity, "No readable value was found in this code.", Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .addOnCanceledListener(() -> Toast.makeText(activity, "Barcode scan cancelled.", Toast.LENGTH_SHORT).show())
+                    .addOnFailureListener(error -> Toast.makeText(activity,
+                            "Scanner could not start. Update Google Play services and try again.",
+                            Toast.LENGTH_LONG).show());
+        } catch (Exception error) {
+            Toast.makeText(activity, "Scanner is unavailable on this device. Update Google Play services.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void addProduct() {
         if(!allowed("products")){Toast.makeText(activity,"Your Owner has not enabled Products access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText name=field(box,"Product name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText sku=field(box,"SKU / product code",InputType.TYPE_CLASS_TEXT);
+        EditText barcode=field(box,"Barcode / QR value",InputType.TYPE_CLASS_TEXT);
+        Button scan=actionButton("Scan barcode / QR");
+        LinearLayout.LayoutParams scanParams=new LinearLayout.LayoutParams(-1,dp(44));
+        scanParams.bottomMargin=dp(7);
+        box.addView(scan,scanParams);
+        scan.setOnClickListener(v->scanBarcode(barcode));
         EditText category=field(box,"Category",InputType.TYPE_CLASS_TEXT);
         EditText purchase=field(box,"Purchase price (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);purchase.setText("0");
         EditText sale=field(box,"Sale price (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);sale.setText("0");
@@ -485,7 +525,7 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText unit=field(box,"Unit (piece / kg / carton)",InputType.TYPE_CLASS_TEXT);unit.setText("piece");
         showForm("Add product",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Product name is required.");
-            JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"sku",text(sku));jsonPut(body,"category",text(category));jsonPut(body,"purchase_price",decimal(purchase));jsonPut(body,"sale_price",decimal(sale));jsonPut(body,"stock_quantity",decimal(stock));jsonPut(body,"unit",text(unit).isEmpty()?"piece":text(unit));jsonPut(body,"reorder_level",0);
+            JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"sku",text(sku));jsonPut(body,"barcode",text(barcode));jsonPut(body,"category",text(category));jsonPut(body,"purchase_price",decimal(purchase));jsonPut(body,"sale_price",decimal(sale));jsonPut(body,"stock_quantity",decimal(stock));jsonPut(body,"unit",text(unit).isEmpty()?"piece":text(unit));jsonPut(body,"reorder_level",0);
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
             enqueue("products","products",row,body,String.valueOf(id));Toast.makeText(activity,"Product saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
