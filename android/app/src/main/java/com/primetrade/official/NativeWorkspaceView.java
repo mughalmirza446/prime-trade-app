@@ -22,7 +22,12 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.time.LocalDate;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -388,7 +393,7 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Add customer",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Customer name is required.");
             JSONObject body=new JSONObject();body.put("name",n);body.put("phone",text(phone));body.put("email",text(email));body.put("address",text(address));body.put("opening_balance",decimal(opening));
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);row.put("created_at",LocalDate.now().toString());
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);row.put("created_at",today());
             enqueue("customers","customers",row,body,String.valueOf(id));Toast.makeText(activity,"Customer saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
     }
@@ -415,7 +420,7 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText title=field(box,"Expense title *",InputType.TYPE_CLASS_TEXT);
         EditText category=field(box,"Category",InputType.TYPE_CLASS_TEXT);category.setText("General");
         EditText amount=field(box,"Amount (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText date=field(box,"Date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(LocalDate.now().toString());
+        EditText date=field(box,"Date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
         EditText note=field(box,"Note",InputType.TYPE_CLASS_TEXT);
         showForm("Add expense",box,"Save offline",()->{
             String t=text(title);double a=decimal(amount);if(t.isEmpty()||a<=0)throw new IllegalArgumentException("Expense title and amount are required.");
@@ -431,7 +436,7 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText amount=field(box,"Amount received (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText method=field(box,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
         EditText invoice=field(box,"Invoice number (optional)",InputType.TYPE_CLASS_TEXT);
-        EditText date=field(box,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(LocalDate.now().toString());
+        EditText date=field(box,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
         showForm("Record customer payment",box,"Save offline",()->{
             String name=text(customer);double a=decimal(amount);if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
             JSONObject body=new JSONObject();body.put("customer_name",name);body.put("amount",a);body.put("method",text(method));body.put("invoice_no",text(invoice));body.put("payment_date",dateOrToday(text(date)));
@@ -456,7 +461,7 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText rate=field(box,"Sale rate per unit (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText discount=field(box,"Discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
         EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
-        EditText dueDate=field(box,"Due date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);dueDate.setText(LocalDate.now().plusDays(7).toString());
+        EditText dueDate=field(box,"Due date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);dueDate.setText(dateAfterDays(7));
         product.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
                 if(position>0){JSONObject p=available.get(position-1);rate.setText(String.valueOf(p.optDouble("sale_price")));}
@@ -476,8 +481,8 @@ public class NativeWorkspaceView extends LinearLayout {
             if(selected!=null&&q>availableStock(selected))throw new IllegalArgumentException("Not enough locally available stock after pending offline bills and stock movements.");
             JSONArray items=new JSONArray();items.put(line);
             String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
-            JSONObject body=new JSONObject();body.put("invoice_no",invoiceNo);body.put("customer_name",name);body.put("invoice_date",LocalDate.now().toString());body.put("due_date",dateOrToday(text(dueDate)));body.put("items",items);body.put("discount",d);body.put("paid_amount",p);body.put("notes","Created in PRIME TRADE Android offline workspace");
-            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("invoice_no",invoiceNo);row.put("customer_name",name);row.put("invoice_date",LocalDate.now().toString());row.put("due_date",dateOrToday(text(dueDate)));row.put("subtotal",subtotal);row.put("discount",d);row.put("total",total);row.put("paid_amount",p);row.put("status",p>=total?"paid":p>0?"partial":"unpaid");
+            JSONObject body=new JSONObject();body.put("invoice_no",invoiceNo);body.put("customer_name",name);body.put("invoice_date",today());body.put("due_date",dateOrToday(text(dueDate)));body.put("items",items);body.put("discount",d);body.put("paid_amount",p);body.put("notes","Created in PRIME TRADE Android offline workspace");
+            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("invoice_no",invoiceNo);row.put("customer_name",name);row.put("invoice_date",today());row.put("due_date",dateOrToday(text(dueDate)));row.put("subtotal",subtotal);row.put("discount",d);row.put("total",total);row.put("paid_amount",p);row.put("status",p>=total?"paid":p>0?"partial":"unpaid");
             enqueue("invoices","invoices",row,body,String.valueOf(id));Toast.makeText(activity,"Cash memo saved on this phone. Final stock and invoice checks happen on sync.",Toast.LENGTH_LONG).show();render("invoices");
         });
     }
@@ -496,8 +501,8 @@ public class NativeWorkspaceView extends LinearLayout {
             JSONObject p=available.get(product.getSelectedItemPosition());long productId=p.optLong("id");
             if(direction.getSelectedItemPosition()==1&&q>availableStock(p))throw new IllegalArgumentException("Not enough locally available stock after pending offline entries.");
             String dir=direction.getSelectedItemPosition()==0?"in":"out";
-            JSONObject body=new JSONObject();body.put("product_id",productId);body.put("direction",dir);body.put("quantity",q);body.put("reference",text(reference));body.put("note",text(note));body.put("movement_date",LocalDate.now().toString());
-            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("product_name",p.optString("name"));row.put("movement_type","adjustment");row.put("quantity",dir.equals("in")?q:-q);row.put("reference",text(reference));row.put("note",text(note));row.put("movement_date",LocalDate.now().toString());
+            JSONObject body=new JSONObject();body.put("product_id",productId);body.put("direction",dir);body.put("quantity",q);body.put("reference",text(reference));body.put("note",text(note));body.put("movement_date",today());
+            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("product_name",p.optString("name"));row.put("movement_type","adjustment");row.put("quantity",dir.equals("in")?q:-q);row.put("reference",text(reference));row.put("note",text(note));row.put("movement_date",today());
             enqueue("stock","stock",row,body,String.valueOf(id));Toast.makeText(activity,"Stock movement saved offline.",Toast.LENGTH_LONG).show();render("warehouse");
         });
     }
@@ -512,7 +517,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     private String text(EditText field){return field.getText()==null?"":field.getText().toString().trim();}
     private double decimal(EditText field){String v=text(field);if(v.isEmpty())return 0;try{return Double.parseDouble(v);}catch(Exception e){return 0;}}
-    private String dateOrToday(String value){try{return LocalDate.parse(value).toString();}catch(Exception e){return LocalDate.now().toString();}}
+    private String today(){SimpleDateFormat f=dateFormat();return f.format(new Date());}
+    private String dateAfterDays(int days){Calendar c=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));c.add(Calendar.DAY_OF_YEAR,days);return dateFormat().format(c.getTime());}
+    private SimpleDateFormat dateFormat(){SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd",Locale.US);f.setLenient(false);f.setTimeZone(TimeZone.getTimeZone("Asia/Karachi"));return f;}
+    private String dateOrToday(String value){try{SimpleDateFormat f=dateFormat();Date d=f.parse(value,new ParsePosition(0));return d!=null&&f.format(d).equals(value)?value:today();}catch(Exception e){return today();}}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private android.graphics.drawable.GradientDrawable round(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 }
