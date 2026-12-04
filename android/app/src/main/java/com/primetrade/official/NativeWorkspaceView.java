@@ -93,6 +93,12 @@ public class NativeWorkspaceView extends LinearLayout {
         section=nextSection==null?"dashboard":nextSection;
         body.removeAllViews();
         updateStatus();
+        String required=requiredModule(section);
+        if(required!=null&&!allowed(required)){
+            heading("This section is not enabled","Your PRIME TRADE Owner controls access to each business module.");
+            empty("Your account does not currently have permission for "+required+". The server will continue to enforce the same access rule when online.");
+            return;
+        }
         switch(section) {
             case "invoices": renderInvoices(); break;
             case "customers": renderList("customers","Customers","name","phone",()->addCustomer()); break;
@@ -119,6 +125,49 @@ public class NativeWorkspaceView extends LinearLayout {
         status.setText(line);
     }
 
+    private String requiredModule(String page) {
+        switch(page){
+            case "invoices": return "cash_memos";
+            case "customers": return "customers";
+            case "products": return "products";
+            case "payments": return "payments";
+            case "expenses": return "expenses";
+            case "warehouse": return "warehouse";
+            case "reports": return "reports";
+            default: return null;
+        }
+    }
+
+    private boolean allowed(String module) {
+        JSONObject cached=store.readCache("staff_profile");
+        JSONObject profile=cached==null?null:cached.optJSONObject("profile");
+        if(profile==null)return false;
+        if("owner".equalsIgnoreCase(profile.optString("role")))return true;
+        JSONArray permissions=profile.optJSONArray("permissions");
+        if(permissions==null)return false;
+        for(int i=0;i<permissions.length();i++)if(module.equals(permissions.optString(i)))return true;
+        return false;
+    }
+
+    private double availableStock(JSONObject product) {
+        long productId=product.optLong("id");
+        double available=product.optDouble("stock_quantity");
+        for(OfflineStore.Pending pending:store.getPending()){
+            try{
+                if("stock".equals(pending.type)&&pending.body.optLong("product_id")==productId){
+                    available += "in".equals(pending.body.optString("direction"))?pending.body.optDouble("quantity"):-pending.body.optDouble("quantity");
+                }else if("invoices".equals(pending.type)){
+                    JSONArray items=pending.body.optJSONArray("items");
+                    if(items!=null)for(int i=0;i<items.length();i++){
+                        JSONObject line=items.optJSONObject(i);
+                        if(line!=null&&line.optLong("product_id")==productId)available-=line.optDouble("quantity");
+                    }
+                }
+            }catch(Exception ignored){}
+        }
+        return Math.max(0,available);
+    }
+
     private boolean androidOnline() {
         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)activity.getSystemService(Context.CONNECTIVITY_SERVICE);
         if(cm==null)return false;
@@ -132,11 +181,18 @@ public class NativeWorkspaceView extends LinearLayout {
         JSONArray invoices=store.rows("invoices"),customers=store.rows("customers"),products=store.rows("products"),
                 payments=store.rows("payments"),expenses=store.rows("expenses");
         double sales=sum(invoices,"total"),received=sum(payments,"amount"),costs=sum(expenses,"amount");
-        metricGrid(new String[][]{
-                {"Sales recorded",money(sales)},{"Customers",String.valueOf(customers.length())},
-                {"Products",String.valueOf(products.length())},{"Payments received",money(received)},
-                {"Expenses",money(costs)},{"Pending sync",String.valueOf(store.pendingCount())}
-        });
+        if(allowed("reports")){
+            metricGrid(new String[][]{
+                    {"Sales recorded",money(sales)},{"Customers",String.valueOf(customers.length())},
+                    {"Products",String.valueOf(products.length())},{"Payments received",money(received)},
+                    {"Expenses",money(costs)},{"Pending sync",String.valueOf(store.pendingCount())}
+            });
+        }else{
+            metricGrid(new String[][]{
+                    {"Customers",String.valueOf(customers.length())},{"Products",String.valueOf(products.length())},
+                    {"Invoices",String.valueOf(invoices.length())},{"Pending sync",String.valueOf(store.pendingCount())}
+            });
+        }
         cardTitle("Quick actions");
         LinearLayout grid=new LinearLayout(activity);grid.setOrientation(VERTICAL);
         String[][] rows={{"New bill","Add customer"},{"Add product","Record payment"},{"Add expense","Stock IN / OUT"}};
@@ -182,7 +238,7 @@ public class NativeWorkspaceView extends LinearLayout {
         for(int i=rows.length()-1;i>=0;i--){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String title=row.optString("name","Product");
-            String subtitle="Stock "+number(row.optDouble("stock_quantity"))+" "+row.optString("unit","piece")
+            String subtitle="Available "+number(availableStock(row))+" "+row.optString("unit","piece")
                     +" · Sale "+money(row.optDouble("sale_price"));
             addListRow(title,subtitle,pendingLabel(row));
         }
@@ -389,7 +445,7 @@ public class NativeWorkspaceView extends LinearLayout {
         List<JSONObject> available=new ArrayList<>();
         List<String> labels=new ArrayList<>();
         labels.add("Custom / non-stock item");
-        for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · Stock "+number(p.optDouble("stock_quantity"))+" · "+money(p.optDouble("sale_price")));}}
+        for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · Stock "+number(availableStock(p))+" · "+money(p.optDouble("sale_price")));}}
         LinearLayout box=formBox();
         EditText customer=field(box,"Customer / shop name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         Spinner product=new Spinner(activity);
@@ -416,7 +472,8 @@ public class NativeWorkspaceView extends LinearLayout {
             line.put("quantity",q);line.put("unit_price",r);
             double subtotal=Math.round(q*r*100.0)/100.0,total=Math.max(0,subtotal-d);
             if(total<=0||d>subtotal||p>total)throw new IllegalArgumentException("Check total, discount and received amount.");
-            if(selected!=null&&q>selected.optDouble("stock_quantity"))throw new IllegalArgumentException("Local stock snapshot is not enough. Sync stock before billing.");
+            if(p>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Save this cash memo as unpaid instead.");
+            if(selected!=null&&q>availableStock(selected))throw new IllegalArgumentException("Not enough locally available stock after pending offline bills and stock movements.");
             JSONArray items=new JSONArray();items.put(line);
             String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
             JSONObject body=new JSONObject();body.put("invoice_no",invoiceNo);body.put("customer_name",name);body.put("invoice_date",LocalDate.now().toString());body.put("due_date",dateOrToday(text(dueDate)));body.put("items",items);body.put("discount",d);body.put("paid_amount",p);body.put("notes","Created in PRIME TRADE Android offline workspace");
@@ -427,7 +484,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void addStock() {
         JSONArray products=store.rows("products");List<JSONObject> available=new ArrayList<>();List<String> labels=new ArrayList<>();
-        for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · "+number(p.optDouble("stock_quantity")));}}
+        for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · "+number(availableStock(p)));}}
         if(available.isEmpty()){Toast.makeText(activity,"No cached products. Connect once or add a product first.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();Spinner product=new Spinner(activity);product.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));box.addView(product,new LinearLayout.LayoutParams(-1,dp(48)));
         Spinner direction=new Spinner(activity);direction.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"Stock IN","Stock OUT"}));box.addView(direction,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -437,7 +494,7 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Stock movement",box,"Save offline",()->{
             double q=decimal(quantity);if(q<=0)throw new IllegalArgumentException("Enter a quantity greater than zero.");
             JSONObject p=available.get(product.getSelectedItemPosition());long productId=p.optLong("id");
-            if(direction.getSelectedItemPosition()==1&&q>p.optDouble("stock_quantity"))throw new IllegalArgumentException("Not enough locally available stock.");
+            if(direction.getSelectedItemPosition()==1&&q>availableStock(p))throw new IllegalArgumentException("Not enough locally available stock after pending offline entries.");
             String dir=direction.getSelectedItemPosition()==0?"in":"out";
             JSONObject body=new JSONObject();body.put("product_id",productId);body.put("direction",dir);body.put("quantity",q);body.put("reference",text(reference));body.put("note",text(note));body.put("movement_date",LocalDate.now().toString());
             long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("product_name",p.optString("name"));row.put("movement_type","adjustment");row.put("quantity",dir.equals("in")?q:-q);row.put("reference",text(reference));row.put("note",text(note));row.put("movement_date",LocalDate.now().toString());
