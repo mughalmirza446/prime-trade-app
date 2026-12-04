@@ -16,6 +16,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -28,6 +29,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebStorage;
@@ -276,7 +278,8 @@ public class MainActivity extends FragmentActivity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.0.6");
+        if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.0.7");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.addJavascriptInterface(new Bridge(),"PTNativeNav");
@@ -287,6 +290,9 @@ public class MainActivity extends FragmentActivity {
                 if(HOST.equalsIgnoreCase(u.getHost()))return false;
                 Toast.makeText(MainActivity.this,"This link is outside the PRIME TRADE workspace.",Toast.LENGTH_SHORT).show();
                 return true;
+            }
+            @Override public void onReceivedSslError(WebView v,SslErrorHandler handler,SslError error){
+                handler.cancel();
             }
             @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){
                 if(offline!=null)offline.setVisibility(View.GONE);

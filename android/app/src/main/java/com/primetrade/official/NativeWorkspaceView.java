@@ -2,6 +2,7 @@ package com.primetrade.official;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.InputType;
@@ -314,9 +315,21 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderSettings() {
         heading("My PRIME TRADE app","Offline-first mobile workspace");
-        addListRow("Automatic sync","Android will send pending records when internet is available.","");
-        addListRow("Local storage","Your offline records are stored in this app on this phone.","");
-        addListRow("Data control","Records are not removed from the queue until Official accepts them.","");
+        addListRow("Automatic sync","Android sends pending records when a network is available. Failed records remain saved until you retry or resolve them.","");
+        addListRow("Encrypted local storage","Offline business records are encrypted using a key held by Android Keystore and stored inside this app's private area.","");
+        addListRow("Data control","The offline queue is not cleared until Official accepts the record. Sign-out is blocked while records are waiting.","");
+        cardTitle("Device protection & privacy");
+        addListRow("Google Play Protect","Keep Play Protect enabled. Android checks apps and can warn, disable or remove harmful apps. PRIME TRADE is not a phone-wide antivirus and cannot scan or remove malware from other apps.","");
+        addListRow("App permissions","The app uses internet, network status and biometric unlock. Location is requested only for the Official field-location feature. It does not request Contacts, SMS, Camera or all-files access.","");
+        Button security=actionButton("Open Android security settings");
+        security.setOnClickListener(v->{
+            try {
+                activity.startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));
+            } catch (Exception error) {
+                Toast.makeText(activity,"Open Android Settings > Security & privacy > Google Play Protect.",Toast.LENGTH_LONG).show();
+            }
+        });
+        body.addView(security);
         Button online=primaryButton("Open online PRIME TRADE / sign in again");
         online.setOnClickListener(v->onlineAction.run());body.addView(online);
         Button signOut=actionButton("Sign out on this phone");

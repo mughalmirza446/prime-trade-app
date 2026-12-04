@@ -16,7 +16,7 @@ import java.util.UUID;
 
 public final class OfflineStore extends SQLiteOpenHelper {
     private static final String DB_NAME = "prime_trade_offline.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
 
     public static final class Pending {
         public final long id;
@@ -52,14 +52,38 @@ public final class OfflineStore extends SQLiteOpenHelper {
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // Future migrations must be additive. Existing offline queue rows are never dropped.
+        // Additive migration: preserve every cached row and pending offline transaction.
+        if (oldVersion < 2) {
+            encryptColumn(db, "api_cache", "payload");
+            encryptColumn(db, "pending_mutations", "body");
+            encryptColumn(db, "pending_mutations", "last_error");
+            encryptColumn(db, "local_rows", "row_json");
+        }
+    }
+
+    private void encryptColumn(SQLiteDatabase db, String table, String column) {
+        List<String[]> plainRows = new ArrayList<>();
+        try (Cursor cursor = db.query(table, new String[]{"rowid", column},
+                column + " IS NOT NULL", null, null, null, null)) {
+            while (cursor.moveToNext()) {
+                String value = cursor.getString(1);
+                if (value != null && !LocalDataCipher.isEncrypted(value)) {
+                    plainRows.add(new String[]{String.valueOf(cursor.getLong(0)), value});
+                }
+            }
+        }
+        for (String[] row : plainRows) {
+            ContentValues update = new ContentValues();
+            update.put(column, LocalDataCipher.encrypt(row[1]));
+            db.update(table, update, "rowid=?", new String[]{row[0]});
+        }
     }
 
     public void saveCache(String key, JSONObject payload) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("cache_key", key);
-        values.put("payload", payload.toString());
+        values.put("payload", LocalDataCipher.encrypt(payload.toString()));
         values.put("updated_at", System.currentTimeMillis());
         db.insertWithOnConflict("api_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE);
     }
@@ -68,7 +92,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().query("api_cache", new String[]{"payload"},
                 "cache_key=?", new String[]{key}, null, null, null, "1")) {
             if (!c.moveToFirst()) return null;
-            return new JSONObject(c.getString(0));
+            return new JSONObject(LocalDataCipher.decrypt(c.getString(0)));
         } catch (Exception ignored) {
             return null;
         }
@@ -92,7 +116,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
             pending.put("type", type);
             pending.put("data_type", dataType);
             pending.put("local_id", localId);
-            pending.put("body", body.toString());
+            pending.put("body", LocalDataCipher.encrypt(body.toString()));
             pending.put("status", "pending");
             pending.put("created_at", System.currentTimeMillis());
             db.insertOrThrow("pending_mutations", null, pending);
@@ -104,7 +128,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
                 row.put("mutation_id", mutationId);
                 row.put("data_type", dataType);
                 row.put("local_id", localId);
-                row.put("row_json", localRow.toString());
+                row.put("row_json", LocalDataCipher.encrypt(localRow.toString()));
                 row.put("created_at", System.currentTimeMillis());
                 db.insertOrThrow("local_rows", null, row);
             }
@@ -123,8 +147,8 @@ public final class OfflineStore extends SQLiteOpenHelper {
             while (c.moveToNext()) {
                 try {
                     items.add(new Pending(c.getLong(0), c.getString(1), c.getString(2),
-                            c.getString(3), c.getString(4), new JSONObject(c.getString(5))));
-                } catch (JSONException ignored) { }
+                            c.getString(3), c.getString(4), new JSONObject(LocalDataCipher.decrypt(c.getString(5)))));
+                } catch (Exception ignored) { }
             }
         }
         return items;
@@ -171,13 +195,13 @@ public final class OfflineStore extends SQLiteOpenHelper {
     public void setMutationError(long id, String message) {
         ContentValues values = new ContentValues();
         values.put("status", "failed");
-        values.put("last_error", message == null ? "The server rejected this entry." : message);
+        values.put("last_error", LocalDataCipher.encrypt(message == null ? "The server rejected this entry." : message));
         getWritableDatabase().update("pending_mutations", values, "id=?", new String[]{String.valueOf(id)});
         try (Cursor c = getReadableDatabase().query("pending_mutations", new String[]{"mutation_id"},
                 "id=?", new String[]{String.valueOf(id)}, null, null, null, "1")) {
             if (c.moveToFirst()) {
                 ContentValues row = new ContentValues();
-                row.put("row_json", addError(readLocalRow(c.getString(0)), message).toString());
+                row.put("row_json", LocalDataCipher.encrypt(addError(readLocalRow(c.getString(0)), message).toString()));
                 getWritableDatabase().update("local_rows", row, "mutation_id=?", new String[]{c.getString(0)});
             }
         } catch (Exception ignored) { }
@@ -186,7 +210,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
     private JSONObject readLocalRow(String mutationId) {
         try (Cursor c = getReadableDatabase().query("local_rows", new String[]{"row_json"},
                 "mutation_id=?", new String[]{mutationId}, null, null, null, "1")) {
-            return c.moveToFirst() ? new JSONObject(c.getString(0)) : new JSONObject();
+            return c.moveToFirst() ? new JSONObject(LocalDataCipher.decrypt(c.getString(0))) : new JSONObject();
         } catch (Exception ignored) { return new JSONObject(); }
     }
 
@@ -224,8 +248,8 @@ public final class OfflineStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().query("local_rows", new String[]{"row_json"},
                 "data_type=?", new String[]{dataType}, null, null, "created_at ASC")) {
             while (c.moveToNext()) {
-                try { out.put(new JSONObject(c.getString(0))); }
-                catch (JSONException ignored) { }
+                try { out.put(new JSONObject(LocalDataCipher.decrypt(c.getString(0)))); }
+                catch (Exception ignored) { }
             }
         }
         return out;
@@ -235,7 +259,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().query("pending_mutations", new String[]{"body"},
                 "type='invoices' AND local_id=?", new String[]{localId}, null, null, "id DESC", "1")) {
             if (!c.moveToFirst()) return null;
-            JSONObject body = new JSONObject(c.getString(0));
+            JSONObject body = new JSONObject(LocalDataCipher.decrypt(c.getString(0)));
             JSONArray items = body.optJSONArray("items");
             double subtotal = 0;
             JSONArray receiptItems = new JSONArray();
@@ -286,7 +310,9 @@ public final class OfflineStore extends SQLiteOpenHelper {
 
     public String lastError() {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT last_error FROM pending_mutations WHERE status='failed' ORDER BY id LIMIT 1", null)) {
-            return c.moveToFirst() ? c.getString(0) : null;
+            return c.moveToFirst() ? LocalDataCipher.decrypt(c.getString(0)) : null;
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
