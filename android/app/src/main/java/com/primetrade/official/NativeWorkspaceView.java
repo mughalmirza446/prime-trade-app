@@ -410,7 +410,7 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Add product",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Product name is required.");
             JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"sku",text(sku));jsonPut(body,"category",text(category));jsonPut(body,"purchase_price",decimal(purchase));jsonPut(body,"sale_price",decimal(sale));jsonPut(body,"stock_quantity",decimal(stock));jsonPut(body,"unit",text(unit).isEmpty()?"piece":text(unit));jsonPut(body,"reorder_level",0);
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());jsonPut(row,"id",id);
+            long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
             enqueue("products","products",row,body,String.valueOf(id));Toast.makeText(activity,"Product saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
     }
@@ -425,7 +425,7 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Add expense",box,"Save offline",()->{
             String t=text(title);double a=decimal(amount);if(t.isEmpty()||a<=0)throw new IllegalArgumentException("Expense title and amount are required.");
             JSONObject body=new JSONObject();jsonPut(body,"title",t);jsonPut(body,"category",text(category));jsonPut(body,"amount",a);jsonPut(body,"expense_date",dateOrToday(text(date)));jsonPut(body,"note",text(note));
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());jsonPut(row,"id",id);
+            long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
             enqueue("expenses","expenses",row,body,String.valueOf(id));Toast.makeText(activity,"Expense saved offline.",Toast.LENGTH_LONG).show();render(section);
         });
     }
@@ -440,7 +440,7 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Record customer payment",box,"Save offline",()->{
             String name=text(customer);double a=decimal(amount);if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
             JSONObject body=new JSONObject();jsonPut(body,"customer_name",name);jsonPut(body,"amount",a);jsonPut(body,"method",text(method));jsonPut(body,"invoice_no",text(invoice));jsonPut(body,"payment_date",dateOrToday(text(date)));
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());jsonPut(row,"id",id);
+            long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
             enqueue("payments","payments",row,body,String.valueOf(id));Toast.makeText(activity,"Payment saved offline. Invoice balance will update after server validation.",Toast.LENGTH_LONG).show();render(section);
         });
     }
