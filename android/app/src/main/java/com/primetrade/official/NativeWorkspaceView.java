@@ -332,8 +332,8 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Add customer",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Customer name is required.");
             JSONObject body=new JSONObject();body.put("name",n);body.put("phone",text(phone));body.put("email",text(email));body.put("address",text(address));body.put("opening_balance",decimal(opening));
-            JSONObject row=new JSONObject(body.toString());row.put("created_at",LocalDate.now().toString());
-            enqueue("customers","customers",row,body);Toast.makeText(activity,"Customer saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);row.put("created_at",LocalDate.now().toString());
+            enqueue("customers","customers",row,body,String.valueOf(id));Toast.makeText(activity,"Customer saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
     }
 
