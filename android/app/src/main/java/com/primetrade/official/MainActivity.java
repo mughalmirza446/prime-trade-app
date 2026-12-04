@@ -44,7 +44,7 @@ import android.widget.Toast;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
-import androidx.fragment.app.FragmentActivity;
+import androidx.fragment.app.FragmentActivity;\nimport androidx.work.WorkInfo;\nimport androidx.work.WorkManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +74,7 @@ public class MainActivity extends FragmentActivity {
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
     private boolean nativeMode=false;
-    private String nativeSection="dashboard";
+    private String nativeSection="dashboard";\n    private boolean syncObserverReady=false;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -273,7 +273,7 @@ public class MainActivity extends FragmentActivity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.0.5");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.0.6");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.addJavascriptInterface(new Bridge(),"PTNativeNav");
@@ -601,7 +601,19 @@ public class MainActivity extends FragmentActivity {
             nativeWorkspace.updateStatus();
         }
         SyncWork.schedulePeriodic(this);
+        observeNativeSync();
         SyncWork.enqueueNow(this);
+    }
+
+    private void observeNativeSync(){
+        if(syncObserverReady)return;
+        syncObserverReady=true;
+        WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData("prime_trade_offline_sync").observe(this,infos->{
+            if(infos==null||infos.isEmpty()||!nativeMode||nativeWorkspace==null)return;
+            boolean finished=true;
+            for(WorkInfo info:infos)if(!info.getState().isFinished()){finished=false;break;}
+            if(finished)nativeWorkspace.render(nativeSection);
+        });
     }
 
     private void showWebLogin(){
@@ -688,7 +700,7 @@ public class MainActivity extends FragmentActivity {
         super.onResume();
         if(nativeMode){
             if(internet())SyncWork.enqueueNow(this);
-            if(nativeWorkspace!=null)nativeWorkspace.updateStatus();
+            if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);
         }
     }
 
