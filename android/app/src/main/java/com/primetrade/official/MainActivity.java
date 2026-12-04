@@ -637,13 +637,15 @@ public class MainActivity extends FragmentActivity {
             showWebLogin();
             return;
         }
+        // Enqueue even while offline: WorkManager keeps this request pending
+        // until Android reports a connected network, then replays the outbox.
+        SyncWork.schedulePeriodic(this);
+        SyncWork.enqueueNow(this);
         if(!internet()){
-            Toast.makeText(this,"Offline mode is active. Your saved records will sync automatically when internet returns.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Offline mode is active. Your saved records are queued and will sync when internet returns.",Toast.LENGTH_LONG).show();
             if(nativeWorkspace!=null)nativeWorkspace.updateStatus();
             return;
         }
-        SyncWork.schedulePeriodic(this);
-        SyncWork.enqueueNow(this);
         Toast.makeText(this,"Sync requested. Your pending records are being sent securely.",Toast.LENGTH_SHORT).show();
         if(nativeWorkspace!=null){
             nativeWorkspace.updateStatus();
