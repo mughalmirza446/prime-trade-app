@@ -392,8 +392,8 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText opening=field(box,"Opening balance (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);opening.setText("0");
         showForm("Add customer",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Customer name is required.");
-            JSONObject body=new JSONObject();body.put("name",n);body.put("phone",text(phone));body.put("email",text(email));body.put("address",text(address));body.put("opening_balance",decimal(opening));
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);row.put("created_at",today());
+            JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"phone",text(phone));jsonPut(body,"email",text(email));jsonPut(body,"address",text(address));jsonPut(body,"opening_balance",decimal(opening));
+            long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);jsonPut(row,"created_at",today());
             enqueue("customers","customers",row,body,String.valueOf(id));Toast.makeText(activity,"Customer saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
     }
@@ -409,8 +409,8 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText unit=field(box,"Unit (piece / kg / carton)",InputType.TYPE_CLASS_TEXT);unit.setText("piece");
         showForm("Add product",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Product name is required.");
-            JSONObject body=new JSONObject();body.put("name",n);body.put("sku",text(sku));body.put("category",text(category));body.put("purchase_price",decimal(purchase));body.put("sale_price",decimal(sale));body.put("stock_quantity",decimal(stock));body.put("unit",text(unit).isEmpty()?"piece":text(unit));body.put("reorder_level",0);
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);
+            JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"sku",text(sku));jsonPut(body,"category",text(category));jsonPut(body,"purchase_price",decimal(purchase));jsonPut(body,"sale_price",decimal(sale));jsonPut(body,"stock_quantity",decimal(stock));jsonPut(body,"unit",text(unit).isEmpty()?"piece":text(unit));jsonPut(body,"reorder_level",0);
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());jsonPut(row,"id",id);
             enqueue("products","products",row,body,String.valueOf(id));Toast.makeText(activity,"Product saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
     }
@@ -424,8 +424,8 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText note=field(box,"Note",InputType.TYPE_CLASS_TEXT);
         showForm("Add expense",box,"Save offline",()->{
             String t=text(title);double a=decimal(amount);if(t.isEmpty()||a<=0)throw new IllegalArgumentException("Expense title and amount are required.");
-            JSONObject body=new JSONObject();body.put("title",t);body.put("category",text(category));body.put("amount",a);body.put("expense_date",dateOrToday(text(date)));body.put("note",text(note));
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);
+            JSONObject body=new JSONObject();jsonPut(body,"title",t);jsonPut(body,"category",text(category));jsonPut(body,"amount",a);jsonPut(body,"expense_date",dateOrToday(text(date)));jsonPut(body,"note",text(note));
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());jsonPut(row,"id",id);
             enqueue("expenses","expenses",row,body,String.valueOf(id));Toast.makeText(activity,"Expense saved offline.",Toast.LENGTH_LONG).show();render(section);
         });
     }
@@ -439,8 +439,8 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText date=field(box,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
         showForm("Record customer payment",box,"Save offline",()->{
             String name=text(customer);double a=decimal(amount);if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
-            JSONObject body=new JSONObject();body.put("customer_name",name);body.put("amount",a);body.put("method",text(method));body.put("invoice_no",text(invoice));body.put("payment_date",dateOrToday(text(date)));
-            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);
+            JSONObject body=new JSONObject();jsonPut(body,"customer_name",name);jsonPut(body,"amount",a);jsonPut(body,"method",text(method));jsonPut(body,"invoice_no",text(invoice));jsonPut(body,"payment_date",dateOrToday(text(date)));
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());jsonPut(row,"id",id);
             enqueue("payments","payments",row,body,String.valueOf(id));Toast.makeText(activity,"Payment saved offline. Invoice balance will update after server validation.",Toast.LENGTH_LONG).show();render(section);
         });
     }
@@ -472,17 +472,17 @@ public class NativeWorkspaceView extends LinearLayout {
             String name=text(customer);double q=decimal(quantity),r=decimal(rate),d=decimal(discount),p=decimal(paid);
             if(name.isEmpty()||q<=0||r<0)throw new IllegalArgumentException("Customer, quantity and sale rate are required.");
             JSONObject line=new JSONObject();JSONObject selected=null;int idx=product.getSelectedItemPosition();
-            if(idx>0){selected=available.get(idx-1);long productId=selected.optLong("id");line.put("product_id",productId);line.put("product_name",selected.optString("name"));}
-            else{String custom=text(customName);if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a product.");line.put("product_id",JSONObject.NULL);line.put("product_name",custom);}
-            line.put("quantity",q);line.put("unit_price",r);
+            if(idx>0){selected=available.get(idx-1);long productId=selected.optLong("id");jsonPut(line,"product_id",productId);jsonPut(line,"product_name",selected.optString("name"));}
+            else{String custom=text(customName);if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a product.");jsonPut(line,"product_id",JSONObject.NULL);jsonPut(line,"product_name",custom);}
+            jsonPut(line,"quantity",q);jsonPut(line,"unit_price",r);
             double subtotal=Math.round(q*r*100.0)/100.0,total=Math.max(0,subtotal-d);
             if(total<=0||d>subtotal||p>total)throw new IllegalArgumentException("Check total, discount and received amount.");
             if(p>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Save this cash memo as unpaid instead.");
             if(selected!=null&&q>availableStock(selected))throw new IllegalArgumentException("Not enough locally available stock after pending offline bills and stock movements.");
-            JSONArray items=new JSONArray();items.put(line);
+            JSONArray items=new JSONArray();jsonAdd(items,line);
             String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
-            JSONObject body=new JSONObject();body.put("invoice_no",invoiceNo);body.put("customer_name",name);body.put("invoice_date",today());body.put("due_date",dateOrToday(text(dueDate)));body.put("items",items);body.put("discount",d);body.put("paid_amount",p);body.put("notes","Created in PRIME TRADE Android offline workspace");
-            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("invoice_no",invoiceNo);row.put("customer_name",name);row.put("invoice_date",today());row.put("due_date",dateOrToday(text(dueDate)));row.put("subtotal",subtotal);row.put("discount",d);row.put("total",total);row.put("paid_amount",p);row.put("status",p>=total?"paid":p>0?"partial":"unpaid");
+            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",name);jsonPut(body,"invoice_date",today());jsonPut(body,"due_date",dateOrToday(text(dueDate)));jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"paid_amount",p);jsonPut(body,"notes","Created in PRIME TRADE Android offline workspace");
+            long id=store.nextLocalId();JSONObject row=new JSONObject();jsonPut(row,"id",id);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",name);jsonPut(row,"invoice_date",today());jsonPut(row,"due_date",dateOrToday(text(dueDate)));jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"total",total);jsonPut(row,"paid_amount",p);jsonPut(row,"status",p>=total?"paid":p>0?"partial":"unpaid");
             enqueue("invoices","invoices",row,body,String.valueOf(id));Toast.makeText(activity,"Cash memo saved on this phone. Final stock and invoice checks happen on sync.",Toast.LENGTH_LONG).show();render("invoices");
         });
     }
@@ -501,19 +501,29 @@ public class NativeWorkspaceView extends LinearLayout {
             JSONObject p=available.get(product.getSelectedItemPosition());long productId=p.optLong("id");
             if(direction.getSelectedItemPosition()==1&&q>availableStock(p))throw new IllegalArgumentException("Not enough locally available stock after pending offline entries.");
             String dir=direction.getSelectedItemPosition()==0?"in":"out";
-            JSONObject body=new JSONObject();body.put("product_id",productId);body.put("direction",dir);body.put("quantity",q);body.put("reference",text(reference));body.put("note",text(note));body.put("movement_date",today());
-            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("product_name",p.optString("name"));row.put("movement_type","adjustment");row.put("quantity",dir.equals("in")?q:-q);row.put("reference",text(reference));row.put("note",text(note));row.put("movement_date",today());
+            JSONObject body=new JSONObject();jsonPut(body,"product_id",productId);jsonPut(body,"direction",dir);jsonPut(body,"quantity",q);jsonPut(body,"reference",text(reference));jsonPut(body,"note",text(note));jsonPut(body,"movement_date",today());
+            long id=store.nextLocalId();JSONObject row=new JSONObject();jsonPut(row,"id",id);jsonPut(row,"product_name",p.optString("name"));jsonPut(row,"movement_type","adjustment");jsonPut(row,"quantity",dir.equals("in")?q:-q);jsonPut(row,"reference",text(reference));jsonPut(row,"note",text(note));jsonPut(row,"movement_date",today());
             enqueue("stock","stock",row,body,String.valueOf(id));Toast.makeText(activity,"Stock movement saved offline.",Toast.LENGTH_LONG).show();render("warehouse");
         });
     }
 
-    private void enqueue(String type,String dataType,JSONObject row,JSONObject body) throws Exception {
+    private void enqueue(String type,String dataType,JSONObject row,JSONObject body) {
         enqueue(type,dataType,row,body,null);
     }
-    private void enqueue(String type,String dataType,JSONObject row,JSONObject body,String localId) throws Exception {
-        store.enqueue(type,dataType,localId,body,row);
+    private void enqueue(String type,String dataType,JSONObject row,JSONObject body,String localId) {
+        try{store.enqueue(type,dataType,localId,body,row);}
+        catch(Exception e){throw new IllegalStateException("Could not save this entry on the phone: "+e.getMessage(),e);}
         syncAction.run();
         updateStatus();
+    }
+    private void jsonPut(JSONObject object,String key,Object value) {
+        try{object.put(key,value);}catch(JSONException e){throw new IllegalStateException("Could not prepare the offline record.",e);}
+    }
+    private void jsonAdd(JSONArray array,Object value) {
+        try{array.put(value);}catch(JSONException e){throw new IllegalStateException("Could not prepare the offline record.",e);}
+    }
+    private JSONObject copyObject(JSONObject source) {
+        try{return new JSONObject(source.toString());}catch(JSONException e){throw new IllegalStateException("Could not copy the offline record.",e);}
     }
     private String text(EditText field){return field.getText()==null?"":field.getText().toString().trim();}
     private double decimal(EditText field){String v=text(field);if(v.isEmpty())return 0;try{return Double.parseDouble(v);}catch(Exception e){return 0;}}
