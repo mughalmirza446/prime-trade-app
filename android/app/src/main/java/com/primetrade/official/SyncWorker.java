@@ -1,0 +1,183 @@
+package com.primetrade.official;
+
+import android.content.Context;
+
+import androidx.annotation.NonNull;
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+public class SyncWorker extends Worker {
+    private static final String BASE = "https://prime-trade-v14.hatchable.site";
+    private final OfflineStore store;
+
+    public SyncWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+        super(context, params);
+        store = new OfflineStore(context);
+    }
+
+    @NonNull @Override public Result doWork() {
+        JSONObject auth = AuthVault.read(getApplicationContext());
+        if (auth == null) return Result.failure();
+        String session = auth.optString("session", "");
+        String cookie = auth.optString("cookie", "");
+        if (session.length() < 8 || cookie.length() < 8) return Result.failure();
+
+        try {
+            List<OfflineStore.Pending> pending = store.getPending();
+            for (OfflineStore.Pending item : pending) {
+                JSONObject body = prepareBody(item);
+                if (body == null) {
+                    store.setMutationError(item.id, "This entry is waiting for an earlier product to finish syncing.");
+                    return Result.success();
+                }
+                HttpResult result;
+                try {
+                    result = request("/api/data?type=" + item.type, "POST", body.toString(), cookie, session);
+                } catch (Exception networkError) {
+                    return Result.retry();
+                }
+
+                if (result.code == 401) {
+                    store.setMutationError(item.id, "Your PRIME TRADE sign-in expired. Connect to the internet and sign in again.");
+                    return Result.failure();
+                }
+                if (result.code >= 500 || result.code == 408 || result.code == 429) return Result.retry();
+                if (result.code < 200 || result.code >= 300) {
+                    JSONObject error = parse(result.body);
+                    store.setMutationError(item.id, error.optString("error", "The Official server rejected this entry (" + result.code + ")."));
+                    return Result.success();
+                }
+
+                JSONObject response = parse(result.body);
+                JSONObject row = response.optJSONObject("row");
+                String serverId = row == null ? null : row.optString("id", null);
+                store.markSynced(item, serverId);
+            }
+
+            String[] types = {"customers","products","invoices","payments","expenses","stock"};
+            for (String type : types) {
+                try {
+                    HttpResult result = request("/api/data?type=" + type, "GET", null, cookie, session);
+                    if (result.code == 401) return Result.failure();
+                    if (result.code == 403) {
+                        JSONObject empty = new JSONObject();
+                        empty.put("rows", new JSONArray());
+                        store.saveCache(type, empty);
+                        continue;
+                    }
+                    if (result.code < 200 || result.code >= 300) return result.code >= 500 ? Result.retry() : Result.success();
+                    store.saveCache(type, parse(result.body));
+                } catch (Exception networkError) {
+                    return Result.retry();
+                }
+            }
+
+            try {
+                HttpResult profile = request("/api/profile", "GET", null, cookie, session);
+                if (profile.code >= 200 && profile.code < 300) store.saveCache("profile", parse(profile.body));
+                else if (profile.code == 401) return Result.failure();
+            } catch (Exception ignored) { return Result.retry(); }
+
+            try {
+                HttpResult staff = request("/api/staff/profile", "GET", null, cookie, session);
+                if (staff.code >= 200 && staff.code < 300) store.saveCache("staff_profile", parse(staff.body));
+                else if (staff.code == 401) return Result.failure();
+            } catch (Exception ignored) { return Result.retry(); }
+
+            try {
+                HttpResult summary = request("/api/summary", "GET", null, cookie, session);
+                if (summary.code >= 200 && summary.code < 300) store.saveCache("summary", parse(summary.body));
+            } catch (Exception ignored) { /* Cached business rows still remain usable. */ }
+
+            return Result.success();
+        } catch (Exception e) {
+            return Result.retry();
+        } finally {
+            store.close();
+        }
+    }
+
+    private JSONObject prepareBody(OfflineStore.Pending item) throws Exception {
+        JSONObject body = new JSONObject(item.body.toString());
+        if ("invoices".equals(item.type)) {
+            JSONArray items = body.optJSONArray("items");
+            if (items != null) {
+                JSONArray mapped = new JSONArray();
+                for (int i=0;i<items.length();i++) {
+                    JSONObject line = new JSONObject(items.getJSONObject(i).toString());
+                    long productId = line.optLong("product_id", 0);
+                    if (productId < 0) {
+                        String serverId = store.mappedId("products", String.valueOf(productId));
+                        if (serverId == null) return null;
+                        line.put("product_id", Long.parseLong(serverId));
+                    }
+                    mapped.put(line);
+                }
+                body.put("items", mapped);
+            }
+        } else if ("stock".equals(item.type)) {
+            long productId = body.optLong("product_id", 0);
+            if (productId < 0) {
+                String serverId = store.mappedId("products", String.valueOf(productId));
+                if (serverId == null) return null;
+                body.put("product_id", Long.parseLong(serverId));
+            }
+        }
+        return body;
+    }
+
+    private HttpResult request(String path, String method, String body, String cookie, String session) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(BASE + path).openConnection();
+        connection.setRequestMethod(method);
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setUseCaches(false);
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("Cookie", cookie);
+        connection.setRequestProperty("x-pt-session", session);
+        connection.setRequestProperty("User-Agent", "PRIME-TRADE-Android/Offline-1.0");
+        if (body != null) {
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(bytes.length);
+            try (OutputStream out = connection.getOutputStream()) { out.write(bytes); }
+        }
+        int code = connection.getResponseCode();
+        InputStream in = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+        String response = in == null ? "" : readAll(in);
+        connection.disconnect();
+        return new HttpResult(code, response);
+    }
+
+    private String readAll(InputStream stream) throws Exception {
+        try (InputStream in = stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) >= 0) out.write(buffer, 0, n);
+            return out.toString("UTF-8");
+        }
+    }
+
+    private JSONObject parse(String text) {
+        try { return new JSONObject(text == null || text.isEmpty() ? "{}" : text); }
+        catch (Exception ignored) { return new JSONObject(); }
+    }
+
+    private static final class HttpResult {
+        final int code;
+        final String body;
+        HttpResult(int c, String b) { code=c; body=b; }
+    }
+}
