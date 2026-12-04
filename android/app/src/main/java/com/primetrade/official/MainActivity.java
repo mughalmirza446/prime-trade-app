@@ -591,6 +591,78 @@ public class MainActivity extends FragmentActivity {
         updateLockButton();
     }
 
+    private void showNativeWorkspace(){
+        nativeMode=true;
+        if(web!=null)web.setVisibility(View.GONE);
+        if(offline!=null)offline.setVisibility(View.GONE);
+        if(nativeWorkspace!=null){
+            nativeWorkspace.setVisibility(View.VISIBLE);
+            nativeWorkspace.render(nativeSection);
+            nativeWorkspace.updateStatus();
+        }
+        SyncWork.schedulePeriodic(this);
+        SyncWork.enqueueNow(this);
+    }
+
+    private void showWebLogin(){
+        nativeMode=false;
+        if(nativeWorkspace!=null)nativeWorkspace.setVisibility(View.GONE);
+        if(web!=null)web.setVisibility(View.VISIBLE);
+        if(internet()){
+            if(offline!=null)offline.setVisibility(View.GONE);
+            web.loadUrl(URL);
+        }else if(offline!=null){
+            offline.setText("Internet is needed to sign in again. Your saved offline records remain on this phone.");
+            offline.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void syncNow(){
+        if(!AuthVault.hasCredentials(this)){
+            showWebLogin();
+            return;
+        }
+        if(!internet()){
+            Toast.makeText(this,"Offline mode is active. Your saved records will sync automatically when internet returns.",Toast.LENGTH_LONG).show();
+            if(nativeWorkspace!=null)nativeWorkspace.updateStatus();
+            return;
+        }
+        SyncWork.schedulePeriodic(this);
+        SyncWork.enqueueNow(this);
+        Toast.makeText(this,"Sync requested. Your pending records are being sent securely.",Toast.LENGTH_SHORT).show();
+        if(nativeWorkspace!=null){
+            nativeWorkspace.updateStatus();
+            nativeWorkspace.postDelayed(()->{if(nativeMode)nativeWorkspace.render(nativeSection);},4000);
+            nativeWorkspace.postDelayed(()->{if(nativeMode)nativeWorkspace.render(nativeSection);},12000);
+        }
+    }
+
+    private void retrySync(){
+        if(offlineStore!=null)offlineStore.retryFailed();
+        syncNow();
+    }
+
+    private void signOutNative(){
+        if(offlineStore.pendingCount()>0){
+            new AlertDialog.Builder(this)
+                    .setTitle("Sync pending records first")
+                    .setMessage("There are "+offlineStore.pendingCount()+" unsynced record(s) on this phone. Keep this account signed in until they sync. Signing out now could leave them linked to this account.")
+                    .setPositiveButton("Sync now",(d,w)->syncNow())
+                    .setNegativeButton("Stay signed in",null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Sign out on this phone?")
+                .setMessage("This removes the cached business snapshot from this device. Records already saved in PRIME TRADE Official and Owner Control will remain there.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Sign out",(d,w)->{
+                    try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
+                    AuthVault.clear(this);
+                    CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
+                }).show();
+    }
+
     private void updateLockButton(){
         if(lockButton==null)return;
         lockButton.setText("🔐 LOCK ON");
