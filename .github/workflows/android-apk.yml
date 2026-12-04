@@ -83,10 +83,6 @@ jobs:
           sha256sum "$APK"
           ls -lh "$APK"
 
-      - name: Publish Android dependency graph
-        uses: gradle/actions/dependency-submission@v4
-        with:
-          dependency-graph: generate-and-submit
 
       - name: Upload installable APK artifact
         uses: actions/upload-artifact@v4
