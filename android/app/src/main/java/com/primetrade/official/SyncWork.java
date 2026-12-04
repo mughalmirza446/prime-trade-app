@@ -27,7 +27,7 @@ public final class SyncWork {
                 .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build();
         WorkManager.getInstance(context.getApplicationContext())
-                .enqueueUniqueWork(UNIQUE_NOW, ExistingWorkPolicy.KEEP, request);
+                .enqueueUniqueWork(UNIQUE_NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, request);
     }
 
     public static void schedulePeriodic(@NonNull Context context) {
