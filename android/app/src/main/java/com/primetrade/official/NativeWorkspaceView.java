@@ -217,6 +217,29 @@ public class NativeWorkspaceView extends LinearLayout {
         aClick(grid,2,0,()->addExpense());
         aClick(grid,2,1,()->addStock());
         body.addView(grid);
+        cardTitle("Browse your records");
+        LinearLayout browse=new LinearLayout(activity);
+        browse.setOrientation(VERTICAL);
+        String[][] browseRows={{"Customers","Products"},{"Payments","Expenses"}};
+        String[][] pages={{"customers","products"},{"payments","expenses"}};
+        String[][] modules={{"customers","products"},{"payments","expenses"}};
+        for(int i=0;i<browseRows.length;i++){
+            LinearLayout row=new LinearLayout(activity);
+            for(int j=0;j<2;j++){
+                String module=modules[i][j],page=pages[i][j],label=browseRows[i][j];
+                Button button=actionButton(label);
+                button.setEnabled(allowed(module));
+                button.setAlpha(allowed(module)?1f:.45f);
+                button.setOnClickListener(v->render(page));
+                LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(42),1);
+                if(j>0)bp.leftMargin=dp(8);
+                row.addView(button,bp);
+            }
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);
+            rp.bottomMargin=dp(7);
+            browse.addView(row,rp);
+        }
+        body.addView(browse);
         cardTitle("Recent bills");
         addRecentRows(store.rows("invoices"),"invoice_no","customer_name","total");
     }
