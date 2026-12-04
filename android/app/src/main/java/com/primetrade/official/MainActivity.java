@@ -43,6 +43,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
@@ -83,6 +84,26 @@ public class MainActivity extends FragmentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if(locked){
+                    Toast.makeText(MainActivity.this,"Verify to unlock PRIME TRADE.",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if(nativeMode){
+                    if(!"dashboard".equals(nativeSection)){
+                        nativeSection="dashboard";
+                        nativeWorkspace.render(nativeSection);
+                        select(0);
+                    }else{
+                        finish();
+                    }
+                    return;
+                }
+                if(web!=null&&web.canGoBack())web.goBack();
+                else finish();
+            }
+        });
         securePrefs=getSharedPreferences(PREFS,MODE_PRIVATE);
         offlineStore=new OfflineStore(this);
         lockEnabled=true;
@@ -816,20 +837,6 @@ public class MainActivity extends FragmentActivity {
         final LinearLayout cell;
         final TextView icon,label;
         Item(LinearLayout c,TextView i,TextView l){cell=c;icon=i;label=l;}
-    }
-
-    @Override public void onBackPressed(){
-        if(locked){
-            Toast.makeText(this,"Verify to unlock PRIME TRADE.",Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if(nativeMode){
-            if(!"dashboard".equals(nativeSection)){nativeSection="dashboard";nativeWorkspace.render(nativeSection);select(0);}
-            else super.onBackPressed();
-            return;
-        }
-        if(web!=null&&web.canGoBack())web.goBack();
-        else super.onBackPressed();
     }
 
     @Override protected void onSaveInstanceState(Bundle b){
