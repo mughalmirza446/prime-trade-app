@@ -2,6 +2,7 @@ package com.primetrade.official;
 
 import android.Manifest;
 import android.app.Dialog;
+import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -29,6 +30,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebStorage;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
@@ -47,6 +49,8 @@ import androidx.fragment.app.FragmentActivity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MainActivity extends FragmentActivity {
     private static final String URL="https://prime-trade-v14.hatchable.site/";
@@ -67,10 +71,15 @@ public class MainActivity extends FragmentActivity {
     private Boolean pendingLockSetting=null;
     private GeolocationPermissions.Callback geolocationCallback;
     private String geolocationOrigin="";
+    private OfflineStore offlineStore;
+    private NativeWorkspaceView nativeWorkspace;
+    private boolean nativeMode=false;
+    private String nativeSection="dashboard";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         securePrefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        offlineStore=new OfflineStore(this);
         lockEnabled=true;
         securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,true).apply();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -104,6 +113,11 @@ public class MainActivity extends FragmentActivity {
         offline.setOnClickListener(v->reload());
         appFrame.addView(offline,new FrameLayout.LayoutParams(-1,-1));
 
+        nativeWorkspace=new NativeWorkspaceView(this,offlineStore,
+                ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative());
+        nativeWorkspace.setVisibility(View.GONE);
+        appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
+
         lockOverlay=buildLockOverlay();
         lockOverlay.setVisibility(View.GONE);
         appFrame.addView(lockOverlay,new FrameLayout.LayoutParams(-1,-1));
@@ -113,8 +127,16 @@ public class MainActivity extends FragmentActivity {
         setContentView(root);
         uiReady=true;
 
-        if(state!=null) web.restoreState(state);
-        else web.loadUrl(URL);
+        if(AuthVault.hasCredentials(this)){
+            showNativeWorkspace();
+        }else if(state!=null){
+            web.restoreState(state);
+        }else if(internet()){
+            web.loadUrl(URL);
+        }else{
+            offline.setVisibility(View.VISIBLE);
+            offline.setText("PRIME TRADE needs an internet connection for the first sign-in. Sign in once while online; after that, your saved workspace can open offline.");
+        }
 
         if(lockEnabled){
             locked=true;
@@ -209,10 +231,17 @@ public class MainActivity extends FragmentActivity {
         cell.addView(icon,new LinearLayout.LayoutParams(-1,dp(27)));
         cell.addView(label,new LinearLayout.LayoutParams(-1,dp(17)));
         cell.setOnClickListener(v->{
-            if(index==3){more();select(3);}
-            else if(index==0)go("dashboard");
-            else if(index==1)go("invoices");
-            else goStock();
+            if(nativeMode){
+                if(index==3){nativeSection="settings";nativeWorkspace.render(nativeSection);select(3);}
+                else if(index==0){nativeSection="dashboard";nativeWorkspace.render(nativeSection);select(0);}
+                else if(index==1){nativeSection="invoices";nativeWorkspace.render(nativeSection);select(1);}
+                else {nativeSection="warehouse";nativeWorkspace.render(nativeSection);select(2);}
+            }else{
+                if(index==3){more();select(3);}
+                else if(index==0)go("dashboard");
+                else if(index==1)go("invoices");
+                else goStock();
+            }
         });
         bar.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
         nav.add(new Item(cell,icon,label));
@@ -307,16 +336,24 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void go(String section){
+        if(nativeMode){
+            nativeSection=section;
+            nativeWorkspace.render(section);
+            select("dashboard".equals(section)?0:"invoices".equals(section)?1:"products".equals(section)||"warehouse".equals(section)?2:3);
+            return;
+        }
         String js="(function(){var x=Array.from(document.querySelectorAll('#mainNav .nav-item[data-section]')).find(function(n){return n.getAttribute('data-section')==="+quote(section)+";});if(!x||x.hidden){if(window.PTNativeNav)window.PTNativeNav.onNavigationBlocked("+quote(section)+");return;}x.click();})();";
         web.evaluateJavascript(js,null);
     }
 
     private void goStock(){
+        if(nativeMode){nativeSection="warehouse";nativeWorkspace.render(nativeSection);select(2);return;}
         String js="(function(){var p=document.querySelector('#mainNav .nav-item[data-section=\\\"products\\\"]'),w=document.querySelector('#mainNav .nav-item[data-section=\\\"warehouse\\\"]');if(p&&!p.hidden){p.click();return;}if(w&&!w.hidden){w.click();return;}if(window.PTNativeNav)window.PTNativeNav.onNavigationBlocked('stock');})();";
         web.evaluateJavascript(js,null);
     }
 
     private void more(){
+        if(nativeMode){nativeSection="settings";nativeWorkspace.render(nativeSection);select(3);return;}
         Dialog d=new Dialog(this);
         LinearLayout shell=new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -577,6 +614,10 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onResume(){
         super.onResume();
+        if(nativeMode){
+            if(internet())SyncWork.enqueueNow(this);
+            if(nativeWorkspace!=null)nativeWorkspace.updateStatus();
+        }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
@@ -606,6 +647,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void reload(){
+        if(nativeMode){syncNow();return;}
         if(internet()){
             offline.setVisibility(View.GONE);
             web.reload();
@@ -638,6 +680,33 @@ public class MainActivity extends FragmentActivity {
     }
 
     private class Bridge{
+        @JavascriptInterface public void onAuthenticated(String sessionKey){
+            runOnUiThread(()->{
+                try{
+                    String cookie=CookieManager.getInstance().getCookie(URL);
+                    AuthVault.save(MainActivity.this,sessionKey,cookie);
+                    CookieManager.getInstance().flush();
+                    SyncWork.schedulePeriodic(MainActivity.this);
+                    showNativeWorkspace();
+                }catch(Exception e){
+                    Toast.makeText(MainActivity.this,"Could not securely save this sign-in on the phone.",Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        @JavascriptInterface public void onBootstrapData(String json){
+            try{
+                JSONObject data=new JSONObject(json);
+                JSONObject records=data.optJSONObject("data");
+                if(records!=null){
+                    String[] names={"customers","products","invoices","expenses","stock"};
+                    for(String name:names){JSONObject payload=new JSONObject();payload.put("rows",records.optJSONArray(name)==null?new JSONArray():records.optJSONArray(name));offlineStore.saveCache(name,payload);}
+                    JSONObject paymentPayload=new JSONObject();paymentPayload.put("rows",records.optJSONArray("payments")==null?new JSONArray():records.optJSONArray("payments"));paymentPayload.put("outstandingInvoices",records.optJSONArray("dueInvoices")==null?new JSONArray():records.optJSONArray("dueInvoices"));offlineStore.saveCache("payments",paymentPayload);
+                    if(records.optJSONObject("summary")!=null)offlineStore.saveCache("summary",records.optJSONObject("summary"));
+                }
+                JSONObject profile=new JSONObject();profile.put("profile",data.optJSONObject("profile"));profile.put("user",data.optJSONObject("user"));offlineStore.saveCache("profile",profile);
+                JSONObject staff=new JSONObject();staff.put("profile",data.optJSONObject("staff"));offlineStore.saveCache("staff_profile",staff);
+            }catch(Exception e){android.util.Log.w("PRIME TRADE","Offline first snapshot could not be saved",e);}
+        }
         @JavascriptInterface public void onSectionChanged(String s){
             runOnUiThread(()->select("dashboard".equals(s)?0:"invoices".equals(s)?1:"products".equals(s)||"warehouse".equals(s)?2:3));
         }
@@ -657,6 +726,11 @@ public class MainActivity extends FragmentActivity {
     @Override public void onBackPressed(){
         if(locked){
             Toast.makeText(this,"Verify to unlock PRIME TRADE.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if(nativeMode){
+            if(!"dashboard".equals(nativeSection)){nativeSection="dashboard";nativeWorkspace.render(nativeSection);select(0);}
+            else super.onBackPressed();
             return;
         }
         if(web!=null&&web.canGoBack())web.goBack();
