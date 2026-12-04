@@ -289,4 +289,19 @@ public final class OfflineStore extends SQLiteOpenHelper {
             return c.moveToFirst() ? c.getString(0) : null;
         }
     }
+
+    public void clearAccountDataAfterSignOut() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (pendingCount() != 0) throw new IllegalStateException("Sync pending entries before signing out.");
+            db.delete("api_cache", null, null);
+            db.delete("local_rows", null, null);
+            db.delete("id_map", null, null);
+            db.delete("local_meta", null, null);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
 }
