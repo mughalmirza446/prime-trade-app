@@ -384,6 +384,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addCustomer() {
+        if(!allowed("customers")){Toast.makeText(activity,"Your Owner has not enabled Customers access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText name=field(box,"Customer / shop name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText phone=field(box,"Phone",InputType.TYPE_CLASS_PHONE);
@@ -399,6 +400,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addProduct() {
+        if(!allowed("products")){Toast.makeText(activity,"Your Owner has not enabled Products access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText name=field(box,"Product name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText sku=field(box,"SKU / product code",InputType.TYPE_CLASS_TEXT);
@@ -416,6 +418,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addExpense() {
+        if(!allowed("expenses")){Toast.makeText(activity,"Your Owner has not enabled Expenses access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText title=field(box,"Expense title *",InputType.TYPE_CLASS_TEXT);
         EditText category=field(box,"Category",InputType.TYPE_CLASS_TEXT);category.setText("General");
@@ -431,6 +434,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addPayment() {
+        if(!allowed("payments")){Toast.makeText(activity,"Your Owner has not enabled Payments access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText customer=field(box,"Customer name *",InputType.TYPE_CLASS_TEXT);
         EditText amount=field(box,"Amount received (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
@@ -446,6 +450,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addInvoice() {
+        if(!allowed("cash_memos")){Toast.makeText(activity,"Your Owner has not enabled Cash Memos access.",Toast.LENGTH_LONG).show();return;}
         JSONArray products=store.rows("products");
         List<JSONObject> available=new ArrayList<>();
         List<String> labels=new ArrayList<>();
@@ -488,6 +493,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addStock() {
+        if(!allowed("warehouse")){Toast.makeText(activity,"Your Owner has not enabled Warehouse access.",Toast.LENGTH_LONG).show();return;}
         JSONArray products=store.rows("products");List<JSONObject> available=new ArrayList<>();List<String> labels=new ArrayList<>();
         for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · "+number(availableStock(p)));}}
         if(available.isEmpty()){Toast.makeText(activity,"No cached products. Connect once or add a product first.",Toast.LENGTH_LONG).show();return;}
