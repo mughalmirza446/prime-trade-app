@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.ExistingWorkPolicy;
+import androidx.work.ExistingPeriodicWorkPolicy;
 
 import java.util.concurrent.TimeUnit;
 
@@ -38,6 +39,6 @@ public final class SyncWork {
                 .setConstraints(constraints)
                 .build();
         WorkManager.getInstance(context.getApplicationContext())
-                .enqueueUniquePeriodicWork(UNIQUE_PERIODIC, ExistingWorkPolicy.KEEP, request);
+                .enqueueUniquePeriodicWork(UNIQUE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request);
     }
 }
