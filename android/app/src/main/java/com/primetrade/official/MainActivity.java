@@ -44,7 +44,9 @@ import android.widget.Toast;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
-import androidx.fragment.app.FragmentActivity;\nimport androidx.work.WorkInfo;\nimport androidx.work.WorkManager;
+import androidx.fragment.app.FragmentActivity;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +76,8 @@ public class MainActivity extends FragmentActivity {
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
     private boolean nativeMode=false;
-    private String nativeSection="dashboard";\n    private boolean syncObserverReady=false;
+    private String nativeSection="dashboard";
+    private boolean syncObserverReady=false;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
