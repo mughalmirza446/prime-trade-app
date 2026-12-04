@@ -183,41 +183,66 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderDashboard() {
-        heading("Good business starts with clarity","Your local PRIME TRADE workspace");
+        heading("Good morning","Here is your business snapshot");
         JSONArray invoices=store.rows("invoices"),customers=store.rows("customers"),products=store.rows("products"),
                 payments=store.rows("payments"),expenses=store.rows("expenses");
-        double sales=sum(invoices,"total"),received=sum(payments,"amount"),costs=sum(expenses,"amount");
+        String day=today();
+        double salesToday=0,receivables=0;
+        int ordersToday=0,stockAlerts=0;
+        for(int i=0;i<invoices.length();i++){
+            JSONObject invoice=invoices.optJSONObject(i);if(invoice==null)continue;
+            double total=invoice.optDouble("total"),paid=invoice.optDouble("paid_amount");
+            receivables+=Math.max(0,total-paid);
+            if(day.equals(dateOf(invoice,"invoices"))){salesToday+=total;ordersToday++;}
+        }
+        for(int i=0;i<products.length();i++){
+            JSONObject product=products.optJSONObject(i);if(product==null)continue;
+            double threshold=product.optDouble("reorder_level");
+            if(threshold>0&&availableStock(product)<=threshold)stockAlerts++;
+        }
         if(allowed("reports")){
             metricGrid(new String[][]{
-                    {"Sales recorded",money(sales)},{"Customers",String.valueOf(customers.length())},
-                    {"Products",String.valueOf(products.length())},{"Payments received",money(received)},
-                    {"Expenses",money(costs)},{"Pending sync",String.valueOf(store.pendingCount())}
+                    {"Sales today",money(salesToday)},{"Receivables",money(receivables)},
+                    {"Orders today",String.valueOf(ordersToday)},{"Stock alerts",String.valueOf(stockAlerts)}
             });
         }else{
             metricGrid(new String[][]{
-                    {"Customers",String.valueOf(customers.length())},{"Products",String.valueOf(products.length())},
-                    {"Invoices",String.valueOf(invoices.length())},{"Pending sync",String.valueOf(store.pendingCount())}
+                    {"Orders today",String.valueOf(ordersToday)},{"Stock alerts",String.valueOf(stockAlerts)},
+                    {"Customers",String.valueOf(customers.length())},{"Products",String.valueOf(products.length())}
             });
         }
         cardTitle("Quick actions");
-        LinearLayout grid=new LinearLayout(activity);grid.setOrientation(VERTICAL);
-        String[][] rows={{"New bill","Add customer"},{"Add product","Record payment"},{"Add expense","Stock IN / OUT"}};
-        for(String[] pair:rows){
-            LinearLayout row=new LinearLayout(activity);
-            Button a=actionButton(pair[0]),b=actionButton(pair[1]);
-            row.addView(a,new LinearLayout.LayoutParams(0,dp(48),1));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.leftMargin=dp(8);
-            row.addView(b,lp);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);
-            grid.addView(row,rp);
-        }
-        aClick(grid,0,0,()->render("invoices"));
-        aClick(grid,0,1,()->addCustomer());
-        aClick(grid,1,0,()->addProduct());
-        aClick(grid,1,1,()->addPayment());
-        aClick(grid,2,0,()->addExpense());
-        aClick(grid,2,1,()->addStock());
-        body.addView(grid);
+        LinearLayout quick=new LinearLayout(activity);quick.setOrientation(VERTICAL);
+        Button newInvoice=actionButton("＋  New invoice");
+        Button payment=actionButton("◷  Payment");
+        Button product=actionButton("▣  Products");
+        Button reports=actionButton("↗  Reports");
+        newInvoice.setEnabled(allowed("cash_memos"));newInvoice.setAlpha(allowed("cash_memos")?1f:.45f);
+        payment.setEnabled(allowed("payments"));payment.setAlpha(allowed("payments")?1f:.45f);
+        product.setEnabled(allowed("products"));product.setAlpha(allowed("products")?1f:.45f);
+        reports.setEnabled(allowed("reports"));reports.setAlpha(allowed("reports")?1f:.45f);
+        newInvoice.setOnClickListener(v->addInvoice());
+        payment.setOnClickListener(v->addPayment());
+        product.setOnClickListener(v->render("products"));
+        reports.setOnClickListener(v->render("reports"));
+        LinearLayout first=new LinearLayout(activity),second=new LinearLayout(activity);
+        first.addView(newInvoice,new LinearLayout.LayoutParams(0,dp(50),1));
+        LinearLayout.LayoutParams firstRight=new LinearLayout.LayoutParams(0,dp(50),1);firstRight.leftMargin=dp(8);
+        first.addView(payment,firstRight);
+        second.addView(product,new LinearLayout.LayoutParams(0,dp(50),1));
+        LinearLayout.LayoutParams secondRight=new LinearLayout.LayoutParams(0,dp(50),1);secondRight.leftMargin=dp(8);
+        second.addView(reports,secondRight);
+        LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);rowLp.bottomMargin=dp(8);
+        quick.addView(first,rowLp);
+        quick.addView(second,rowLp);
+        body.addView(quick);
+
+        cardTitle("Recent activity");
+        cardTitle("Recent invoices");
+        addRecentRows(latestRows(invoices,5),"invoice_no","customer_name","total");
+        cardTitle("Recent payments");
+        addRecentRows(latestRows(payments,5),"customer_name","method","amount");
+
         cardTitle("Browse your records");
         LinearLayout browse=new LinearLayout(activity);
         browse.setOrientation(VERTICAL);
@@ -232,7 +257,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 button.setEnabled(allowed(module));
                 button.setAlpha(allowed(module)?1f:.45f);
                 button.setOnClickListener(v->render(page));
-                LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(42),1);
+                LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(44),1);
                 if(j>0)bp.leftMargin=dp(8);
                 row.addView(button,bp);
             }
@@ -241,8 +266,21 @@ public class NativeWorkspaceView extends LinearLayout {
             browse.addView(row,rp);
         }
         body.addView(browse);
-        cardTitle("Recent bills");
-        addRecentRows(store.rows("invoices"),"invoice_no","customer_name","total");
+        TextView queueNote=new TextView(activity);
+        queueNote.setText("Offline queue: "+store.pendingCount()+" record(s) waiting to sync. Your entries stay on this phone until Official accepts them.");
+        queueNote.setTextColor(MUTED);queueNote.setTextSize(10);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);noteLp.topMargin=dp(10);
+        body.addView(queueNote,noteLp);
+    }
+
+    private JSONArray latestRows(JSONArray source,int limit) {
+        JSONArray result=new JSONArray();
+        int start=Math.max(0,source.length()-limit);
+        for(int i=start;i<source.length();i++){
+            JSONObject row=source.optJSONObject(i);
+            if(row!=null)result.put(row);
+        }
+        return result;
     }
 
     private void aClick(LinearLayout root,int row,int col,Runnable click) {
