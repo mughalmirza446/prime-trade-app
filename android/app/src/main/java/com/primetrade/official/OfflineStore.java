@@ -275,7 +275,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
     }
 
     public long nextLocalId() {
-        return -Math.max(System.currentTimeMillis(), 1L);
+        return -Math.max(System.currentTimeMillis()*1000L + (System.nanoTime()%1000L), 1L);
     }
 
     public String latestSyncLabel() {
