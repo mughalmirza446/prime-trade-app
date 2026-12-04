@@ -1,0 +1,461 @@
+package com.primetrade.official;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.fragment.app.FragmentActivity;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+public class NativeWorkspaceView extends LinearLayout {
+    private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
+    private final FragmentActivity activity;
+    private final OfflineStore store;
+    private final Runnable syncAction;
+    private final Runnable retryAction;
+    private final Runnable onlineAction;
+    private final Runnable signOutAction;
+    private final TextView status;
+    private final LinearLayout body;
+    private String section="dashboard";
+
+    public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
+                               Runnable retryAction, Runnable onlineAction, Runnable signOutAction) {
+        super(activity);
+        this.activity=activity;
+        this.store=store;
+        this.syncAction=syncAction;
+        this.retryAction=retryAction;
+        this.onlineAction=onlineAction;
+        this.signOutAction=signOutAction;
+        setOrientation(VERTICAL);
+        setBackgroundColor(BG);
+        setPadding(dp(12),dp(10),dp(12),dp(10));
+
+        LinearLayout statusCard=new LinearLayout(activity);
+        statusCard.setOrientation(VERTICAL);
+        statusCard.setPadding(dp(13),dp(10),dp(13),dp(10));
+        statusCard.setBackground(round(Color.WHITE,15));
+        status=new TextView(activity);
+        status.setTextColor(NAVY);
+        status.setTextSize(12);
+        status.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        statusCard.addView(status);
+
+        LinearLayout actions=new LinearLayout(activity);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        Button refresh=smallButton("Sync now");
+        refresh.setOnClickListener(v->syncAction.run());
+        Button retry=smallButton("Retry failed");
+        retry.setOnClickListener(v->retryAction.run());
+        LinearLayout.LayoutParams actionLp=new LinearLayout.LayoutParams(0,dp(38),1);
+        actionLp.topMargin=dp(7);
+        actions.addView(refresh,actionLp);
+        LinearLayout.LayoutParams retryLp=new LinearLayout.LayoutParams(0,dp(38),1);
+        retryLp.leftMargin=dp(8);
+        retryLp.topMargin=dp(7);
+        actions.addView(retry,retryLp);
+        statusCard.addView(actions);
+        addView(statusCard,new LinearLayout.LayoutParams(-1,-2));
+
+        ScrollView scroll=new ScrollView(activity);
+        scroll.setFillViewport(true);
+        body=new LinearLayout(activity);
+        body.setOrientation(VERTICAL);
+        body.setPadding(0,dp(12),0,dp(24));
+        scroll.addView(body);
+        LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,0,1);
+        scrollLp.topMargin=dp(3);
+        addView(scroll,scrollLp);
+        render("dashboard");
+    }
+
+    public void render(String nextSection) {
+        section=nextSection==null?"dashboard":nextSection;
+        body.removeAllViews();
+        updateStatus();
+        switch(section) {
+            case "invoices": renderInvoices(); break;
+            case "customers": renderList("customers","Customers","name","phone",()->addCustomer()); break;
+            case "products": renderProducts(); break;
+            case "payments": renderList("payments","Payments","customer_name","amount",()->addPayment()); break;
+            case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
+            case "warehouse": renderWarehouse(); break;
+            case "reports": renderReports(); break;
+            case "settings": renderSettings(); break;
+            default: renderDashboard();
+        }
+    }
+
+    public void updateStatus() {
+        if(status==null)return;
+        int pending=store.pendingCount(),failed=store.failedCount();
+        String line=androidOnline()
+                ? "Internet available"
+                : "OFFLINE MODE · Your entries are saved on this phone";
+        line += " · " + pending + " pending";
+        if(failed>0)line += " · " + failed + " need attention";
+        line += "\n" + store.latestSyncLabel();
+        if(failed>0)line += "\n" + (store.lastError()==null?"A queued record needs attention.":store.lastError());
+        status.setText(line);
+    }
+
+    private boolean androidOnline() {
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if(cm==null)return false;
+        android.net.Network network=cm.getActiveNetwork();
+        android.net.NetworkCapabilities caps=network==null?null:cm.getNetworkCapabilities(network);
+        return caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private void renderDashboard() {
+        heading("Good business starts with clarity","Your local PRIME TRADE workspace");
+        JSONArray invoices=store.rows("invoices"),customers=store.rows("customers"),products=store.rows("products"),
+                payments=store.rows("payments"),expenses=store.rows("expenses");
+        double sales=sum(invoices,"total"),received=sum(payments,"amount"),costs=sum(expenses,"amount");
+        metricGrid(new String[][]{
+                {"Sales recorded",money(sales)},{"Customers",String.valueOf(customers.length())},
+                {"Products",String.valueOf(products.length())},{"Payments received",money(received)},
+                {"Expenses",money(costs)},{"Pending sync",String.valueOf(store.pendingCount())}
+        });
+        cardTitle("Quick actions");
+        LinearLayout grid=new LinearLayout(activity);grid.setOrientation(VERTICAL);
+        String[][] rows={{"New bill","Add customer"},{"Add product","Record payment"},{"Add expense","Stock IN / OUT"}};
+        for(String[] pair:rows){
+            LinearLayout row=new LinearLayout(activity);
+            Button a=actionButton(pair[0]),b=actionButton(pair[1]);
+            row.addView(a,new LinearLayout.LayoutParams(0,dp(48),1));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.leftMargin=dp(8);
+            row.addView(b,lp);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);
+            grid.addView(row,rp);
+        }
+        aClick(grid,0,0,()->render("invoices"));
+        aClick(grid,0,1,()->addCustomer());
+        aClick(grid,1,0,()->addProduct());
+        aClick(grid,1,1,()->addPayment());
+        aClick(grid,2,0,()->addExpense());
+        aClick(grid,2,1,()->addStock());
+        body.addView(grid);
+        cardTitle("Recent bills");
+        addRecentRows(store.rows("invoices"),"invoice_no","customer_name","total");
+    }
+
+    private void aClick(LinearLayout root,int row,int col,Runnable click) {
+        if(row>=root.getChildCount())return;
+        LinearLayout r=(LinearLayout)root.getChildAt(row);
+        r.getChildAt(col).setOnClickListener(v->click.run());
+    }
+
+    private void renderInvoices() {
+        heading("Sales & cash memos","Bills created offline stay pending until confirmed by PRIME TRADE Official.");
+        Button add=primaryButton("＋  Create new cash memo");add.setOnClickListener(v->addInvoice());
+        body.addView(add);
+        cardTitle("Invoices");
+        addRecentRows(store.rows("invoices"),"invoice_no","customer_name","total");
+    }
+
+    private void renderProducts() {
+        heading("Products & stock","Catalogue and stock snapshot stored on this phone.");
+        Button add=primaryButton("＋  Add product");add.setOnClickListener(v->addProduct());body.addView(add);
+        cardTitle("Product catalogue");
+        JSONArray rows=store.rows("products");
+        for(int i=rows.length()-1;i>=0;i--){
+            JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+            String title=row.optString("name","Product");
+            String subtitle="Stock "+number(row.optDouble("stock_quantity"))+" "+row.optString("unit","piece")
+                    +" · Sale "+money(row.optDouble("sale_price"));
+            addListRow(title,subtitle,pendingLabel(row));
+        }
+        if(rows.length()==0)empty("No products cached yet. Connect once to load your PRIME TRADE catalogue.");
+    }
+
+    private void renderWarehouse() {
+        heading("Warehouse management","Record Stock IN / OUT offline. Server stock checks still apply when syncing.");
+        Button add=primaryButton("＋  Record stock movement");add.setOnClickListener(v->addStock());body.addView(add);
+        cardTitle("Current products");
+        JSONArray rows=store.rows("products");
+        for(int i=rows.length()-1;i>=0;i--){
+            JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+            addListRow(row.optString("name","Product"),"Available: "+number(row.optDouble("stock_quantity"))+" "+row.optString("unit","piece"),pendingLabel(row));
+        }
+        cardTitle("Recent movements");
+        addRecentRows(store.rows("stock"),"product_name","movement_type","quantity");
+    }
+
+    private void renderList(String type,String title,String first,String second,Runnable add) {
+        heading(title,"Records are kept on the phone until a connection is available.");
+        Button button=primaryButton("＋  Add new");button.setOnClickListener(v->add.run());body.addView(button);
+        cardTitle("Saved "+title.toLowerCase());
+        JSONArray rows=store.rows(type);
+        for(int i=rows.length()-1;i>=0;i--){
+            JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+            String value=row.optString(second,"");
+            if("amount".equals(second))value=money(row.optDouble(second));
+            addListRow(row.optString(first,"Record"),value+" · "+dateOf(row,type),pendingLabel(row));
+        }
+        if(rows.length()==0)empty("No "+title.toLowerCase()+" cached yet. Connect once to load records.");
+    }
+
+    private void renderReports() {
+        heading("Business snapshot","Calculated from the business data saved on this phone.");
+        JSONArray invoices=store.rows("invoices"),payments=store.rows("payments"),expenses=store.rows("expenses");
+        metricGrid(new String[][]{
+                {"Total sales",money(sum(invoices,"total"))},
+                {"Payments",money(sum(payments,"amount"))},
+                {"Expenses",money(sum(expenses,"amount"))},
+                {"Invoices",String.valueOf(invoices.length())}
+        });
+        empty("This report includes locally cached records and offline entries. The Official database remains the source of truth after sync.");
+    }
+
+    private void renderSettings() {
+        heading("My PRIME TRADE app","Offline-first mobile workspace");
+        addListRow("Automatic sync","Android will send pending records when internet is available.","");
+        addListRow("Local storage","Your offline records are stored in this app on this phone.","");
+        addListRow("Data control","Records are not removed from the queue until Official accepts them.","");
+        Button online=primaryButton("Open online PRIME TRADE / sign in again");
+        online.setOnClickListener(v->onlineAction.run());body.addView(online);
+        Button signOut=actionButton("Sign out on this phone");
+        signOut.setOnClickListener(v->signOutAction.run());body.addView(signOut);
+    }
+
+    private void addRecentRows(JSONArray rows,String titleField,String subField,String amountField) {
+        for(int i=rows.length()-1;i>=0;i--){
+            JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+            String sub=row.optString(subField,"");
+            String amount=row.optString(amountField,"");
+            if("total".equals(amountField)||"amount".equals(amountField))amount=money(row.optDouble(amountField));
+            addListRow(row.optString(titleField,"Record"),sub+" · "+amount+" · "+dateOf(row,"invoices"),pendingLabel(row));
+        }
+        if(rows.length()==0)empty("No records available offline yet. Connect once to download your workspace data.");
+    }
+
+    private void heading(String title,String subtitle) {
+        TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(20);h.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.bottomMargin=dp(3);body.addView(h,hp);
+        TextView s=new TextView(activity);s.setText(subtitle);s.setTextColor(MUTED);s.setTextSize(11);
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=dp(12);body.addView(s,sp);
+    }
+
+    private void cardTitle(String text) {
+        TextView title=new TextView(activity);title.setText(text);title.setTextColor(NAVY);title.setTextSize(14);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);lp.bottomMargin=dp(8);body.addView(title,lp);
+    }
+
+    private void metricGrid(String[][] metrics) {
+        for(int i=0;i<metrics.length;i+=2){
+            LinearLayout row=new LinearLayout(activity);
+            for(int j=i;j<Math.min(i+2,metrics.length);j++){
+                LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);card.setPadding(dp(12),dp(12),dp(10),dp(12));card.setBackground(round(Color.WHITE,13));
+                TextView label=new TextView(activity);label.setText(metrics[j][0]);label.setTextColor(MUTED);label.setTextSize(10);card.addView(label);
+                TextView value=new TextView(activity);value.setText(metrics[j][1]);value.setTextColor(NAVY);value.setTextSize(18);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,-2);vlp.topMargin=dp(7);card.addView(value,vlp);
+                LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);if(j>i)clp.leftMargin=dp(8);row.addView(card,clp);
+            }
+            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);rlp.bottomMargin=dp(8);body.addView(row,rlp);
+        }
+    }
+
+    private void addListRow(String title,String subtitle,String state) {
+        LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);card.setPadding(dp(11),dp(9),dp(11),dp(9));card.setBackground(round(Color.WHITE,12));
+        TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(12);h.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(h);
+        TextView s=new TextView(activity);s.setText(subtitle);s.setTextColor(MUTED);s.setTextSize(10);
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);slp.topMargin=dp(3);card.addView(s,slp);
+        if(state!=null&&!state.isEmpty()){TextView st=new TextView(activity);st.setText(state);st.setTextColor(state.startsWith("SYNC ERROR")?0xFFAD443C:0xFF9A702E);st.setTextSize(9);card.addView(st);}
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);body.addView(card,lp);
+    }
+
+    private void empty(String message) {
+        TextView text=new TextView(activity);text.setText(message);text.setTextColor(MUTED);text.setTextSize(11);text.setGravity(Gravity.CENTER);text.setPadding(dp(18),dp(20),dp(18),dp(20));text.setBackground(round(Color.WHITE,12));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);body.addView(text,lp);
+    }
+
+    private String pendingLabel(JSONObject row) {
+        if(row.optBoolean("local_pending")) {
+            return row.optString("sync_error").isEmpty()?"PENDING · Saved on phone":"SYNC ERROR · "+row.optString("sync_error");
+        }
+        return "";
+    }
+
+    private String dateOf(JSONObject row,String type) {
+        String value=row.optString("created_at",row.optString("invoice_date",row.optString("payment_date",row.optString("expense_date",row.optString("movement_date","")))));
+        return value.length()>=10?value.substring(0,10):"";
+    }
+
+    private double sum(JSONArray rows,String field) {
+        double total=0;for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null)total+=r.optDouble(field);}
+        return total;
+    }
+    private String money(double value){return "PKR "+String.format(java.util.Locale.US,"%,.2f",value);}
+    private String number(double value){return String.format(java.util.Locale.US,"%,.3f",value).replaceAll("\\.?0+$","");}
+
+    private Button primaryButton(String label){Button b=actionButton(label);b.setTextColor(Color.WHITE);b.setBackground(round(NAVY,12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(8);b.setLayoutParams(lp);return b;}
+    private Button actionButton(String label){Button b=new Button(activity);b.setText(label);b.setTextSize(11);b.setAllCaps(false);b.setTextColor(NAVY);b.setBackground(round(0xFFE8EEF3,12));return b;}
+    private Button smallButton(String label){Button b=actionButton(label);b.setTextSize(10);return b;}
+    private LinearLayout formBox(){LinearLayout box=new LinearLayout(activity);box.setOrientation(VERTICAL);box.setPadding(dp(4),dp(3),dp(4),dp(3));return box;}
+    private EditText field(LinearLayout box,String hint,int inputType){EditText e=new EditText(activity);e.setSingleLine(true);e.setTextSize(13);e.setHint(hint);e.setInputType(inputType);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(5);box.addView(e,lp);return e;}
+    private void showForm(String title,LinearLayout form,String action,Runnable save) {
+        ScrollView scroll=new ScrollView(activity);scroll.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
+                .setNegativeButton("Cancel",null).setPositiveButton(action,null).create();
+        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{try{save.run();dialog.dismiss();}catch(Exception e){Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();}}));
+        dialog.show();
+    }
+
+    private void addCustomer() {
+        LinearLayout box=formBox();
+        EditText name=field(box,"Customer / shop name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText phone=field(box,"Phone",InputType.TYPE_CLASS_PHONE);
+        EditText email=field(box,"Email",InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText address=field(box,"Address",InputType.TYPE_CLASS_TEXT);
+        EditText opening=field(box,"Opening balance (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);opening.setText("0");
+        showForm("Add customer",box,"Save offline",()->{
+            String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Customer name is required.");
+            JSONObject body=new JSONObject();body.put("name",n);body.put("phone",text(phone));body.put("email",text(email));body.put("address",text(address));body.put("opening_balance",decimal(opening));
+            JSONObject row=new JSONObject(body.toString());row.put("created_at",LocalDate.now().toString());
+            enqueue("customers","customers",row,body);Toast.makeText(activity,"Customer saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
+        });
+    }
+
+    private void addProduct() {
+        LinearLayout box=formBox();
+        EditText name=field(box,"Product name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText sku=field(box,"SKU / product code",InputType.TYPE_CLASS_TEXT);
+        EditText category=field(box,"Category",InputType.TYPE_CLASS_TEXT);
+        EditText purchase=field(box,"Purchase price (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);purchase.setText("0");
+        EditText sale=field(box,"Sale price (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);sale.setText("0");
+        EditText stock=field(box,"Opening stock quantity",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);stock.setText("0");
+        EditText unit=field(box,"Unit (piece / kg / carton)",InputType.TYPE_CLASS_TEXT);unit.setText("piece");
+        showForm("Add product",box,"Save offline",()->{
+            String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Product name is required.");
+            JSONObject body=new JSONObject();body.put("name",n);body.put("sku",text(sku));body.put("category",text(category));body.put("purchase_price",decimal(purchase));body.put("sale_price",decimal(sale));body.put("stock_quantity",decimal(stock));body.put("unit",text(unit).isEmpty()?"piece":text(unit));body.put("reorder_level",0);
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);
+            enqueue("products","products",row,body,String.valueOf(id));Toast.makeText(activity,"Product saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
+        });
+    }
+
+    private void addExpense() {
+        LinearLayout box=formBox();
+        EditText title=field(box,"Expense title *",InputType.TYPE_CLASS_TEXT);
+        EditText category=field(box,"Category",InputType.TYPE_CLASS_TEXT);category.setText("General");
+        EditText amount=field(box,"Amount (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText date=field(box,"Date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(LocalDate.now().toString());
+        EditText note=field(box,"Note",InputType.TYPE_CLASS_TEXT);
+        showForm("Add expense",box,"Save offline",()->{
+            String t=text(title);double a=decimal(amount);if(t.isEmpty()||a<=0)throw new IllegalArgumentException("Expense title and amount are required.");
+            JSONObject body=new JSONObject();body.put("title",t);body.put("category",text(category));body.put("amount",a);body.put("expense_date",dateOrToday(text(date)));body.put("note",text(note));
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);
+            enqueue("expenses","expenses",row,body,String.valueOf(id));Toast.makeText(activity,"Expense saved offline.",Toast.LENGTH_LONG).show();render(section);
+        });
+    }
+
+    private void addPayment() {
+        LinearLayout box=formBox();
+        EditText customer=field(box,"Customer name *",InputType.TYPE_CLASS_TEXT);
+        EditText amount=field(box,"Amount received (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText method=field(box,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        EditText invoice=field(box,"Invoice number (optional)",InputType.TYPE_CLASS_TEXT);
+        EditText date=field(box,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(LocalDate.now().toString());
+        showForm("Record customer payment",box,"Save offline",()->{
+            String name=text(customer);double a=decimal(amount);if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
+            JSONObject body=new JSONObject();body.put("customer_name",name);body.put("amount",a);body.put("method",text(method));body.put("invoice_no",text(invoice));body.put("payment_date",dateOrToday(text(date)));
+            long id=store.nextLocalId();JSONObject row=new JSONObject(body.toString());row.put("id",id);
+            enqueue("payments","payments",row,body,String.valueOf(id));Toast.makeText(activity,"Payment saved offline. Invoice balance will update after server validation.",Toast.LENGTH_LONG).show();render(section);
+        });
+    }
+
+    private void addInvoice() {
+        JSONArray products=store.rows("products");
+        List<JSONObject> available=new ArrayList<>();
+        List<String> labels=new ArrayList<>();
+        labels.add("Custom / non-stock item");
+        for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · Stock "+number(p.optDouble("stock_quantity"))+" · "+money(p.optDouble("sale_price")));}}
+        LinearLayout box=formBox();
+        EditText customer=field(box,"Customer / shop name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        Spinner product=new Spinner(activity);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels);
+        product.setAdapter(adapter);box.addView(product,new LinearLayout.LayoutParams(-1,dp(48)));
+        EditText customName=field(box,"Custom item name (when no product selected)",InputType.TYPE_CLASS_TEXT);
+        EditText quantity=field(box,"Quantity",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);quantity.setText("1");
+        EditText rate=field(box,"Sale rate per unit (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText discount=field(box,"Discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
+        EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
+        EditText dueDate=field(box,"Due date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);dueDate.setText(LocalDate.now().plusDays(7).toString());
+        product.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                if(position>0){JSONObject p=available.get(position-1);rate.setText(String.valueOf(p.optDouble("sale_price")));}
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        showForm("Create cash memo",box,"Save on phone",()->{
+            String name=text(customer);double q=decimal(quantity),r=decimal(rate),d=decimal(discount),p=decimal(paid);
+            if(name.isEmpty()||q<=0||r<0)throw new IllegalArgumentException("Customer, quantity and sale rate are required.");
+            JSONObject line=new JSONObject();JSONObject selected=null;int idx=product.getSelectedItemPosition();
+            if(idx>0){selected=available.get(idx-1);long productId=selected.optLong("id");line.put("product_id",productId);line.put("product_name",selected.optString("name"));}
+            else{String custom=text(customName);if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a product.");line.put("product_id",JSONObject.NULL);line.put("product_name",custom);}
+            line.put("quantity",q);line.put("unit_price",r);
+            double subtotal=Math.round(q*r*100.0)/100.0,total=Math.max(0,subtotal-d);
+            if(total<=0||d>subtotal||p>total)throw new IllegalArgumentException("Check total, discount and received amount.");
+            if(selected!=null&&q>selected.optDouble("stock_quantity"))throw new IllegalArgumentException("Local stock snapshot is not enough. Sync stock before billing.");
+            JSONArray items=new JSONArray();items.put(line);
+            String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
+            JSONObject body=new JSONObject();body.put("invoice_no",invoiceNo);body.put("customer_name",name);body.put("invoice_date",LocalDate.now().toString());body.put("due_date",dateOrToday(text(dueDate)));body.put("items",items);body.put("discount",d);body.put("paid_amount",p);body.put("notes","Created in PRIME TRADE Android offline workspace");
+            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("invoice_no",invoiceNo);row.put("customer_name",name);row.put("invoice_date",LocalDate.now().toString());row.put("due_date",dateOrToday(text(dueDate)));row.put("subtotal",subtotal);row.put("discount",d);row.put("total",total);row.put("paid_amount",p);row.put("status",p>=total?"paid":p>0?"partial":"unpaid");
+            enqueue("invoices","invoices",row,body,String.valueOf(id));Toast.makeText(activity,"Cash memo saved on this phone. Final stock and invoice checks happen on sync.",Toast.LENGTH_LONG).show();render("invoices");
+        });
+    }
+
+    private void addStock() {
+        JSONArray products=store.rows("products");List<JSONObject> available=new ArrayList<>();List<String> labels=new ArrayList<>();
+        for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · "+number(p.optDouble("stock_quantity")));}}
+        if(available.isEmpty()){Toast.makeText(activity,"No cached products. Connect once or add a product first.",Toast.LENGTH_LONG).show();return;}
+        LinearLayout box=formBox();Spinner product=new Spinner(activity);product.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));box.addView(product,new LinearLayout.LayoutParams(-1,dp(48)));
+        Spinner direction=new Spinner(activity);direction.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"Stock IN","Stock OUT"}));box.addView(direction,new LinearLayout.LayoutParams(-1,dp(48)));
+        EditText quantity=field(box,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText reference=field(box,"Reference",InputType.TYPE_CLASS_TEXT);
+        EditText note=field(box,"Note",InputType.TYPE_CLASS_TEXT);
+        showForm("Stock movement",box,"Save offline",()->{
+            double q=decimal(quantity);if(q<=0)throw new IllegalArgumentException("Enter a quantity greater than zero.");
+            JSONObject p=available.get(product.getSelectedItemPosition());long productId=p.optLong("id");
+            if(direction.getSelectedItemPosition()==1&&q>p.optDouble("stock_quantity"))throw new IllegalArgumentException("Not enough locally available stock.");
+            String dir=direction.getSelectedItemPosition()==0?"in":"out";
+            JSONObject body=new JSONObject();body.put("product_id",productId);body.put("direction",dir);body.put("quantity",q);body.put("reference",text(reference));body.put("note",text(note));body.put("movement_date",LocalDate.now().toString());
+            long id=store.nextLocalId();JSONObject row=new JSONObject();row.put("id",id);row.put("product_name",p.optString("name"));row.put("movement_type","adjustment");row.put("quantity",dir.equals("in")?q:-q);row.put("reference",text(reference));row.put("note",text(note));row.put("movement_date",LocalDate.now().toString());
+            enqueue("stock","stock",row,body,String.valueOf(id));Toast.makeText(activity,"Stock movement saved offline.",Toast.LENGTH_LONG).show();render("warehouse");
+        });
+    }
+
+    private void enqueue(String type,String dataType,JSONObject row,JSONObject body) throws Exception {
+        enqueue(type,dataType,row,body,null);
+    }
+    private void enqueue(String type,String dataType,JSONObject row,JSONObject body,String localId) throws Exception {
+        store.enqueue(type,dataType,localId,body,row);
+        syncAction.run();
+        updateStatus();
+    }
+    private String text(EditText field){return field.getText()==null?"":field.getText().toString().trim();}
+    private double decimal(EditText field){String v=text(field);if(v.isEmpty())return 0;try{return Double.parseDouble(v);}catch(Exception e){return 0;}}
+    private String dateOrToday(String value){try{return LocalDate.parse(value).toString();}catch(Exception e){return LocalDate.now().toString();}}
+    private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    private android.graphics.drawable.GradientDrawable round(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+}
