@@ -526,7 +526,7 @@ public class NativeWorkspaceView extends LinearLayout {
         try{object.put(key,value);}catch(JSONException e){throw new IllegalStateException("Could not prepare the offline record.",e);}
     }
     private void jsonAdd(JSONArray array,Object value) {
-        try{array.put(value);}catch(JSONException e){throw new IllegalStateException("Could not prepare the offline record.",e);}
+        array.put(value);
     }
     private JSONObject copyObject(JSONObject source) {
         try{return new JSONObject(source.toString());}catch(JSONException e){throw new IllegalStateException("Could not copy the offline record.",e);}
