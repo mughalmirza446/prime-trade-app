@@ -352,7 +352,7 @@ public class MainActivity extends FragmentActivity {
         s.setJavaScriptEnabled(true);
         s.setGeolocationEnabled(false);
         s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
+        s.setDatabaseEnabled(false); // DOM storage remains enabled for the authenticated bridge.
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setSupportZoom(false);
@@ -364,7 +364,7 @@ public class MainActivity extends FragmentActivity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.1.8");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.2.0");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         installSecureWebBridge();
@@ -1000,8 +1000,14 @@ public class MainActivity extends FragmentActivity {
             ConnectivityManager c=(ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);
             Network n=c==null?null:c.getActiveNetwork();
             NetworkCapabilities x=n==null?null:c.getNetworkCapabilities(n);
-            return x!=null&&x.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-        }catch(Exception e){return true;}
+            // Do not report "online" for captive portals or uncertain connectivity.
+            return x!=null
+                    && x.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && x.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        }catch(Exception e){
+            // Fail closed: a connectivity-check error must never be treated as internet access.
+            return false;
+        }
     }
 
     private GradientDrawable round(int color,int radius){
