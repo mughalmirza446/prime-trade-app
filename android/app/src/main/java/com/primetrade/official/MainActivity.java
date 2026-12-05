@@ -229,8 +229,10 @@ public class MainActivity extends FragmentActivity {
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(7),dp(5),dp(7),dp(5));
-        bar.setBackgroundColor(Color.WHITE);
-        bar.setElevation(dp(9));
+        android.graphics.drawable.GradientDrawable navBg=round(Color.WHITE,16);
+        navBg.setStroke(dp(1),0xFFE9DFC9);
+        bar.setBackground(navBg);
+        bar.setElevation(dp(10));
         addNav(bar,"⌂","Home",0);
         addNav(bar,"▤","Sales",1);
         addNav(bar,"▦","Stock",2);
@@ -279,7 +281,7 @@ public class MainActivity extends FragmentActivity {
             boolean active=i==index;
             x.icon.setTextColor(active?GOLD:MUTED);
             x.label.setTextColor(active?NAVY:MUTED);
-            x.cell.setBackground(round(active?0x1AD9B36D:Color.TRANSPARENT,14));
+            x.cell.setBackground(round(active?0x2BD9B36D:Color.TRANSPARENT,14));
         }
     }
 
