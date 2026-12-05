@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   ANDROID_COMPILE_SDK: '36'
@@ -65,6 +65,16 @@ jobs:
           ./gradlew :app:dependencies --write-locks --no-daemon
           test -s app/gradle.lockfile
 
+      - name: Persist the verified Gradle dependency lockfile
+        run: |
+          if ! git diff --quiet -- android/app/gradle.lockfile; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android/app/gradle.lockfile
+            git commit -m "chore(android): persist verified dependency lockfile [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
       - name: Trace vulnerable dependency paths
         working-directory: android
         run: |
@@ -102,10 +112,12 @@ jobs:
       - name: Run Android emulator security smoke tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 36
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2
           disable-animations: true
           script: cd android && ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
 
