@@ -303,9 +303,12 @@ public final class OfflineStore extends SQLiteOpenHelper {
     }
 
     public String latestSyncLabel() {
-        long when = cacheUpdatedAt("customers");
-        if (when <= 0) return "No online snapshot yet";
-        return "Last online snapshot: " + android.text.format.DateFormat.format("dd MMM, hh:mm a", when);
+        String[] cacheKeys={"customers","products","invoices","payments","expenses","stock",
+                "supplier_management","profile","staff_profile","summary"};
+        long when=0L;
+        for(String key:cacheKeys)when=Math.max(when,cacheUpdatedAt(key));
+        if(when<=0)return "No online snapshot yet";
+        return "Last successful data refresh: "+android.text.format.DateFormat.format("dd MMM, hh:mm a",when);
     }
 
     public String lastError() {
