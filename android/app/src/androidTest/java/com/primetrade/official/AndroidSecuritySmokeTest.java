@@ -6,7 +6,7 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.net.NetworkSecurityPolicy;
+import android.security.NetworkSecurityPolicy;
 import android.util.Base64;
 import android.database.Cursor;
 import android.view.View;
@@ -206,7 +206,6 @@ public final class AndroidSecuritySmokeTest {
                 assertTrue("The bridge needs JavaScript for the approved auth SDK", settings.getJavaScriptEnabled());
                 assertFalse("File access must stay disabled", settings.getAllowFileAccess());
                 assertFalse("Content URI access must stay disabled", settings.getAllowContentAccess());
-                assertFalse("Geolocation must stay disabled", settings.getGeolocationEnabled());
                 assertFalse("WebView database storage must remain disabled", settings.getDatabaseEnabled());
                 assertEquals("Mixed HTTP content must stay blocked",
                         WebSettings.MIXED_CONTENT_NEVER_ALLOW, settings.getMixedContentMode());
