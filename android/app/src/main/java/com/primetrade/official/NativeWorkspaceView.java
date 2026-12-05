@@ -7,6 +7,9 @@ import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.pdf.PdfDocument;
 import android.graphics.Typeface;
 import android.text.InputType;
 import android.text.Editable;
@@ -775,14 +778,13 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderInvoices() {
-        heading("Sales & cash memos","Bills created offline stay pending until confirmed by PRIME TRADE Official.");
+        heading("Sales & cash memos","Open any cash memo to review its items, payment status and secure PDF.");
         Button add=primaryButton("＋  Create new cash memo");add.setOnClickListener(v->addInvoice());
         body.addView(add);
         cardTitle("Invoices");
         LinearLayout results=searchableResults("Search invoice number or customer");
-        addRecentRowsTo(results,sortedNewestFirst(store.rows("invoices"),"invoices"),"invoices","invoice_no","customer_name","total");
+        renderInvoiceRows(results,sortedNewestFirst(store.rows("invoices"),"invoices"));
     }
-
     private void renderProducts() {
         heading("Products & stock","Catalogue and stock snapshot stored on this phone.");
         Button add=primaryButton("＋  Add product");add.setOnClickListener(v->addProduct());body.addView(add);
@@ -1339,6 +1341,265 @@ public class NativeWorkspaceView extends LinearLayout {
             csv.append('"').append(value.replace("\"","\"\"")).append('"');
         }
         csv.append("\r\n");
+    }
+
+    private void renderInvoiceRows(LinearLayout target,JSONArray rows) {
+        for(int i=0;i<rows.length();i++){
+            JSONObject invoice=rows.optJSONObject(i);if(invoice==null)continue;
+            String number=invoice.optString("invoice_no","Cash memo");
+            String customer=invoice.optString("customer_name","Customer");
+            double total=invoice.optDouble("total"),paid=invoice.optDouble("paid_amount");
+            double balance=Math.max(0,total-paid);
+            boolean pending=invoice.optBoolean("local_pending")||invoice.optLong("id")<0;
+            String state=pending?"PENDING · Saved on this phone":invoice.optString("status","unconfirmed").toUpperCase(Locale.ROOT);
+            LinearLayout card=new LinearLayout(activity);
+            card.setOrientation(VERTICAL);
+            card.setTag(searchIndex(number,customer,invoice.optString("invoice_date",""),state));
+            card.setPadding(dp(12),dp(11),dp(12),dp(10));
+            card.setBackground(outlined(Color.WHITE,13,0xFFE6E4DF));
+            card.setElevation(dp(1));
+            TextView title=new TextView(activity);
+            title.setText(number);title.setTextColor(NAVY);title.setTextSize(13);
+            title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(title);
+            TextView detail=new TextView(activity);
+            detail.setText(customer+" · "+dateOf(invoice,"invoices"));
+            detail.setTextColor(MUTED);detail.setTextSize(10);
+            LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);
+            detailLp.topMargin=dp(4);card.addView(detail,detailLp);
+            TextView amounts=new TextView(activity);
+            amounts.setText("Total "+money(total)+" · Received "+money(paid)+" · Balance "+money(balance));
+            amounts.setTextColor(NAVY);amounts.setTextSize(10);
+            amounts.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            LinearLayout.LayoutParams amountLp=new LinearLayout.LayoutParams(-1,-2);
+            amountLp.topMargin=dp(5);card.addView(amounts,amountLp);
+            TextView status=new TextView(activity);
+            status.setText(state);
+            status.setTextColor(pending?0xFF986C24:("PAID".equalsIgnoreCase(state)?0xFF23804A:0xFF8D6B32));
+            status.setTextSize(9);status.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-1,-2);
+            statusLp.topMargin=dp(4);card.addView(status,statusLp);
+            card.setContentDescription("Open invoice "+number+" for "+customer+". Total "+money(total)+". Balance "+money(balance));
+            card.setOnClickListener(v->openInvoice(invoice));
+            LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+            cardLp.bottomMargin=dp(8);target.addView(card,cardLp);
+        }
+        if(rows.length()==0)empty("No invoices are cached yet. Connect once to load the sales history.");
+    }
+
+    private void openInvoice(JSONObject row) {
+        if(!allowed("cash_memos")) {
+            Toast.makeText(activity,"Cash Memos permission is required.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        long id=row.optLong("id");
+        boolean provisional=row.optBoolean("local_pending")||id<0;
+        if(provisional) {
+            JSONObject local=store.findLocalInvoice(String.valueOf(id));
+            if(local!=null){showInvoiceDetail(local,true,null);return;}
+        }
+        if(id>0&&androidOnline()) {
+            remoteAction.request("/api/data?type=invoices&id="+id,"GET",null,(data,error)->{
+                if(error!=null)showInvoiceDetail(invoiceFallback(row),false,error);
+                else showInvoiceDetail(data,false,null);
+            });
+            return;
+        }
+        showInvoiceDetail(invoiceFallback(row),provisional,
+                "Connect to the internet to load the complete saved item breakdown.");
+    }
+
+    private JSONObject invoiceFallback(JSONObject row) {
+        JSONObject wrapper=new JSONObject();
+        jsonPut(wrapper,"invoice",copyObject(row));
+        JSONArray items=row.optJSONArray("items");
+        jsonPut(wrapper,"items",items==null?new JSONArray():items);
+        JSONObject customer=new JSONObject();
+        jsonPut(customer,"name",row.optString("customer_name","Customer"));
+        jsonPut(wrapper,"customer",customer);
+        return wrapper;
+    }
+
+    private void showInvoiceDetail(JSONObject data,boolean provisional,String warningText) {
+        JSONObject invoice=data==null?null:data.optJSONObject("invoice");
+        if(invoice==null){Toast.makeText(activity,"Invoice details are unavailable in this saved snapshot.",Toast.LENGTH_LONG).show();return;}
+        JSONArray items=data.optJSONArray("items");if(items==null)items=new JSONArray();
+        JSONObject customer=data.optJSONObject("customer");if(customer==null)customer=new JSONObject();
+        ScrollView scroll=new ScrollView(activity);
+        LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
+        content.setPadding(dp(14),dp(10),dp(14),dp(16));scroll.addView(content);
+        TextView invoiceNo=new TextView(activity);
+        invoiceNo.setText(invoice.optString("invoice_no","PRIME TRADE Cash Memo"));
+        invoiceNo.setTextColor(NAVY);invoiceNo.setTextSize(19);
+        invoiceNo.setTypeface(Typeface.DEFAULT,Typeface.BOLD);content.addView(invoiceNo);
+        TextView buyer=new TextView(activity);
+        buyer.setText("Customer: "+invoice.optString("customer_name",customer.optString("name","Customer"))
+                +"\nInvoice date: "+invoice.optString("invoice_date","—")
+                +"\nDue date: "+invoice.optString("due_date","—")
+                +"\nStatus: "+(provisional?"PENDING SYNC":invoice.optString("status","—").toUpperCase(Locale.ROOT)));
+        buyer.setTextColor(MUTED);buyer.setTextSize(11);
+        LinearLayout.LayoutParams buyerLp=new LinearLayout.LayoutParams(-1,-2);
+        buyerLp.topMargin=dp(7);content.addView(buyer,buyerLp);
+        cardTitleInto(content,"Item details");
+        if(items.length()==0){
+            TextView noItems=new TextView(activity);
+            noItems.setText(warningText==null?"No item breakdown is included in this cached snapshot.":"Item details need an internet connection. "+warningText);
+            noItems.setTextColor(MUTED);noItems.setTextSize(11);content.addView(noItems);
+        }else{
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.optJSONObject(i);if(item==null)continue;
+                String name=item.optString("product_name",item.optString("name","Item"));
+                double quantity=item.optDouble("quantity");
+                double rate=item.optDouble("unit_price",item.optDouble("rate"));
+                double line=item.optDouble("line_total",quantity*rate);
+                addListRowInto(content,name,number(quantity)+" × "+money(rate)+" = "+money(line));
+            }
+        }
+        double subtotal=invoice.optDouble("subtotal",invoice.optDouble("total")+invoice.optDouble("discount"));
+        double discount=invoice.optDouble("discount");
+        double total=invoice.optDouble("total"),paid=invoice.optDouble("paid_amount");
+        cardTitleInto(content,"Payment summary");
+        addInvoiceSummaryRow(content,"Subtotal",money(subtotal));
+        addInvoiceSummaryRow(content,"Discount",money(discount));
+        addInvoiceSummaryRow(content,"Invoice total",money(total));
+        addInvoiceSummaryRow(content,"Received",money(paid));
+        addInvoiceSummaryRow(content,"Remaining balance",money(Math.max(0,total-paid)));
+        if(provisional){
+            TextView note=new TextView(activity);
+            note.setText("This cash memo is saved on this phone and has not yet been confirmed by PRIME TRADE Official. Do not treat it as a final server invoice until sync succeeds.");
+            note.setTextColor(0xFF8B5C18);note.setTextSize(10);
+            note.setPadding(dp(10),dp(9),dp(10),dp(9));
+            note.setBackground(outlined(0xFFFFF6E3,10,0xFFE7CF9C));
+            LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+            noteLp.topMargin=dp(10);content.addView(note,noteLp);
+        }else if(warningText!=null){
+            TextView note=new TextView(activity);
+            note.setText("Showing the saved invoice summary. "+warningText);
+            note.setTextColor(0xFF8B5C18);note.setTextSize(10);content.addView(note);
+        }
+        Button pdf=primaryButton("Share invoice PDF");
+        pdf.setOnClickListener(v->exportInvoicePdf(invoice,items,customer,provisional));
+        LinearLayout.LayoutParams pdfLp=new LinearLayout.LayoutParams(-1,dp(48));
+        pdfLp.topMargin=dp(12);content.addView(pdf,pdfLp);
+        new AlertDialog.Builder(activity)
+                .setTitle(provisional?"Invoice preview · Pending sync":"Invoice details")
+                .setView(scroll).setPositiveButton("Close",null).show();
+    }
+
+    private void cardTitleInto(LinearLayout parent,String value) {
+        TextView title=new TextView(activity);
+        title.setText(value);title.setTextColor(NAVY);title.setTextSize(13);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(13);lp.bottomMargin=dp(6);parent.addView(title,lp);
+    }
+
+    private void addInvoiceSummaryRow(LinearLayout parent,String label,String value) {
+        LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView left=new TextView(activity);left.setText(label);left.setTextColor(MUTED);left.setTextSize(11);
+        row.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+        TextView right=new TextView(activity);right.setText(value);right.setTextColor(NAVY);
+        right.setTextSize(11);right.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        right.setGravity(Gravity.RIGHT);row.addView(right,new LinearLayout.LayoutParams(-2,-2));
+        parent.addView(row,new LinearLayout.LayoutParams(-1,dp(30)));
+    }
+
+    private void addListRowInto(LinearLayout parent,String title,String subtitle) {
+        LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
+        card.setPadding(dp(10),dp(8),dp(10),dp(8));
+        card.setBackground(outlined(Color.WHITE,10,0xFFE7EAF0));
+        TextView name=new TextView(activity);name.setText(title);name.setTextColor(NAVY);
+        name.setTextSize(11);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(name);
+        TextView detail=new TextView(activity);detail.setText(subtitle);detail.setTextColor(MUTED);detail.setTextSize(10);
+        LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);
+        detailLp.topMargin=dp(3);card.addView(detail,detailLp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(6);parent.addView(card,lp);
+    }
+
+    private int drawInvoicePdfHeader(Canvas canvas,Paint paint,JSONObject invoice,boolean provisional,int pageNumber) {
+        paint.setColor(NAVY);paint.setTextSize(pageNumber==1?22:14);
+        paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        canvas.drawText(pageNumber==1?"PRIME TRADE":"PRIME TRADE · "+invoice.optString("invoice_no","Invoice")+" (continued)",40,52,paint);
+        int y=pageNumber==1?82:82;
+        if(pageNumber==1){
+            paint.setColor(0xFF9B793E);paint.setTextSize(10);paint.setTypeface(Typeface.DEFAULT);
+            canvas.drawText("OFFICIAL BUSINESS INVOICE",40,72,paint);
+            paint.setColor(NAVY);paint.setTextSize(15);paint.setTypeface(Typeface.DEFAULT_BOLD);
+            canvas.drawText("CASH MEMO / INVOICE",40,112,paint);y=140;
+            paint.setTextSize(10);paint.setTypeface(Typeface.DEFAULT);
+            canvas.drawText("Invoice: "+invoice.optString("invoice_no","—"),40,y,paint);y+=18;
+            canvas.drawText("Customer: "+invoice.optString("customer_name","Customer"),40,y,paint);y+=18;
+            canvas.drawText("Invoice date: "+invoice.optString("invoice_date","—"),40,y,paint);
+            canvas.drawText("Due date: "+invoice.optString("due_date","—"),330,y,paint);y+=22;
+            if(provisional){paint.setColor(0xFF8B5C18);canvas.drawText("PENDING SYNC · NOT CONFIRMED BY OFFICIAL",40,y,paint);paint.setColor(NAVY);y+=22;}
+        }
+        paint.setColor(NAVY);paint.setTextSize(9);paint.setTypeface(Typeface.DEFAULT_BOLD);
+        canvas.drawLine(40,y,555,y,paint);y+=17;
+        canvas.drawText("ITEM",40,y,paint);paint.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText("QTY",365,y,paint);canvas.drawText("RATE (PKR)",455,y,paint);
+        canvas.drawText("TOTAL (PKR)",555,y,paint);
+        paint.setTextAlign(Paint.Align.LEFT);y+=10;canvas.drawLine(40,y,555,y,paint);y+=18;
+        paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(9);
+        return y;
+    }
+
+    private void exportInvoicePdf(JSONObject invoice,JSONArray items,JSONObject customer,boolean provisional) {
+        PdfDocument document=new PdfDocument();
+        try{
+            File directory=new File(activity.getCacheDir(),"reports");
+            if(!directory.exists()&&!directory.mkdirs())throw new IllegalStateException("Could not prepare the private invoice folder.");
+            int pageNumber=1;
+            PdfDocument.Page page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
+            Canvas canvas=page.getCanvas();Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            int y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,pageNumber);
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.optJSONObject(i);if(item==null)continue;
+                if(y>735){
+                    canvas.drawText("Continued on next page",40,810,paint);
+                    document.finishPage(page);pageNumber++;
+                    page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
+                    canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,pageNumber);
+                }
+                String name=item.optString("product_name",item.optString("name","Item"));
+                if(name.length()>43)name=name.substring(0,40)+"...";
+                double quantity=item.optDouble("quantity");
+                double rate=item.optDouble("unit_price",item.optDouble("rate"));
+                double line=item.optDouble("line_total",quantity*rate);
+                canvas.drawText(name,40,y,paint);paint.setTextAlign(Paint.Align.RIGHT);
+                canvas.drawText(number(quantity),365,y,paint);
+                canvas.drawText(String.format(Locale.US,"%.2f",rate),455,y,paint);
+                canvas.drawText(String.format(Locale.US,"%.2f",line),555,y,paint);
+                paint.setTextAlign(Paint.Align.LEFT);y+=20;
+            }
+            if(y>690){
+                document.finishPage(page);pageNumber++;
+                page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
+                canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,pageNumber);
+            }
+            double subtotal=invoice.optDouble("subtotal",invoice.optDouble("total")+invoice.optDouble("discount"));
+            double discount=invoice.optDouble("discount");
+            double total=invoice.optDouble("total"),paid=invoice.optDouble("paid_amount");
+            paint.setColor(NAVY);paint.setTextSize(10);paint.setTypeface(Typeface.DEFAULT_BOLD);
+            canvas.drawLine(330,y,555,y,paint);y+=22;paint.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText("Subtotal: PKR "+String.format(Locale.US,"%,.2f",subtotal),555,y,paint);y+=18;
+            canvas.drawText("Discount: PKR "+String.format(Locale.US,"%,.2f",discount),555,y,paint);y+=18;
+            paint.setTextSize(12);canvas.drawText("TOTAL: PKR "+String.format(Locale.US,"%,.2f",total),555,y,paint);y+=21;
+            paint.setTextSize(10);canvas.drawText("Received: PKR "+String.format(Locale.US,"%,.2f",paid),555,y,paint);y+=18;
+            canvas.drawText("Balance due: PKR "+String.format(Locale.US,"%,.2f",Math.max(0,total-paid)),555,y,paint);y+=28;
+            paint.setTextAlign(Paint.Align.LEFT);paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(9);
+            canvas.drawText(provisional?"PROVISIONAL COPY · Awaiting Official server confirmation":"Generated from PRIME TRADE Official invoice data",40,Math.min(y,800),paint);
+            document.finishPage(page);
+            String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date());
+            File file=new File(directory,"prime_trade_invoice_"+stamp+".pdf");
+            try(FileOutputStream output=new FileOutputStream(file)){document.writeTo(output);output.flush();}
+            Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".fileprovider",file);
+            Intent send=new Intent(Intent.ACTION_SEND);send.setType("application/pdf");
+            send.putExtra(Intent.EXTRA_SUBJECT,"PRIME TRADE invoice "+invoice.optString("invoice_no",""));
+            send.putExtra(Intent.EXTRA_STREAM,uri);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(Intent.createChooser(send,"Share PRIME TRADE invoice PDF"));
+        }catch(Exception error){
+            Toast.makeText(activity,"Invoice PDF could not be created: "+(error.getMessage()==null?"Try again.":error.getMessage()),Toast.LENGTH_LONG).show();
+        }finally{document.close();}
     }
 
     private void addRecentRows(JSONArray rows,String type,String titleField,String subField,String amountField) {
