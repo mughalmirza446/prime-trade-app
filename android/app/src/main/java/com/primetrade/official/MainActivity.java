@@ -189,10 +189,19 @@ public class MainActivity extends FragmentActivity {
             showWebLogin();
         }
 
-        if(lockEnabled){
+        // Instrumentation may opt out of the first-run system credential prompt so
+        // UI tests can exercise the native screens unattended. This flag is honoured
+        // only by debuggable builds; release builds always retain the startup lock.
+        boolean instrumentationSkipLock =
+                (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && getIntent().getBooleanExtra("pt_test_skip_startup_lock", false);
+        if(lockEnabled && !instrumentationSkipLock){
             locked=true;
             lockOverlay.setVisibility(View.VISIBLE);
             lockOverlay.postDelayed(()->requestAuthentication(null),350);
+        } else if(instrumentationSkipLock) {
+            locked=false;
+            lockOverlay.setVisibility(View.GONE);
         }
         updateLockButton();
     }
@@ -336,7 +345,8 @@ public class MainActivity extends FragmentActivity {
                 new WebViewCompat.WebMessageListener(){
                     @Override public void onPostMessage(WebView view, WebMessageCompat message,
                             Uri sourceOrigin, boolean isMainFrame, JavaScriptReplyProxy replyProxy){
-                        if(!isMainFrame||sourceOrigin==null
+                        if(!isMainFrame||!isTrustedBridgePage(view.getUrl())
+                                || sourceOrigin==null
                                 || !"https".equalsIgnoreCase(sourceOrigin.getScheme())
                                 || !HOST.equalsIgnoreCase(sourceOrigin.getHost())
                                 || (sourceOrigin.getPort()!=-1&&sourceOrigin.getPort()!=443)
