@@ -69,11 +69,8 @@ jobs:
         working-directory: android
         run: |
           : > /tmp/pt-dependency-insights.txt
-          # These advisories were all present only in the AGP host-side lint tool graph.
-          for dependency in guava commons-lang3 httpclient httpmime bcpkix-jdk18on bcprov-jdk18on bcutil-jdk18on; do
-            echo "===== $dependency :: androidLintTool =====" | tee -a /tmp/pt-dependency-insights.txt
-            ./gradlew :app:dependencyInsight --dependency "$dependency" --configuration androidLintTool --no-daemon >> /tmp/pt-dependency-insights.txt 2>&1 || true
-          done
+          # One resolved graph is faster than starting Gradle once per module.
+          ./gradlew :app:dependencies --configuration androidLintTool --console=plain --no-daemon > /tmp/pt-dependency-insights.txt
 
       - name: Upload dependency lock and vulnerability trace
         if: always()
