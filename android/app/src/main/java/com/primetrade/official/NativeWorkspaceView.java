@@ -49,6 +49,15 @@ public class NativeWorkspaceView extends LinearLayout {
     private final LinearLayout body;
     private String section="dashboard";
 
+    private static final class InvoiceLineInput {
+        final LinearLayout card;
+        final Spinner product;
+        final EditText customName,quantity,rate;
+        InvoiceLineInput(LinearLayout card,Spinner product,EditText customName,EditText quantity,EditText rate){
+            this.card=card;this.product=product;this.customName=customName;this.quantity=quantity;this.rate=rate;
+        }
+    }
+
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
                                Runnable retryAction, Runnable onlineAction, Runnable signOutAction) {
         super(activity);
@@ -637,60 +646,147 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void addPayment() {
         if(!allowed("payments")){Toast.makeText(activity,"Your Owner has not enabled Payments access.",Toast.LENGTH_LONG).show();return;}
+        JSONArray savedInvoices=sortedNewestFirst(store.rows("invoices"),"invoices");
+        List<JSONObject> unpaid=new ArrayList<>();
+        List<String> invoiceLabels=new ArrayList<>();
+        invoiceLabels.add("Account payment · no invoice link");
+        for(int i=0;i<savedInvoices.length();i++){
+            JSONObject invoice=savedInvoices.optJSONObject(i);if(invoice==null)continue;
+            double balance=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount"));
+            if(balance>0){
+                unpaid.add(invoice);
+                invoiceLabels.add(invoice.optString("invoice_no","Invoice")+" · "+invoice.optString("customer_name","Customer")+" · Due "+money(balance));
+            }
+        }
         LinearLayout box=formBox();
-        EditText customer=field(box,"Customer name *",InputType.TYPE_CLASS_TEXT);
+        TextView pickerLabel=new TextView(activity);pickerLabel.setText("LINK PAYMENT TO SAVED INVOICE");pickerLabel.setTextColor(MUTED);pickerLabel.setTextSize(9);pickerLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        box.addView(pickerLabel);
+        Spinner invoicePicker=new Spinner(activity);
+        invoicePicker.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,invoiceLabels));
+        box.addView(invoicePicker,new LinearLayout.LayoutParams(-1,dp(48)));
+        EditText customer=field(box,"Customer / account name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText amount=field(box,"Amount received (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText method=field(box,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
-        EditText invoice=field(box,"Invoice number (optional)",InputType.TYPE_CLASS_TEXT);
         EditText date=field(box,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
-        showForm("Record customer payment",box,"Save offline",()->{
-            String name=text(customer);double a=decimal(amount);if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
-            JSONObject body=new JSONObject();jsonPut(body,"customer_name",name);jsonPut(body,"amount",a);jsonPut(body,"method",text(method));jsonPut(body,"invoice_no",text(invoice));jsonPut(body,"payment_date",dateOrToday(text(date)));
-            long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
-            enqueue("payments","payments",row,body,String.valueOf(id));Toast.makeText(activity,"Payment saved offline. Invoice balance will update after server validation.",Toast.LENGTH_LONG).show();render(section);
+        invoicePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                if(position>0&&position<=unpaid.size()){
+                    JSONObject invoice=unpaid.get(position-1);
+                    customer.setText(invoice.optString("customer_name",""));
+                    double balance=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount"));
+                    amount.setText(String.valueOf(balance));
+                }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
+        showForm("Record customer payment",box,"Save offline",()->{
+            String name=text(customer);double a=decimal(amount);
+            if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
+            JSONObject body=new JSONObject();jsonPut(body,"customer_name",name);jsonPut(body,"amount",a);jsonPut(body,"method",text(method));jsonPut(body,"payment_date",dateOrToday(text(date)));
+            JSONObject linked=null;int selected=invoicePicker.getSelectedItemPosition();
+            if(selected>0&&selected<=unpaid.size()){
+                linked=unpaid.get(selected-1);
+                double remaining=Math.max(0,linked.optDouble("total")-linked.optDouble("paid_amount"));
+                if(a>remaining)throw new IllegalArgumentException("Payment cannot exceed the selected invoice balance of "+money(remaining)+".");
+                jsonPut(body,"invoice_no",linked.optString("invoice_no"));
+                jsonPut(body,"customer_name",linked.optString("customer_name",name));
+            }
+            long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
+            enqueue("payments","payments",row,body,String.valueOf(id));
+            Toast.makeText(activity,linked==null?"Payment saved offline as an account payment.":"Payment saved offline against "+linked.optString("invoice_no")+".",Toast.LENGTH_LONG).show();
+            render(section);
+        });
+    }
+
+    private void addInvoiceLine(LinearLayout host,List<JSONObject> products,List<InvoiceLineInput> lines){
+        LinearLayout card=formBox();
+        TextView heading=new TextView(activity);
+        heading.setText("ITEM "+(lines.size()+1));
+        heading.setTextColor(NAVY);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setTextSize(10);
+        card.addView(heading);
+        List<String> labels=new ArrayList<>();labels.add("Custom / non-stock item");
+        for(JSONObject product:products)labels.add(product.optString("name","Product")+" · Available "+number(availableStock(product)));
+        Spinner picker=new Spinner(activity);
+        picker.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));
+        card.addView(picker,new LinearLayout.LayoutParams(-1,dp(46)));
+        EditText name=field(card,"Custom item name (when not selecting a product)",InputType.TYPE_CLASS_TEXT);
+        EditText quantity=field(card,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);quantity.setText("1");
+        EditText rate=field(card,"Sale rate per unit (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                if(position>0&&position<=products.size()){
+                    JSONObject product=products.get(position-1);
+                    name.setText(product.optString("name",""));
+                    rate.setText(String.valueOf(product.optDouble("sale_price")));
+                }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        InvoiceLineInput input=new InvoiceLineInput(card,picker,name,quantity,rate);
+        Button remove=actionButton("Remove this item");
+        remove.setOnClickListener(v->{
+            if(lines.size()<=1){Toast.makeText(activity,"An invoice needs at least one item.",Toast.LENGTH_SHORT).show();return;}
+            lines.remove(input);host.removeView(card);
+            for(int i=0;i<lines.size();i++)((TextView)lines.get(i).card.getChildAt(0)).setText("ITEM "+(i+1));
+        });
+        card.addView(remove,new LinearLayout.LayoutParams(-1,dp(40)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(9);
+        host.addView(card,lp);lines.add(input);
     }
 
     private void addInvoice() {
         if(!allowed("cash_memos")){Toast.makeText(activity,"Your Owner has not enabled Cash Memos access.",Toast.LENGTH_LONG).show();return;}
-        JSONArray products=store.rows("products");
-        List<JSONObject> available=new ArrayList<>();
-        List<String> labels=new ArrayList<>();
-        labels.add("Custom / non-stock item");
-        for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · Stock "+number(availableStock(p))+" · "+money(p.optDouble("sale_price")));}}
+        JSONArray cachedProducts=store.rows("products");
+        List<JSONObject> products=new ArrayList<>();
+        for(int i=0;i<cachedProducts.length();i++){JSONObject product=cachedProducts.optJSONObject(i);if(product!=null)products.add(product);}
         LinearLayout box=formBox();
         EditText customer=field(box,"Customer / shop name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        Spinner product=new Spinner(activity);
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels);
-        product.setAdapter(adapter);box.addView(product,new LinearLayout.LayoutParams(-1,dp(48)));
-        EditText customName=field(box,"Custom item name (when no product selected)",InputType.TYPE_CLASS_TEXT);
-        EditText quantity=field(box,"Quantity",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);quantity.setText("1");
-        EditText rate=field(box,"Sale rate per unit (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText discount=field(box,"Discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
+        TextView sectionTitle=new TextView(activity);sectionTitle.setText("INVOICE ITEMS");sectionTitle.setTextColor(NAVY);sectionTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);sectionTitle.setTextSize(11);
+        LinearLayout.LayoutParams sectionLp=new LinearLayout.LayoutParams(-1,-2);sectionLp.topMargin=dp(12);sectionLp.bottomMargin=dp(6);box.addView(sectionTitle,sectionLp);
+        LinearLayout lineHost=new LinearLayout(activity);lineHost.setOrientation(VERTICAL);box.addView(lineHost);
+        List<InvoiceLineInput> lines=new ArrayList<>();
+        addInvoiceLine(lineHost,products,lines);
+        Button addItem=actionButton("＋  Add another item");
+        box.addView(addItem,new LinearLayout.LayoutParams(-1,dp(44)));
+        addItem.setOnClickListener(v->addInvoiceLine(lineHost,products,lines));
+        EditText discount=field(box,"Total discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
         EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
         EditText dueDate=field(box,"Due date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);dueDate.setText(dateAfterDays(7));
-        product.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
-                if(position>0){JSONObject p=available.get(position-1);rate.setText(String.valueOf(p.optDouble("sale_price")));}
+        EditText note=field(box,"Invoice note (optional)",InputType.TYPE_CLASS_TEXT);
+        showForm("Create multi-item cash memo",box,"Save on phone",()->{
+            String customerName=text(customer);if(customerName.isEmpty())throw new IllegalArgumentException("Customer / shop name is required.");
+            JSONArray items=new JSONArray();double subtotal=0;
+            for(InvoiceLineInput input:lines){
+                double q=decimal(input.quantity),rate=decimal(input.rate);
+                if(q<=0||rate<=0)throw new IllegalArgumentException("Every invoice item needs a quantity and sale rate greater than zero.");
+                JSONObject selected=null;int position=input.product.getSelectedItemPosition();
+                JSONObject line=new JSONObject();
+                if(position>0&&position<=products.size()){
+                    selected=products.get(position-1);
+                    if(q>availableStock(selected))throw new IllegalArgumentException("Not enough locally available stock for "+selected.optString("name")+".");
+                    jsonPut(line,"product_id",selected.optLong("id"));
+                    jsonPut(line,"product_name",selected.optString("name"));
+                }else{
+                    String custom=text(input.customName);
+                    if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a saved product.");
+                    jsonPut(line,"product_id",JSONObject.NULL);jsonPut(line,"product_name",custom);
+                }
+                jsonPut(line,"quantity",q);jsonPut(line,"unit_price",rate);
+                double lineTotal=Math.round(q*rate*100.0)/100.0;
+                subtotal=Math.round((subtotal+lineTotal)*100.0)/100.0;
+                jsonAdd(items,line);
             }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
-        });
-        showForm("Create cash memo",box,"Save on phone",()->{
-            String name=text(customer);double q=decimal(quantity),r=decimal(rate),d=decimal(discount),p=decimal(paid);
-            if(name.isEmpty()||q<=0||r<0)throw new IllegalArgumentException("Customer, quantity and sale rate are required.");
-            JSONObject line=new JSONObject();JSONObject selected=null;int idx=product.getSelectedItemPosition();
-            if(idx>0){selected=available.get(idx-1);long productId=selected.optLong("id");jsonPut(line,"product_id",productId);jsonPut(line,"product_name",selected.optString("name"));}
-            else{String custom=text(customName);if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a product.");jsonPut(line,"product_id",JSONObject.NULL);jsonPut(line,"product_name",custom);}
-            jsonPut(line,"quantity",q);jsonPut(line,"unit_price",r);
-            double subtotal=Math.round(q*r*100.0)/100.0,total=Math.max(0,subtotal-d);
-            if(total<=0||d>subtotal||p>total)throw new IllegalArgumentException("Check total, discount and received amount.");
-            if(p>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Save this cash memo as unpaid instead.");
-            if(selected!=null&&q>availableStock(selected))throw new IllegalArgumentException("Not enough locally available stock after pending offline bills and stock movements.");
-            JSONArray items=new JSONArray();jsonAdd(items,line);
+            double d=decimal(discount),received=decimal(paid),total=Math.max(0,subtotal-d);
+            if(items.length()==0||total<=0||d>subtotal||received>total)throw new IllegalArgumentException("Check the invoice subtotal, discount and amount received.");
+            if(received>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Save this cash memo as unpaid instead.");
             String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
-            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",name);jsonPut(body,"invoice_date",today());jsonPut(body,"due_date",dateOrToday(text(dueDate)));jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"paid_amount",p);jsonPut(body,"notes","Created in PRIME TRADE Android offline workspace");
-            long id=store.nextLocalId();JSONObject row=new JSONObject();jsonPut(row,"id",id);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",name);jsonPut(row,"invoice_date",today());jsonPut(row,"due_date",dateOrToday(text(dueDate)));jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"total",total);jsonPut(row,"paid_amount",p);jsonPut(row,"status",p>=total?"paid":p>0?"partial":"unpaid");
-            enqueue("invoices","invoices",row,body,String.valueOf(id));Toast.makeText(activity,"Cash memo saved on this phone. Final stock and invoice checks happen on sync.",Toast.LENGTH_LONG).show();render("invoices");
+            String businessDate=today(),due=dateOrToday(text(dueDate));
+            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",customerName);jsonPut(body,"invoice_date",businessDate);jsonPut(body,"due_date",due);jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"paid_amount",received);jsonPut(body,"notes",text(note).isEmpty()?"Created in PRIME TRADE native Android app":text(note));
+            long id=store.nextLocalId();JSONObject row=new JSONObject();
+            jsonPut(row,"id",id);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",customerName);jsonPut(row,"invoice_date",businessDate);jsonPut(row,"due_date",due);jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"total",total);jsonPut(row,"paid_amount",received);jsonPut(row,"status",received>=total?"paid":received>0?"partial":"unpaid");
+            enqueue("invoices","invoices",row,body,String.valueOf(id));
+            Toast.makeText(activity,"Multi-item cash memo saved on this phone. Final stock and invoice checks run when it syncs.",Toast.LENGTH_LONG).show();
+            render("invoices");
         });
     }
 
