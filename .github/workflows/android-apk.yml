@@ -67,13 +67,32 @@ jobs:
 
       - name: Persist the verified Gradle dependency lockfile
         run: |
-          if ! git diff --quiet -- android/app/gradle.lockfile; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add android/app/gradle.lockfile
-            git commit -m "chore(android): persist verified dependency lockfile [skip ci]"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+          if [ -z "$(git status --porcelain -- android/app/gradle.lockfile)" ]; then
+            exit 0
           fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/app/gradle.lockfile
+          git commit -m "chore(android): persist verified dependency lockfile [skip ci]"
+
+          # Another trusted commit can land while CI is resolving dependencies.
+          # Rebase only this generated lockfile commit; never force-push over branch work.
+          for attempt in 1 2 3; do
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}" || {
+              git rebase --abort || true
+              echo "::error::Could not safely rebase the generated dependency lockfile."
+              exit 1
+            }
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::Could not persist the dependency lockfile after three safe push attempts."
+          exit 1
 
       - name: Trace vulnerable dependency paths
         working-directory: android
@@ -111,6 +130,8 @@ jobs:
 
       - name: Run Android emulator security smoke tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: google_apis
@@ -119,8 +140,6 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none -memory 2048 -cores 2
           disable-animations: true
-          env:
-            ANDROID_I_WANT_MY_TCG: "yes"
           script: cd android && ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
 
       - name: Compile debug and release APK variants
