@@ -16,6 +16,8 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
@@ -56,6 +58,7 @@ import androidx.webkit.WebViewFeature;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -88,6 +91,8 @@ public class MainActivity extends FragmentActivity {
     private NativeSignInView nativeSignIn;
     private View bottomNavView;
     private boolean authBridgeReady=false;
+    private final Handler presenceHandler=new Handler(Looper.getMainLooper());
+    private Runnable presenceHeartbeat;
     private boolean nativeMode=false;
     private String nativeSection="dashboard";
     private boolean syncObserverReady=false;
@@ -691,6 +696,7 @@ public class MainActivity extends FragmentActivity {
         if(web!=null)web.setVisibility(View.GONE);
         if(nativeSignIn!=null)nativeSignIn.setVisibility(View.GONE);
         if(bottomNavView!=null)bottomNavView.setVisibility(View.VISIBLE);
+        startNativePresenceHeartbeat();
         if(offline!=null)offline.setVisibility(View.GONE);
         if(nativeWorkspace!=null){
             nativeWorkspace.setVisibility(View.VISIBLE);
@@ -726,6 +732,55 @@ public class MainActivity extends FragmentActivity {
             if(internet()&&!authBridgeReady)web.loadUrl(BRIDGE_URL);
         }
         if(!internet()&&nativeSignIn!=null)nativeSignIn.setAuthError("Connect to the internet to sign in. Your saved offline data is unchanged.");
+    }
+
+    private void startNativePresenceHeartbeat(){
+        stopNativePresenceHeartbeat();
+        if(!nativeMode||!AuthVault.hasCredentials(this)||!internet())return;
+        presenceHeartbeat=new Runnable(){
+            @Override public void run(){
+                if(!nativeMode||!AuthVault.hasCredentials(MainActivity.this))return;
+                postNativePresence("heartbeat",null);
+                presenceHandler.postDelayed(this,45_000L);
+            }
+        };
+        presenceHeartbeat.run();
+    }
+
+    private void stopNativePresenceHeartbeat(){
+        if(presenceHeartbeat!=null)presenceHandler.removeCallbacks(presenceHeartbeat);
+        presenceHeartbeat=null;
+    }
+
+    private void postNativePresence(String action,Runnable after){
+        JSONObject credentials=AuthVault.read(this);
+        if(credentials==null){if(after!=null)after.run();return;}
+        new Thread(()->{
+            HttpURLConnection connection=null;
+            try{
+                URL endpoint=new URL(URL+"api/staff/presence");
+                connection=(HttpURLConnection)endpoint.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(12000);
+                connection.setUseCaches(false);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Accept","application/json");
+                connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
+                connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
+                byte[] body=("{\"action\":\""+action+"\",\"session_key\":\""+credentials.optString("session","")+"\"}").getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(body.length);
+                try(OutputStream output=connection.getOutputStream()){output.write(body);}
+                int code=connection.getResponseCode();
+                if(code==401||code==404)android.util.Log.w("PRIME TRADE","Native attendance session needs a fresh sign-in ("+code+").");
+            }catch(Exception error){
+                if(!"heartbeat".equals(action))android.util.Log.w("PRIME TRADE","Native sign-out attendance update skipped",error);
+            }finally{
+                if(connection!=null)connection.disconnect();
+                if(after!=null)runOnUiThread(after);
+            }
+        }).start();
     }
 
     private void openNativeCustomerLedger(long customerId){
@@ -855,9 +910,13 @@ public class MainActivity extends FragmentActivity {
                 .setMessage("This removes the cached business snapshot from this device. Records already saved in PRIME TRADE Official and Owner Control will remain there.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Sign out",(d,w)->{
-                    try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
-                    AuthVault.clear(this);
-                    CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
+                    stopNativePresenceHeartbeat();
+                    postNativePresence("logout",()->{
+                        try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
+                        AuthVault.clear(this);
+                        authBridgeReady=false;
+                        CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
+                    });
                 }).show();
     }
 
@@ -882,6 +941,7 @@ public class MainActivity extends FragmentActivity {
     @Override protected void onPause(){
         if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
             backgroundedAtElapsed=SystemClock.elapsedRealtime();
+            stopNativePresenceHeartbeat();
         }
         super.onPause();
     }
@@ -896,6 +956,7 @@ public class MainActivity extends FragmentActivity {
             }
         }
         if(nativeMode){
+            startNativePresenceHeartbeat();
             if(internet())SyncWork.enqueueNow(this);
             if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);
         }
@@ -1052,6 +1113,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     @Override protected void onDestroy(){
+        stopNativePresenceHeartbeat();
         if(web!=null){
             web.stopLoading();
             web.setWebChromeClient(null);
