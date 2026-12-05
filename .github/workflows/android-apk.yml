@@ -1,5 +1,9 @@
 name: PRIME TRADE Android APK
 
+concurrency:
+  group: prime-trade-android-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
