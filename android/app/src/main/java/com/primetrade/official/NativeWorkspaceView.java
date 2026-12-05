@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -737,10 +739,12 @@ public class NativeWorkspaceView extends LinearLayout {
         add.setOnClickListener(v->addCustomer());
         body.addView(add);
         cardTitle("Customer accounts");
+        LinearLayout results=searchableResults("Search customer name, phone or email");
         JSONArray rows=sortedNewestFirst(store.rows("customers"),"customers");
         for(int i=0;i<rows.length();i++){
             JSONObject customer=rows.optJSONObject(i);if(customer==null)continue;
             LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
+            card.setTag(searchIndex(customer.optString("name",""),customer.optString("phone",""),customer.optString("email",""),customer.optString("address","")));
             card.setPadding(dp(12),dp(11),dp(12),dp(10));
             card.setBackground(outlined(Color.WHITE,13,0xFFE6E4DF));card.setElevation(dp(1));
             TextView name=new TextView(activity);name.setText(customer.optString("name","Customer"));name.setTextColor(NAVY);name.setTextSize(13);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(name);
@@ -760,7 +764,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 TextView restricted=new TextView(activity);restricted.setText("Payments permission is needed to view financial ledger details.");restricted.setTextColor(MUTED);restricted.setTextSize(9);
                 LinearLayout.LayoutParams restrictedLp=new LinearLayout.LayoutParams(-1,-2);restrictedLp.topMargin=dp(7);card.addView(restricted,restrictedLp);
             }
-            LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(8);body.addView(card,cardLp);
+            LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(8);results.addView(card,cardLp);
         }
         if(rows.length()==0)empty("No customer records are cached yet. Connect once to load the customer book.");
     }
@@ -770,20 +774,23 @@ public class NativeWorkspaceView extends LinearLayout {
         Button add=primaryButton("＋  Create new cash memo");add.setOnClickListener(v->addInvoice());
         body.addView(add);
         cardTitle("Invoices");
-        addRecentRows(sortedNewestFirst(store.rows("invoices"),"invoices"),"invoices","invoice_no","customer_name","total");
+        LinearLayout results=searchableResults("Search invoice number or customer");
+        addRecentRowsTo(results,sortedNewestFirst(store.rows("invoices"),"invoices"),"invoices","invoice_no","customer_name","total");
     }
 
     private void renderProducts() {
         heading("Products & stock","Catalogue and stock snapshot stored on this phone.");
         Button add=primaryButton("＋  Add product");add.setOnClickListener(v->addProduct());body.addView(add);
         cardTitle("Product catalogue");
+        LinearLayout results=searchableResults("Search product, SKU or barcode");
         JSONArray rows=store.rows("products");
         for(int i=rows.length()-1;i>=0;i--){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String title=row.optString("name","Product");
             String subtitle="Available "+number(availableStock(row))+" "+row.optString("unit","piece")
                     +" · Sale "+money(row.optDouble("sale_price"));
-            addListRow(title,subtitle,pendingLabel(row));
+            addListRowTo(results,title,subtitle,pendingLabel(row),
+                    searchIndex(title,row.optString("sku",""),row.optString("barcode",""),row.optString("category",""),row.optString("unit","")));
         }
         if(rows.length()==0)empty("No products cached yet. Connect once to load your PRIME TRADE catalogue.");
     }
@@ -792,10 +799,13 @@ public class NativeWorkspaceView extends LinearLayout {
         heading("Warehouse management","Record Stock IN / OUT offline. Server stock checks still apply when syncing.");
         Button add=primaryButton("＋  Record stock movement");add.setOnClickListener(v->addStock());body.addView(add);
         cardTitle("Current products");
+        LinearLayout productResults=searchableResults("Search warehouse product or SKU");
         JSONArray rows=store.rows("products");
         for(int i=rows.length()-1;i>=0;i--){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
-            addListRow(row.optString("name","Product"),"Available: "+number(row.optDouble("stock_quantity"))+" "+row.optString("unit","piece"),pendingLabel(row));
+            addListRowTo(productResults,row.optString("name","Product"),
+                    "Available: "+number(availableStock(row))+" "+row.optString("unit","piece"),
+                    pendingLabel(row),searchIndex(row.optString("name",""),row.optString("sku",""),row.optString("barcode","")));
         }
         cardTitle("Recent movements");
         addRecentRows(sortedNewestFirst(store.rows("stock"),"stock"),"stock","product_name","movement_type","quantity");
@@ -805,12 +815,16 @@ public class NativeWorkspaceView extends LinearLayout {
         heading(title,"Records are kept on the phone until a connection is available.");
         Button button=primaryButton("＋  Add new");button.setOnClickListener(v->add.run());body.addView(button);
         cardTitle("Saved "+title.toLowerCase());
+        LinearLayout results=searchableResults("Search "+title.toLowerCase()+" records");
         JSONArray rows=sortedNewestFirst(store.rows(type),type);
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String value=row.optString(second,"");
             if("amount".equals(second))value=money(row.optDouble(second));
-            addListRow(row.optString(first,"Record"),value+" · "+dateOf(row,type),pendingLabel(row));
+            String label=row.optString(first,"Record");
+            String subtitle=value+" · "+dateOf(row,type);
+            addListRowTo(results,label,subtitle,pendingLabel(row),
+                    searchIndex(label,subtitle,row.optString("id",""),row.optString("reference",""),row.optString("category","")));
         }
         if(rows.length()==0)empty("No "+title.toLowerCase()+" cached yet. Connect once to load records.");
     }
@@ -908,6 +922,7 @@ public class NativeWorkspaceView extends LinearLayout {
         syncNote.setTextColor(MUTED);syncNote.setTextSize(10);syncNote.setLineSpacing(dp(2),1f);
         LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);noteLp.topMargin=dp(10);noteLp.bottomMargin=dp(4);body.addView(syncNote,noteLp);
         cardTitle("Supplier accounts · "+suppliers.length());
+        LinearLayout supplierResults=searchableResults("Search supplier name, phone or email");
         for(int i=0;i<suppliers.length();i++){
             JSONObject supplier=suppliers.optJSONObject(i);if(supplier==null)continue;
             long id=supplier.optLong("id");
@@ -926,11 +941,13 @@ public class NativeWorkspaceView extends LinearLayout {
             }else{
                 TextView access=new TextView(activity);access.setText("Financial figures hidden · Payments permission required");access.setTextColor(MUTED);access.setTextSize(9);card.addView(access);
             }
-            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(8);body.addView(card,cp);
+            card.setTag(searchIndex(supplier.optString("name",""),supplier.optString("phone",""),supplier.optString("email",""),supplier.optString("tax_id","")));
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(8);supplierResults.addView(card,cp);
         }
         if(suppliers.length()==0)empty("No supplier accounts are saved in this workspace yet.");
         cardTitle("Recent purchase bills · "+bills.length());
-        addRecentSupplierBills(bills);
+        LinearLayout billResults=searchableResults("Search supplier bill number or supplier");
+        addRecentSupplierBills(bills,billResults);
     }
 
     private JSONArray sortedSupplierRows(JSONArray source){
@@ -940,7 +957,7 @@ public class NativeWorkspaceView extends LinearLayout {
         JSONArray out=new JSONArray();for(JSONObject row:rows)out.put(row);return out;
     }
 
-    private void addRecentSupplierBills(JSONArray bills){
+    private void addRecentSupplierBills(JSONArray bills,LinearLayout target){
         List<JSONObject> rows=new ArrayList<>();
         for(int i=0;i<bills.length();i++){JSONObject b=bills.optJSONObject(i);if(b!=null)rows.add(b);}
         Collections.sort(rows,(a,b)->b.optString("bill_date","").compareTo(a.optString("bill_date","")));
@@ -949,7 +966,10 @@ public class NativeWorkspaceView extends LinearLayout {
             JSONObject bill=rows.get(i);
             String amount=supplierFinanceAccess()?money(bill.optDouble("total")):"Financial details restricted";
             String paid=supplierFinanceAccess()?" · Paid "+money(bill.optDouble("paid_amount")):"";
-            addListRow(bill.optString("bill_no","Purchase bill"),bill.optString("supplier_name","Supplier")+" · "+bill.optString("bill_date","")+" · "+amount+paid,bill.optString("status",""));
+            String label=bill.optString("bill_no","Purchase bill");
+            String detail=bill.optString("supplier_name","Supplier")+" · "+bill.optString("bill_date","")+" · "+amount+paid;
+            addListRowTo(target,label,detail,bill.optString("status",""),
+                    searchIndex(label,detail,bill.optString("supplier_name",""),bill.optString("bill_date","")));
         }
         if(shown==0)empty("No purchase bills are currently cached.");
     }
@@ -1239,12 +1259,19 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addRecentRows(JSONArray rows,String type,String titleField,String subField,String amountField) {
+        addRecentRowsTo(body,rows,type,titleField,subField,amountField);
+    }
+
+    private void addRecentRowsTo(LinearLayout target,JSONArray rows,String type,String titleField,String subField,String amountField) {
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String sub=row.optString(subField,"");
             String amount=row.optString(amountField,"");
             if("total".equals(amountField)||"amount".equals(amountField))amount=money(row.optDouble(amountField));
-            addListRow(row.optString(titleField,"Record"),sub+" · "+amount+" · "+dateOf(row,type),pendingLabel(row));
+            String label=row.optString(titleField,"Record");
+            String detail=sub+" · "+amount+" · "+dateOf(row,type);
+            addListRowTo(target,label,detail,pendingLabel(row),
+                    searchIndex(label,detail,row.optString("invoice_no",""),row.optString("reference",""),row.optString("id","")));
         }
         if(rows.length()==0)empty("No records available offline yet. Connect once to download your workspace data.");
     }
@@ -1305,7 +1332,12 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addListRow(String title,String subtitle,String state) {
+        addListRowTo(body,title,subtitle,state,searchIndex(title,subtitle,state));
+    }
+
+    private LinearLayout addListRowTo(LinearLayout parent,String title,String subtitle,String state,String index) {
         LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
+        card.setTag(index==null?"":index);
         card.setPadding(dp(12),dp(10),dp(12),dp(10));
         card.setBackground(outlined(Color.WHITE,13,0xFFE6E4DF));card.setElevation(dp(1));
         TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(12);h.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(h);
@@ -1315,7 +1347,65 @@ public class NativeWorkspaceView extends LinearLayout {
             TextView st=new TextView(activity);st.setText(state);st.setTextColor(state.startsWith("SYNC ERROR")?0xFFAD443C:0xFF8D6B32);st.setTextSize(9);st.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             LinearLayout.LayoutParams stLp=new LinearLayout.LayoutParams(-1,-2);stLp.topMargin=dp(5);card.addView(st,stLp);
         }
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(card,lp);
+        return card;
+    }
+
+    private String searchIndex(String... values) {
+        StringBuilder index=new StringBuilder();
+        if(values!=null)for(String value:values){
+            if(value!=null&&!value.trim().isEmpty())index.append(value.trim()).append(' ');
+        }
+        return index.toString().toLowerCase(Locale.ROOT);
+    }
+
+    private LinearLayout searchableResults(String hint) {
+        EditText search=new EditText(activity);
+        search.setSingleLine(true);
+        search.setTextSize(13);
+        search.setHint(hint);
+        search.setContentDescription(hint);
+        search.setInputType(InputType.TYPE_CLASS_TEXT);
+        search.setPadding(dp(13),dp(7),dp(13),dp(7));
+        search.setBackground(outlined(Color.WHITE,12,0xFFDCE3EC));
+        LinearLayout.LayoutParams searchLp=new LinearLayout.LayoutParams(-1,dp(48));
+        searchLp.bottomMargin=dp(9);
+        body.addView(search,searchLp);
+
+        LinearLayout results=new LinearLayout(activity);
+        results.setOrientation(VERTICAL);
+        body.addView(results,new LinearLayout.LayoutParams(-1,-2));
+        TextView noResults=new TextView(activity);
+        noResults.setText("No matching records. Try a different search.");
+        noResults.setTextColor(MUTED);
+        noResults.setTextSize(11);
+        noResults.setGravity(Gravity.CENTER);
+        noResults.setPadding(dp(14),dp(18),dp(14),dp(18));
+        noResults.setBackground(outlined(0xFFFBF7EE,12,0xFFEADFC9));
+        noResults.setVisibility(View.GONE);
+        search.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){
+                String query=s==null?"":s.toString().trim().toLowerCase(Locale.ROOT);
+                int matches=0;
+                for(int i=0;i<results.getChildCount();i++){
+                    View child=results.getChildAt(i);
+                    String index=child.getTag() instanceof String?(String)child.getTag():"";
+                    boolean visible=query.isEmpty()||index.contains(query);
+                    child.setVisibility(visible?View.VISIBLE:View.GONE);
+                    if(visible)matches++;
+                }
+                if(!query.isEmpty()&&matches==0){
+                    if(noResults.getParent()==null)results.addView(noResults);
+                    noResults.setVisibility(View.VISIBLE);
+                }else{
+                    noResults.setVisibility(View.GONE);
+                    if(noResults.getParent()!=null)results.removeView(noResults);
+                }
+            }
+            @Override public void afterTextChanged(Editable editable){}
+        });
+        return results;
     }
 
     private void empty(String message) {
