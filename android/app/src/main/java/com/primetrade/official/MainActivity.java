@@ -122,6 +122,9 @@ public class MainActivity extends FragmentActivity {
         });
         securePrefs=getSharedPreferences(PREFS,MODE_PRIVATE);
         offlineStore=new OfflineStore(this);
+        if(!offlineStore.verifyDatabaseIntegrity()){
+            android.util.Log.e("PRIME TRADE","Local offline database quick_check reported an integrity problem; saved data was not automatically reset.");
+        }
         lockEnabled=true;
         securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,true).apply();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
