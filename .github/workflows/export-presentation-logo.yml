@@ -1,0 +1,21 @@
+name: Export PRIME TRADE presentation logo
+on:
+  push:
+    branches:
+      - presentation-logo-assets
+permissions:
+  contents: read
+jobs:
+  export-logo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: presentation-logo-assets
+      - name: Upload exact original PRIME TRADE logo
+        uses: actions/upload-artifact@v4
+        with:
+          name: prime-trade-original-logo
+          path: presentation-assets/prime-trade-original.jpg
+          if-no-files-found: error
+          retention-days: 3
