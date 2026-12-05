@@ -789,7 +789,7 @@ public class MainActivity extends FragmentActivity {
             HttpURLConnection connection=null;
             try{
                 String route=path.startsWith("/")?path.substring(1):path;
-                connection=OfficialHttp.open(new URL(URL,route).toString());
+                connection=OfficialHttp.open(new URL(new URL(URL),route).toString());
                 connection.setRequestMethod(method);
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(20000);
