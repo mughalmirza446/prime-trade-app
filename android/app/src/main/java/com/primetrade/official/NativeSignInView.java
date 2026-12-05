@@ -106,7 +106,7 @@ public final class NativeSignInView extends ScrollView {
         email.setTextSize(15);
         email.setHint("name@example.com");
         email.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        email.setAutofillHints("username");
+        if(android.os.Build.VERSION.SDK_INT>=26)email.setAutofillHints("username");
         styleField(email);
         emailBlock.addView(email,new LinearLayout.LayoutParams(-1,dp(50)));
 
@@ -121,7 +121,7 @@ public final class NativeSignInView extends ScrollView {
         code.setLetterSpacing(.22f);
         code.setHint("••••••");
         code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        code.setAutofillHints("oneTimeCode");
+        if(android.os.Build.VERSION.SDK_INT>=26)code.setAutofillHints("oneTimeCode");
         styleField(code);
         codeBlock.addView(code,new LinearLayout.LayoutParams(-1,dp(52)));
         card.addView(codeBlock);
