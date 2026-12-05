@@ -28,35 +28,49 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out Android project
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           packages: platform-tools
 
       - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
         with:
-          gradle-version: '9.6.0'
+          gradle-version: '9.9.3'
 
       - name: Verify committed Gradle Wrapper
         run: |
           test -x android/gradlew
           test -f android/gradlew.bat
           test -s android/gradle/wrapper/gradle-wrapper.jar
-          grep -q 'gradle-9.6.0-bin.zip' android/gradle/wrapper/gradle-wrapper.properties
+          grep -q 'gradle-9.9.3-bin.zip' android/gradle/wrapper/gradle-wrapper.properties
+          printf '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  android/gradle/wrapper/gradle-wrapper.jar\n' | sha256sum --check -
 
       - name: Install Android API 36 and Build Tools
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-$ANDROID_COMPILE_SDK" "build-tools;$ANDROID_BUILD_TOOLS"
+
+      - name: Resolve and lock Android dependencies
+        working-directory: android
+        run: |
+          ./gradlew :app:dependencies --write-locks --no-daemon
+          test -s app/gradle.lockfile
+
+      - name: Run OSV dependency vulnerability scan
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932
+        with:
+          scan-args: |-
+            --recursive
+            ./
 
       - name: Run MobSF static mobile security scan
         run: |
@@ -68,7 +82,7 @@ jobs:
         run: ./gradlew :app:lintDebug :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Run Android emulator security smoke tests
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36
           target: google_apis
@@ -88,7 +102,13 @@ jobs:
           # Ubuntu may start the freshclam daemon during package setup; stop it to avoid
           # racing the one-shot updater for the same log/database lock.
           sudo systemctl stop clamav-freshclam.service || true
-          sudo freshclam --stdout --verbose
+          sudo pkill -x freshclam || true
+          cat > /tmp/freshclam-prime-trade.conf <<'EOF'
+          DatabaseDirectory /var/lib/clamav
+          DatabaseOwner root
+          DatabaseMirror database.clamav.net
+          EOF
+          sudo freshclam --config-file=/tmp/freshclam-prime-trade.conf --stdout --verbose
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/debug/app-debug.apk
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/release/app-release-unsigned.apk
 
@@ -121,15 +141,23 @@ jobs:
 
 
       - name: Upload installable APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: PRIME_TRADE_Official_Debug_APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload resolved Gradle dependency lockfile
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: PRIME_TRADE_Gradle_Dependency_Lockfile
+          path: android/app/gradle.lockfile
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload MobSF source security report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: PRIME_TRADE_MobSF_Static_Security_Report
           path: mobsfscan-report.json
