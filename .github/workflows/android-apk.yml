@@ -128,6 +128,18 @@ jobs:
         working-directory: android
         run: ./gradlew :app:lintDebug :app:testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "::warning::KVM device is unavailable; emulator action will use its supported software-acceleration fallback."
+          fi
+
       - name: Run Android emulator security smoke tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
