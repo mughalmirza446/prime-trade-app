@@ -1,36 +1,110 @@
-# PRIME TRADE Official — Android APK Project
+# PRIME TRADE Official — Android App Guide
 
-یہ Android Studio / Gradle پروجیکٹ منظور شدہ موبائل بلیوپرنٹ کے مطابق بنایا جا رہا ہے۔ اس کا مقصد موجودہ PRIME TRADE Official کاروباری نظام کو ایک الگ Android ایپ کے ذریعے استعمال کرنا ہے؛ لیپ ٹاپ والا sidebar موبائل انٹرفیس میں نہیں دکھایا جاتا۔
+یہ دستاویز موجودہ Android source code کے مطابق ہے۔ Android app، PRIME TRADE Official Web App کا صرف WebView wrapper نہیں ہے؛ signed-in business workspace native Android screens میں چلتا ہے۔ ایک restricted hidden WebView صرف approved email/OTP authentication bridge کے لیے استعمال ہوتا ہے۔
 
-## موبائل ڈیزائن
-- اوپر اصل PRIME TRADE لوگو اور Brand Bar
-- کاروباری Dashboard، مختصر KPI کارڈز اور موجودہ Quick Actions
-- نیچے Home / Sales / Stock / More نیویگیشن
-- More کے اندر Customers، Warehouse، Payments، Expenses، Reports اور My Profile
-- نیویگیشن موجودہ Official V40 ویب ایپ کے اصل business sections کھولتی ہے، اس لیے ریکارڈ اسی Official workspace میں رہتے ہیں
+## 1. Current build information
 
-## اصل لوگو
-- in-app brand bar اور launcher icon دونوں Official PRIME TRADE V40 کے verified original logo سے بنتے ہیں۔
-- Launcher icon کی adaptive copy اب 72% safe-zone scale پر ہے؛ پرانی 62.5% scaling اور legacy icon کے اضافی 9% inset کو ہٹا دیا گیا ہے۔
-- Logo asset کا pinned SHA-256 ca2dd2a34665e3004bd83273fdf7e00b9ab73279b6d63350fb5d64f16402ea32 ہر build میں validate ہوتا ہے۔
-- صرف resize/safe-zone placement ہے؛ کوئی alternate, redrawn یا recoloured logo استعمال نہیں ہوتا۔
+- Application ID: `com.primetrade.official`
+- Debug application ID: `com.primetrade.official.debug`
+- Current source version: `1.2.2` (versionCode 23)
+- Minimum Android: API 24 (Android 7.0)
+- Target Android: API 36 (Android 16)
+- Java: 17
+- Android source branch: `android-apk-build`
 
-## Android Studio میں کھولنا
-1. GitHub repository کو clone/download کریں۔
-2. Android Studio میں Open دبائیں اور android فولڈر منتخب کریں۔
-3. Gradle sync مکمل ہونے دیں۔
-4. فون میں USB debugging فعال کر کے Run کریں، یا Build > Build APK(s) منتخب کریں۔
+## 2. Mobile app screens
 
-## APK Build
-GitHub Actions workflow .github/workflows/android-apk.yml، android-apk-build branch پر Android API 36، JDK 17 اور Gradle 9.6 کے ساتھ APK بناتا ہے۔ کامیاب Build کے بعد Actions کے PRIME_TRADE_Official_Debug_APK artifact میں app-debug.apk موجود ہوتی ہے۔
+- Native email/one-time-code sign-in اور employee application/approval flow
+- Business Dashboard اور quick module navigation
+- Customer book، customer ledger اور searchable customer records
+- Sales/Cash Memos، invoice search، invoice item details، payment summary اور PDF sharing
+- Products، SKU/barcode search اور barcode/QR scanning
+- Warehouse، stock IN/OUT اور searchable stock snapshot
+- Payments اور Expenses، searchable saved records
+- Supplier accounts، purchase bills، supplier payments اور supplier ledger
+- Business Reports، date range، permission-aware CSV summary
+- Notifications/Sync status، failed queue actions، profile، security settings اور safe diagnostics
 
-## موجودہ Build کی واضح حدود
-- اس ابتدائی APK میں موجودہ live Official workspace محفوظ HTTPS WebView کے ذریعے کھلتا ہے؛ پہلے ورژن کے لیے انٹرنیٹ درکار ہے۔
-- اس Build میں offline bill entry / encrypted local invoice queue فعال نہیں ہے۔
-- اس Build میں foreground GPS sharing دستیاب ہے: ملازم پہلے واضح location notice قبول کرے، پھر active field shift شروع کرے اور Android location permission دے۔ GPS updates تب تک بھیجی جاتی ہیں جب PRIME TRADE app کھلی ہو؛ background/locked-phone tracking اس ورژن میں فعال نہیں، اس لیے Owner map آخری موصولہ point اور اس کا وقت دکھائے گا۔
-- Google sign-in کو اس WebView build میں چھپایا گیا ہے؛ Android ایپ میں verified email اور one-time code والا sign-in استعمال کریں۔
-- یہ Debug APK ہے، Play Store کے لیے signed Release/AAB نہیں۔
-- اصل device پر OTP، تمام business flows، bill print/PDF اور مختلف فون سائز کی جانچ کیے بغیر اسے Play Store release قرار نہیں دیا جائے گا۔
+Role-based navigation signed-in employee کی saved permissions کے مطابق business modules دکھاتی ہے۔ Official backend ہر online operation پر اپنی permission check بھی کرتا ہے؛ app-side menu filtering کو server security کا متبادل نہیں سمجھنا چاہیے۔
 
-## تحفظ
-یہ repository branch android-apk-build صرف Android پروجیکٹ/CI build کے لیے ہے۔ PRIME TRADE Official production V40 اور Owner Control production V19 میں اس workflow کے ذریعے کوئی تبدیلی نہیں کی جاتی۔
+## 3. Online and offline behaviour
+
+### Offline-supported actions
+- Cached business records کو offline پڑھنا
+- Customer، product، cash memo/invoice، customer payment، expense اور stock movement entries کو encrypted local outbox میں محفوظ کرنا
+- Supported queued entries کو WorkManager کے ذریعے network واپس آنے پر sync کرنا
+- Failed یا corrupt entries کو وجہ کے ساتھ محفوظ رکھنا؛ corrupt data خودکار طور پر دوبارہ upload نہیں ہوتا
+
+ہر queued entry کو **Saved on phone / Pending sync** سمجھیں، جب تک PRIME TRADE Official server اس کی تصدیق نہ کرے۔
+
+### Actions that currently require internet
+- New supplier creation
+- Supplier purchase bills
+- Supplier payments
+- Complete live customer/supplier ledgers
+- Synced invoice کے مکمل item detail کو دوبارہ server سے fetch کرنا
+
+Supplier account snapshots offline view ہو سکتے ہیں، مگر online-only supplier operations کو offline success ظاہر نہیں کیا جاتا۔
+
+## 4. Invoice and report exports
+
+- Invoice detail online ہو تو Official server سے tenant-scoped item rows fetch ہوتی ہیں۔
+- Pending offline cash memo کا local preview encrypted outbox سے بنتا ہے اور **Pending sync** label دکھاتا ہے۔
+- Invoice PDF private app cache میں بنتی ہے اور Android Share Sheet کے ذریعے share ہوتی ہے۔
+- Cached invoice summary اگر live server سے verify نہ ہو سکے تو PDF اسے cached copy ظاہر کرتی ہے۔
+- Reports میں selected date range کے لیے invoice sales، receipts اور expenses filter ہوتے ہیں۔
+- Receivables all-time cached estimate ہیں؛ stock valuation اور low-stock figures current snapshots ہیں۔
+- CSV summary میں period، last sync اور pending queue status شامل ہوتے ہیں؛ unauthorized finance metrics export نہیں ہوتے۔
+
+## 5. Security and privacy
+
+- Credentials اور local business payloads Android Keystore-backed AES-GCM encryption استعمال کرتے ہیں۔
+- App lock Android biometric/device credential verification استعمال کر سکتا ہے۔
+- Official API HTTPS-only ہے؛ exact approved host اور redirect protections لاگو ہیں۔
+- Android backup disabled ہے تاکہ private outbox/cache consumer backup میں نہ جائے۔
+- GPS/location، contacts، SMS، microphone، phone، overlay یا broad file-storage permission declare نہیں کی جاتی۔
+- Safe diagnostics صرف app/device version، connection، last-sync اور local queue health share کرتی ہے۔ اس میں customer data، invoices، passwords یا session tokens شامل نہیں ہوتے۔
+- Invoice/CSV export کے لیے private app-scoped FileProvider استعمال ہوتا ہے۔
+
+Google Play Protect کو device-level protection کے لیے استعمال کریں۔ PRIME TRADE یہ دعویٰ نہیں کرتا کہ وہ phone کی دوسری apps کا malware scan یا remove کرتا ہے۔
+
+## 6. Build and test
+
+GitHub Actions workflow `.github/workflows/android-apk.yml` Android API 36, JDK 17 اور committed Gradle wrapper کے ساتھ یہ checks چلاتا ہے:
+
+1. Dependency locking اور OSV vulnerability scan
+2. MobSF static Android security analysis
+3. Android lint اور unit tests
+4. Android emulator security smoke tests
+5. Debug اور unsigned release APK compilation
+6. ClamAV malware-signature scan
+7. APK package/signature/integrity checks
+8. Debug APK artifact upload
+
+Successful workflow کے بعد `PRIME_TRADE_Official_Debug_APK` artifact میں installable debug APK دستیاب ہوتی ہے۔ GitHub Actions page: <https://github.com/mughalmirza446/prime-trade-app/actions>.
+
+## 7. Play Store release — remaining external requirements
+
+Debug APK عوامی Play Store release نہیں ہے۔ Production launch سے پہلے:
+
+1. Production upload keystore بنائیں اور signing credentials کو protected CI secrets میں رکھیں۔
+2. Signed Release build اور Android App Bundle (.aab) بنائیں۔
+3. Signing certificate، package ID، incremented versionCode اور release non-debuggable settings verify کریں۔
+4. Physical devices پر internal testing مکمل کریں، خاص طور پر OTP, billing, offline sync, barcode scanning, invoice PDFs, keyboard and large-font layouts۔
+5. Privacy policy، Data safety، store listing، screenshots، content declarations اور support contact مکمل کریں۔
+6. Google Play Console کے organisation verification/D-U-N-S steps مکمل کریں، جہاں account type کے لیے لازم ہوں۔
+
+Play Store upload key یا user keystore password کو public Git repository میں نہ رکھیں۔ AAB کو debug APK سے replace نہ کریں۔
+
+## 8. Known product gaps before commercial launch
+
+- Supplier create/purchase/payment actions ابھی online-only ہیں۔
+- Notifications screen local/in-app sync status دکھاتی ہے؛ remote push notification service کے لیے Firebase credentials, device-token registration اور server delivery flow درکار ہیں۔
+- Detailed finance, payable, supplier, stock movement reports اور PDF report templates مزید درکار ہیں۔
+- English/Urdu UI localization اور proper RTL layout مکمل ہونا باقی ہے۔
+- Large history pagination، status filters، real-device performance, TalkBack اور tablet/foldable QA مزید درکار ہیں۔
+- Production signing, signed AAB, privacy policy, Play Console and business verification ابھی external release tasks ہیں۔
+
+## 9. Important data-safety rule
+
+Customer, invoice, payment, product, stock or supplier records manually delete نہ کریں تاکہ test clean ہو سکے۔ Official records server of record ہیں۔ Offline queue clear کرنے، app data clear کرنے یا uninstall کرنے سے پہلے confirm کریں کہ تمام queued entries Official server پر acknowledged ہیں۔
