@@ -64,6 +64,11 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-$ANDROID_COMPILE_SDK" "build-tools;$ANDROID_BUILD_TOOLS"
 
+      - name: Run MobSF static mobile security scan
+        run: |
+          python3 -m pip install --disable-pip-version-check mobsfscan
+          mobsfscan android --json -o mobsfscan-report.json --no-fail
+
       - name: Run Android lint and unit-test tasks
         working-directory: android
         run: ./gradlew :app:lintDebug :app:testDebugUnitTest --no-daemon --stacktrace
@@ -80,6 +85,14 @@ jobs:
           unzip -t "$APK" >/dev/null
           $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner verify --verbose --print-certs "$APK"
           $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$APK" | head -n 8
+          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump permissions "$APK" | tee /tmp/pt-permissions.txt
+          if grep -E "ACCESS_(FINE|COARSE)_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|REQUEST_INSTALL_PACKAGES|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" /tmp/pt-permissions.txt; then
+            echo "::error::Unexpected sensitive permission in PRIME TRADE APK."
+            exit 1
+          fi
+          grep -q "android.permission.INTERNET" /tmp/pt-permissions.txt
+          grep -q "android.permission.USE_BIOMETRIC" /tmp/pt-permissions.txt
+          grep -q "android.permission.ACCESS_NETWORK_STATE" /tmp/pt-permissions.txt
           sha256sum "$APK"
           ls -lh "$APK"
 
@@ -89,5 +102,13 @@ jobs:
         with:
           name: PRIME_TRADE_Official_Debug_APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload MobSF source security report
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRIME_TRADE_MobSF_Static_Security_Report
+          path: mobsfscan-report.json
           if-no-files-found: error
           retention-days: 14

@@ -1,12 +1,10 @@
 package com.primetrade.official;
 
-import android.Manifest;
 import android.app.Dialog;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -65,7 +63,6 @@ public class MainActivity extends FragmentActivity {
     private static final String PREFS="prime_trade_secure_settings";
     private static final String PREF_BIOMETRIC_LOCK="biometric_app_lock";
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
-    private static final int GEOLOCATION_PERMISSION_REQUEST=4302;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -75,8 +72,6 @@ public class MainActivity extends FragmentActivity {
     private SharedPreferences securePrefs;
     private boolean lockEnabled=false, locked=false, lockPromptInFlight=false, credentialFallbackInFlight=false, uiReady=false;
     private Boolean pendingLockSetting=null;
-    private GeolocationPermissions.Callback geolocationCallback;
-    private String geolocationOrigin="";
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
     private boolean nativeMode=false;
@@ -301,7 +296,7 @@ public class MainActivity extends FragmentActivity {
     private void setupWeb(ProgressBar progress){
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setGeolocationEnabled(true);
+        s.setGeolocationEnabled(false);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setLoadWithOverviewMode(true);
@@ -315,7 +310,7 @@ public class MainActivity extends FragmentActivity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.0.7");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.1.2");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.addJavascriptInterface(new Bridge(),"PTNativeNav");
@@ -347,21 +342,9 @@ public class MainActivity extends FragmentActivity {
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
-                Uri requested=Uri.parse(origin);
-                if(!"https".equalsIgnoreCase(requested.getScheme())||!HOST.equalsIgnoreCase(requested.getHost())){
-                    callback.invoke(origin,false,false);
-                    return;
-                }
-                boolean fine=ContextCompat.checkSelfPermission(MainActivity.this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
-                boolean coarse=ContextCompat.checkSelfPermission(MainActivity.this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
-                if(fine||coarse){
-                    callback.invoke(origin,true,false);
-                    return;
-                }
-                if(geolocationCallback!=null)geolocationCallback.invoke(geolocationOrigin,false,false);
-                geolocationCallback=callback;
-                geolocationOrigin=origin;
-                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},GEOLOCATION_PERMISSION_REQUEST);
+                // Location is intentionally not requested by the mobile APK.
+                // This keeps customer/employee device location private and avoids declaring sensitive GPS permissions.
+                callback.invoke(origin,false,false);
             }
             @Override public void onProgressChanged(WebView v,int p){
                 progress.setProgress(p);
@@ -748,20 +731,6 @@ public class MainActivity extends FragmentActivity {
         if(nativeMode){
             if(internet())SyncWork.enqueueNow(this);
             if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);
-        }
-    }
-
-    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
-        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
-        if(requestCode==GEOLOCATION_PERMISSION_REQUEST){
-            boolean granted=false;
-            for(int value:grantResults)if(value==PackageManager.PERMISSION_GRANTED)granted=true;
-            if(geolocationCallback!=null){
-                geolocationCallback.invoke(geolocationOrigin,granted,false);
-                geolocationCallback=null;
-                geolocationOrigin="";
-            }
-            if(!granted)Toast.makeText(this,"Location permission was not granted. You can still use PRIME TRADE, but field GPS sharing will stay off.",Toast.LENGTH_LONG).show();
         }
     }
 
