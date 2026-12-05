@@ -24,7 +24,7 @@ public final class NativeSignInView extends ScrollView {
         void changeEmail();
     }
 
-    private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, MUTED=0xFF748494, BG=0xFFF4F6F8;
+    private static final int NAVY=0xFF082A67, GOLD=0xFFE6B43F, MUTED=0xFF71829A, BG=0xFFF2F6FD;
     private final Listener listener;
     private final EditText email, code, displayName, phone;
     private final TextView title, subtitle, status, pendingNote;
