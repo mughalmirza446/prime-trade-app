@@ -1,6 +1,7 @@
 package com.primetrade.official;
 
 import android.content.ContentValues;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -11,6 +12,7 @@ import android.util.Base64;
 import android.database.Cursor;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.TextView;
@@ -147,6 +149,16 @@ public final class AndroidSecuritySmokeTest {
         } finally {
             official.disconnect();
         }
+    }
+
+    @Test
+    public void nativeFormsResizeWhenTheKeyboardOpens() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.pm.ActivityInfo info = context.getPackageManager().getActivityInfo(
+                new ComponentName(context, MainActivity.class), 0);
+        int adjustMode = info.softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST;
+        assertEquals("The keyboard must resize the form viewport instead of covering fields",
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, adjustMode);
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.primetrade.official;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.os.Build;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -655,14 +657,33 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void showModuleMenu() {
-        String[] labels={"Dashboard","Customers","Products & Stock","Warehouse",
-                "Invoices / Cash Memos","Payments","Expenses","Reports",
-                "Supplier Management","Profile","Settings","Notifications"};
-        String[] pages={"dashboard","customers","products","warehouse",
-                "invoices","payments","expenses","reports","suppliers","profile","settings","notifications"};
+        // Only show business modules assigned to the signed-in employee.
+        // Every online operation is still checked by the Official server.
+        String[][] modules={
+                {"Dashboard","dashboard",""},
+                {"Customers","customers","customers"},
+                {"Products & Stock","products","products"},
+                {"Warehouse","warehouse","warehouse"},
+                {"Invoices / Cash Memos","invoices","cash_memos"},
+                {"Payments","payments","payments"},
+                {"Expenses","expenses","expenses"},
+                {"Reports","reports","reports"},
+                {"Supplier Management","suppliers","warehouse"},
+                {"My Profile","profile",""},
+                {"App Settings","settings",""},
+                {"Notifications & Sync","notifications",""}
+        };
+        List<String> labels=new ArrayList<>();
+        List<String> pages=new ArrayList<>();
+        for(String[] item:modules){
+            if(item[2].isEmpty()||allowed(item[2])){
+                labels.add(item[0]);
+                pages.add(item[1]);
+            }
+        }
         new AlertDialog.Builder(activity)
                 .setTitle("PRIME TRADE modules")
-                .setItems(labels,(dialog,which)->render(pages[which]))
+                .setItems(labels.toArray(new String[0]),(dialog,which)->render(pages.get(which)))
                 .setNegativeButton("Close",null)
                 .show();
     }
@@ -1150,6 +1171,18 @@ public class NativeWorkspaceView extends LinearLayout {
                 "Builds run static mobile analysis, Android lint, unit / emulator tests, dependency and secret scans, malware-signature scanning, APK signature and package checks. Keep Android System WebView and PRIME TRADE updated.",
                 "AUTOMATED CI CHECKS");
 
+        cardTitle("App information & diagnostics");
+        addListRow("Installed app version",appVersionLabel(),"CURRENT INSTALLATION");
+        addListRow("Android device",
+                Build.MANUFACTURER+" "+Build.MODEL+" · Android "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")",
+                "DEVICE DETAILS");
+        addListRow("Safe support diagnostics",
+                "A user-initiated report includes version/device, connection state, last sync label and local queue health. It excludes customer records, invoices, payment details, passwords, cookies and authentication tokens.",
+                "PRIVATE BY DESIGN");
+        Button diagnostics=primaryButton("Share safe diagnostics");
+        diagnostics.setOnClickListener(v->shareDiagnosticSummary());
+        body.addView(diagnostics);
+
         Button security=actionButton("Open Android security settings");
         security.setOnClickListener(v->{
             try {
@@ -1163,6 +1196,46 @@ public class NativeWorkspaceView extends LinearLayout {
         online.setOnClickListener(v->onlineAction.run());body.addView(online);
         Button signOut=actionButton("Sign out on this phone");
         signOut.setOnClickListener(v->signOutAction.run());body.addView(signOut);
+    }
+
+    private String appVersionLabel() {
+        try {
+            PackageInfo info=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0);
+            String version=info.versionName==null?"Unknown":info.versionName;
+            long build=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+            return version+" · build "+build;
+        } catch(Exception ignored) {
+            return "Version information unavailable";
+        }
+    }
+
+    private void shareDiagnosticSummary() {
+        int pending=store.pendingCount();
+        int failed=store.failedCount();
+        int integrity=store.integrityIssueCount();
+        String manufacturer=Build.MANUFACTURER==null?"Android":Build.MANUFACTURER;
+        String model=Build.MODEL==null?"Unknown device":Build.MODEL;
+        String queuePending=pending<0?"Unknown":String.valueOf(pending);
+        String queueFailed=failed<0?"Unknown":String.valueOf(failed);
+        String report="PRIME TRADE · Safe Android diagnostics\n"
+                +"App version: "+appVersionLabel()+"\n"
+                +"Android: "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\n"
+                +"Device: "+manufacturer+" "+model+"\n"
+                +"Validated internet: "+(androidOnline()?"Available":"Not available")+"\n"
+                +"Last sync: "+store.latestSyncLabel()+"\n"
+                +"Pending local records: "+queuePending+"\n"
+                +"Records needing attention: "+queueFailed+"\n"
+                +"Local integrity warnings: "+integrity+"\n\n"
+                +"Privacy: This report contains no customer data, invoices, payment details, passwords, session cookies or authentication tokens.";
+        Intent share=new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_SUBJECT,"PRIME TRADE safe diagnostics");
+        share.putExtra(Intent.EXTRA_TEXT,report);
+        try {
+            activity.startActivity(Intent.createChooser(share,"Share PRIME TRADE diagnostics"));
+        } catch(Exception error) {
+            Toast.makeText(activity,"The Android share sheet is unavailable on this device.",Toast.LENGTH_LONG).show();
+        }
     }
 
     private void addRecentRows(JSONArray rows,String type,String titleField,String subField,String amountField) {
