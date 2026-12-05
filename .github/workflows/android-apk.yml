@@ -67,7 +67,7 @@ jobs:
 
       - name: Persist the verified Gradle dependency lockfile
         run: |
-          if ! git diff --quiet -- android/app/gradle.lockfile; then
+          if [ -n "$(git status --porcelain -- android/app/gradle.lockfile)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add android/app/gradle.lockfile
