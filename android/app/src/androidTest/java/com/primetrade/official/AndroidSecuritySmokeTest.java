@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ProviderInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.security.NetworkSecurityPolicy;
@@ -149,6 +150,27 @@ public final class AndroidSecuritySmokeTest {
         } finally {
             official.disconnect();
         }
+    }
+
+    @Test
+    public void privateFileProviderIsNotExportedAndOnlyGrantsReadUris() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        PackageManager pm = context.getPackageManager();
+        PackageInfo info = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_PROVIDERS);
+        ProviderInfo found = null;
+        if (info.providers != null) {
+            for (ProviderInfo provider : info.providers) {
+                if ("androidx.core.content.FileProvider".equals(provider.name)) {
+                    found = provider;
+                    break;
+                }
+            }
+        }
+        assertNotNull("A private FileProvider must exist for report sharing", found);
+        assertFalse("Report provider must not be exported", found.exported);
+        assertTrue("The provider must grant temporary read access", found.grantUriPermissions);
+        assertEquals("Report provider authority must be app-scoped",
+                context.getPackageName() + ".fileprovider", found.authority);
     }
 
     @Test

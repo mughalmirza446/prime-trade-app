@@ -2,6 +2,7 @@ package com.primetrade.official;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.net.Uri;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.content.Intent;
@@ -23,6 +24,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.fragment.app.FragmentActivity;
+import androidx.core.content.FileProvider;
 
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
@@ -32,6 +34,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -862,6 +867,10 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Low-stock products",(allowed("products")||allowed("warehouse"))?String.valueOf(lowStock):"Restricted"}
         });
 
+        Button export=primaryButton("⇩  Export report summary (CSV)");
+        export.setOnClickListener(v->exportReportSummaryCsv());
+        body.addView(export);
+
         TextView note=new TextView(activity);
         note.setText("Cash movement (receipts less recorded expenses): "+
                 (allowed("payments")&&allowed("expenses")?money(collected-expenseTotal):"Restricted")+
@@ -1256,6 +1265,80 @@ public class NativeWorkspaceView extends LinearLayout {
         } catch(Exception error) {
             Toast.makeText(activity,"The Android share sheet is unavailable on this device.",Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void exportReportSummaryCsv() {
+        int pending=store.pendingCount();
+        String snapshotState=pending>0
+                ?"Includes "+pending+" local record(s) awaiting Official confirmation"
+                :"Cached workspace snapshot; see last-sync field before relying on totals";
+        StringBuilder csv=new StringBuilder();
+        csv.append("\uFEFF");
+        appendCsvRow(csv,"PRIME TRADE REPORT SUMMARY");
+        appendCsvRow(csv,"Generated",today());
+        appendCsvRow(csv,"Last sync",store.latestSyncLabel());
+        appendCsvRow(csv,"Data status",snapshotState);
+        appendCsvRow(csv,"Metric","Value","Currency / Unit");
+        JSONArray invoices=store.rows("invoices");
+        JSONArray payments=store.rows("payments");
+        JSONArray expenses=store.rows("expenses");
+        JSONArray customers=store.rows("customers");
+        JSONArray products=store.rows("products");
+        double sales=sum(invoices,"total");
+        double collected=sum(payments,"amount");
+        double expenseTotal=sum(expenses,"amount");
+        double receivable=sum(customers,"opening_balance")+sales-collected;
+        double stockValue=0;
+        int lowStock=0;
+        for(int i=0;i<products.length();i++){
+            JSONObject product=products.optJSONObject(i);
+            if(product==null)continue;
+            double quantity=availableStock(product);
+            stockValue+=quantity*product.optDouble("purchase_price");
+            double threshold=product.optDouble("reorder_level");
+            if(threshold>0&&quantity<=threshold)lowStock++;
+        }
+        if(allowed("cash_memos"))appendCsvRow(csv,"Invoice sales",String.format(Locale.US,"%.2f",sales),"PKR");
+        if(allowed("payments"))appendCsvRow(csv,"Customer receipts",String.format(Locale.US,"%.2f",collected),"PKR");
+        if(allowed("payments")&&allowed("customers"))appendCsvRow(csv,"Customer receivable (snapshot)",String.format(Locale.US,"%.2f",receivable),"PKR");
+        if(allowed("expenses"))appendCsvRow(csv,"Recorded expenses",String.format(Locale.US,"%.2f",expenseTotal),"PKR");
+        if(allowed("products")||allowed("warehouse")){
+            appendCsvRow(csv,"Stock valuation at current purchase cost",String.format(Locale.US,"%.2f",stockValue),"PKR");
+            appendCsvRow(csv,"Low-stock product count",String.valueOf(lowStock),"Products");
+        }
+        if(allowed("payments")&&allowed("expenses")){
+            appendCsvRow(csv,"Cash movement (receipts less expenses)",String.format(Locale.US,"%.2f",collected-expenseTotal),"PKR");
+            appendCsvRow(csv,"Cash movement note","Not net profit");
+        }
+        try{
+            File directory=new File(activity.getCacheDir(),"reports");
+            if(!directory.exists()&&!directory.mkdirs())throw new IllegalStateException("Could not prepare the private report folder.");
+            String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date());
+            File report=new File(directory,"prime_trade_summary_"+stamp+".csv");
+            try(FileOutputStream output=new FileOutputStream(report)){
+                output.write(csv.toString().getBytes(StandardCharsets.UTF_8));
+                output.flush();
+            }
+            Uri contentUri=FileProvider.getUriForFile(activity,activity.getPackageName()+".fileprovider",report);
+            Intent send=new Intent(Intent.ACTION_SEND);
+            send.setType("text/csv");
+            send.putExtra(Intent.EXTRA_SUBJECT,"PRIME TRADE report summary");
+            send.putExtra(Intent.EXTRA_STREAM,contentUri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(Intent.createChooser(send,"Export PRIME TRADE report"));
+        }catch(Exception error){
+            Toast.makeText(activity,"Report export failed: "+(error.getMessage()==null?"Try again.":error.getMessage()),Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void appendCsvRow(StringBuilder csv,String... values) {
+        if(values==null)values=new String[0];
+        for(int i=0;i<values.length;i++){
+            if(i>0)csv.append(',');
+            String value=values[i]==null?"":values[i];
+            csv.append('"').append(value.replace("\"","\"\"")).append('"');
+        }
+        csv.append("\r\n");
     }
 
     private void addRecentRows(JSONArray rows,String type,String titleField,String subField,String amountField) {
