@@ -93,7 +93,8 @@ public final class OfflineStore extends SQLiteOpenHelper {
                 "cache_key=?", new String[]{key}, null, null, null, "1")) {
             if (!c.moveToFirst()) return null;
             return new JSONObject(LocalDataCipher.decrypt(c.getString(0)));
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            recordIntegrityIssue("cache_" + key);
             return null;
         }
     }
@@ -141,6 +142,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
 
     public List<Pending> getPending() {
         List<Pending> items = new ArrayList<>();
+        List<Long> unreadable = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("pending_mutations",
                 new String[]{"id","mutation_id","type","data_type","local_id","body"},
                 "status='pending'", null, null, null, "id ASC")) {
@@ -148,9 +150,13 @@ public final class OfflineStore extends SQLiteOpenHelper {
                 try {
                     items.add(new Pending(c.getLong(0), c.getString(1), c.getString(2),
                             c.getString(3), c.getString(4), new JSONObject(LocalDataCipher.decrypt(c.getString(5)))));
-                } catch (Exception ignored) { }
+                } catch (Exception error) {
+                    // Keep the original encrypted body. Do not silently drop or delete it.
+                    unreadable.add(c.getLong(0));
+                }
             }
         }
+        for (Long id : unreadable) markMutationCorrupt(id);
         return items;
     }
 
@@ -195,23 +201,38 @@ public final class OfflineStore extends SQLiteOpenHelper {
     public void setMutationError(long id, String message) {
         ContentValues values = new ContentValues();
         values.put("status", "failed");
-        values.put("last_error", LocalDataCipher.encrypt(message == null ? "The server rejected this entry." : message));
+        try {
+            values.put("last_error", LocalDataCipher.encrypt(
+                    message == null ? "The server rejected this entry." : message));
+        } catch (Exception encryptionError) {
+            // Keep the failure state even if the Keystore key is unavailable.
+            recordIntegrityIssue("error_message_key");
+        }
         getWritableDatabase().update("pending_mutations", values, "id=?", new String[]{String.valueOf(id)});
         try (Cursor c = getReadableDatabase().query("pending_mutations", new String[]{"mutation_id"},
                 "id=?", new String[]{String.valueOf(id)}, null, null, null, "1")) {
             if (c.moveToFirst()) {
-                ContentValues row = new ContentValues();
-                row.put("row_json", LocalDataCipher.encrypt(addError(readLocalRow(c.getString(0)), message).toString()));
-                getWritableDatabase().update("local_rows", row, "mutation_id=?", new String[]{c.getString(0)});
+                String mutationId = c.getString(0);
+                JSONObject local = readLocalRow(mutationId);
+                if (local != null) {
+                    ContentValues row = new ContentValues();
+                    row.put("row_json", LocalDataCipher.encrypt(addError(local, message).toString()));
+                    getWritableDatabase().update("local_rows", row, "mutation_id=?", new String[]{mutationId});
+                }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception error) {
+            recordIntegrityIssue("local_row_error_update");
+        }
     }
 
     private JSONObject readLocalRow(String mutationId) {
         try (Cursor c = getReadableDatabase().query("local_rows", new String[]{"row_json"},
                 "mutation_id=?", new String[]{mutationId}, null, null, null, "1")) {
             return c.moveToFirst() ? new JSONObject(LocalDataCipher.decrypt(c.getString(0))) : new JSONObject();
-        } catch (Exception ignored) { return new JSONObject(); }
+        } catch (Exception error) {
+            recordIntegrityIssue("local_row_" + mutationId);
+            return null;
+        }
     }
 
     private JSONObject addError(JSONObject row, String error) {
@@ -224,8 +245,8 @@ public final class OfflineStore extends SQLiteOpenHelper {
         ContentValues values = new ContentValues();
         values.put("status", "pending");
         values.putNull("last_error");
+        // Only ordinary server/network failures are retried. Corrupt records stay quarantined.
         getWritableDatabase().update("pending_mutations", values, "status='failed'", null);
-        // The local rows remain visible with their history. The next server attempt may resolve them.
     }
 
     public int pendingCount() {
@@ -235,7 +256,8 @@ public final class OfflineStore extends SQLiteOpenHelper {
     }
 
     public int failedCount() {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM pending_mutations WHERE status='failed'", null)) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM pending_mutations WHERE status IN ('failed','corrupt')", null)) {
             return c.moveToFirst() ? c.getInt(0) : 0;
         }
     }
@@ -245,21 +267,28 @@ public final class OfflineStore extends SQLiteOpenHelper {
         JSONObject cached = readCache(dataType);
         JSONArray base = cached == null ? null : cached.optJSONArray("rows");
         if (base != null) for (int i=0;i<base.length();i++) out.put(base.optJSONObject(i));
-        try (Cursor c = getReadableDatabase().query("local_rows", new String[]{"row_json"},
+        List<String> unreadable = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().query("local_rows", new String[]{"mutation_id","row_json"},
                 "data_type=?", new String[]{dataType}, null, null, "created_at ASC")) {
             while (c.moveToNext()) {
-                try { out.put(new JSONObject(LocalDataCipher.decrypt(c.getString(0)))); }
-                catch (Exception ignored) { }
+                try {
+                    out.put(new JSONObject(LocalDataCipher.decrypt(c.getString(1))));
+                } catch (Exception error) {
+                    unreadable.add(c.getString(0));
+                }
             }
         }
+        for (String mutationId : unreadable) markMutationCorrupt(mutationId);
         return out;
     }
 
     public JSONObject findLocalInvoice(String localId) {
-        try (Cursor c = getReadableDatabase().query("pending_mutations", new String[]{"body"},
+        long mutationRowId = -1L;
+        try (Cursor c = getReadableDatabase().query("pending_mutations", new String[]{"id","body"},
                 "type='invoices' AND local_id=?", new String[]{localId}, null, null, "id DESC", "1")) {
             if (!c.moveToFirst()) return null;
-            JSONObject body = new JSONObject(LocalDataCipher.decrypt(c.getString(0)));
+            mutationRowId = c.getLong(0);
+            JSONObject body = new JSONObject(LocalDataCipher.decrypt(c.getString(1)));
             JSONArray items = body.optJSONArray("items");
             double subtotal = 0;
             JSONArray receiptItems = new JSONArray();
@@ -293,7 +322,9 @@ public final class OfflineStore extends SQLiteOpenHelper {
             result.put("items", receiptItems);
             result.put("customer", new JSONObject());
             return result;
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            if (mutationRowId > 0L) markMutationCorrupt(mutationRowId);
+            else recordIntegrityIssue("local_invoice_" + localId);
             return null;
         }
     }
@@ -312,11 +343,79 @@ public final class OfflineStore extends SQLiteOpenHelper {
     }
 
     public String lastError() {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT last_error FROM pending_mutations WHERE status='failed' ORDER BY id LIMIT 1", null)) {
-            return c.moveToFirst() ? LocalDataCipher.decrypt(c.getString(0)) : null;
-        } catch (Exception ignored) {
-            return null;
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT status,last_error FROM pending_mutations WHERE status IN ('failed','corrupt') ORDER BY id LIMIT 1", null)) {
+            if (!c.moveToFirst()) return null;
+            String status = c.getString(0);
+            if ("corrupt".equals(status) || c.isNull(1)) {
+                return "An offline record could not be safely decrypted. It has been quarantined and has not been uploaded or deleted.";
+            }
+            try {
+                return LocalDataCipher.decrypt(c.getString(1));
+            } catch (Exception error) {
+                recordIntegrityIssue("last_error");
+                return "Encrypted offline data needs recovery. The original saved record has been retained.";
+            }
+        } catch (Exception error) {
+            recordIntegrityIssue("pending_error_read");
+            return "The local error status could not be read safely. No saved record was intentionally deleted.";
         }
+    }
+
+    private void markMutationCorrupt(long id) {
+        ContentValues values = new ContentValues();
+        values.put("status", "corrupt");
+        try {
+            values.put("last_error", LocalDataCipher.encrypt(
+                    "This offline record failed its local integrity check. It was retained for recovery."));
+        } catch (Exception ignored) {
+            // If the Keystore key is unavailable, preserve the body and store only the status.
+        }
+        getWritableDatabase().update("pending_mutations", values,
+                "id=? AND status='pending'", new String[]{String.valueOf(id)});
+        recordIntegrityIssue("mutation_" + id);
+    }
+
+    private void markMutationCorrupt(String mutationId) {
+        try (Cursor c = getReadableDatabase().query("pending_mutations", new String[]{"id"},
+                "mutation_id=?", new String[]{mutationId}, null, null, null, "1")) {
+            if (c.moveToFirst()) markMutationCorrupt(c.getLong(0));
+            else recordIntegrityIssue("local_row_" + mutationId);
+        }
+    }
+
+    private void recordIntegrityIssue(String category) {
+        try {
+            String safeCategory = category == null ? "unknown" : category.replaceAll("[^A-Za-z0-9_]", "_");
+            ContentValues values = new ContentValues();
+            values.put("meta_key", "integrity_issue_" + safeCategory);
+            values.put("meta_value", String.valueOf(System.currentTimeMillis()));
+            getWritableDatabase().insertWithOnConflict(
+                    "local_meta", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        } catch (Exception ignored) {
+            // The primary encrypted business rows are never changed by this warning path.
+        }
+    }
+
+    public int integrityIssueCount() {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM local_meta WHERE meta_key GLOB 'integrity_issue_*'", null)) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
+    public String integrityWarning() {
+        int count = integrityIssueCount();
+        if (count == 0) return null;
+        return count + " local data integrity warning(s) recorded. Affected encrypted data was kept on this phone and excluded from sync until recovery.";
+    }
+
+    public boolean verifyDatabaseIntegrity() {
+        try (Cursor c = getReadableDatabase().rawQuery("PRAGMA quick_check(1)", null)) {
+            if (c.moveToFirst() && "ok".equalsIgnoreCase(c.getString(0))) return true;
+        } catch (Exception ignored) { }
+        recordIntegrityIssue("database_quick_check");
+        return false;
     }
 
     public void clearAccountDataAfterSignOut() {
