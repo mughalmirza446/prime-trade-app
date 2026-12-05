@@ -322,8 +322,7 @@ public class MainActivity extends FragmentActivity {
     private void installSecureWebBridge(){
         // WebMessageListener restricts the native bridge to the exact Official origin.
         // Only the main frame is allowed to send session/bootstrap messages.
-        if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-                || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
+        if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
             android.util.Log.e("PRIME TRADE","This Android System WebView is too old for the origin-restricted native bridge.");
             Toast.makeText(this,"Please update Android System WebView or Chrome to use secure offline mode. Online browser access remains available.",Toast.LENGTH_LONG).show();
             return;
