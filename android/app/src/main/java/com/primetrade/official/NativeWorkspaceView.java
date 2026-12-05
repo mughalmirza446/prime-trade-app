@@ -39,6 +39,8 @@ import java.util.List;
 
 public class NativeWorkspaceView extends LinearLayout {
     public interface LedgerAction { void open(long customerId); }
+    public interface RemoteCallback { void complete(JSONObject data,String error); }
+    public interface RemoteAction { void request(String path,String method,JSONObject body,RemoteCallback callback); }
     private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
     private final FragmentActivity activity;
     private final OfflineStore store;
@@ -47,6 +49,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final Runnable onlineAction;
     private final Runnable signOutAction;
     private final LedgerAction ledgerAction;
+    private final RemoteAction remoteAction;
     private final TextView status;
     private final LinearLayout body;
     private String section="dashboard";
@@ -61,7 +64,8 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
-                               Runnable retryAction, Runnable onlineAction, Runnable signOutAction, LedgerAction ledgerAction) {
+                               Runnable retryAction, Runnable onlineAction, Runnable signOutAction,
+                               LedgerAction ledgerAction, RemoteAction remoteAction) {
         super(activity);
         this.activity=activity;
         this.store=store;
@@ -70,6 +74,7 @@ public class NativeWorkspaceView extends LinearLayout {
         this.onlineAction=onlineAction;
         this.signOutAction=signOutAction;
         this.ledgerAction=ledgerAction;
+        this.remoteAction=remoteAction;
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
         setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -127,6 +132,7 @@ public class NativeWorkspaceView extends LinearLayout {
         switch(section) {
             case "invoices": renderInvoices(); break;
             case "customers": renderCustomers(); break;
+            case "suppliers": renderSuppliers(); break;
             case "products": renderProducts(); break;
             case "payments": renderList("payments","Payments","customer_name","amount",()->addPayment()); break;
             case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
@@ -158,6 +164,7 @@ public class NativeWorkspaceView extends LinearLayout {
             case "payments": return "payments";
             case "expenses": return "expenses";
             case "warehouse": return "warehouse";
+            case "suppliers": return "warehouse";
             case "reports": return "reports";
             default: return null;
         }
@@ -265,6 +272,11 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("Recent payments");
         addRecentRows(latestRows(payments,5),"payments","customer_name","method","amount");
 
+        if(allowed("warehouse")){
+            Button suppliers=actionButton("▣  Supplier Management");
+            suppliers.setOnClickListener(v->render("suppliers"));
+            LinearLayout.LayoutParams suppliersLp=new LinearLayout.LayoutParams(-1,dp(44));suppliersLp.bottomMargin=dp(8);quick.addView(suppliers,suppliersLp);
+        }
         cardTitle("Browse your records");
         LinearLayout browse=new LinearLayout(activity);
         browse.setOrientation(VERTICAL);
@@ -432,6 +444,275 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Invoices",String.valueOf(invoices.length())}
         });
         empty("This report includes locally cached records and offline entries. The Official database remains the source of truth after sync.");
+    }
+
+    private JSONObject supplierSnapshot(){
+        JSONObject cached=store.readCache("supplier_management");
+        return cached==null?new JSONObject():cached;
+    }
+
+    private JSONArray supplierRows(){
+        JSONArray rows=supplierSnapshot().optJSONArray("suppliers");
+        return rows==null?new JSONArray():rows;
+    }
+
+    private JSONArray supplierBills(){
+        JSONArray rows=supplierSnapshot().optJSONArray("bills");
+        return rows==null?new JSONArray():rows;
+    }
+
+    private boolean supplierFinanceAccess(){
+        JSONObject data=supplierSnapshot();
+        return data.optBoolean("finance_access",false)&&allowed("payments");
+    }
+
+    private void renderSuppliers(){
+        JSONObject snapshot=supplierSnapshot();
+        JSONArray suppliers=sortedSupplierRows(supplierRows());
+        JSONArray bills=supplierBills();
+        boolean finance=supplierFinanceAccess();
+        heading("Supplier management","Native supplier accounts, purchase bills and payables. New operations are verified by PRIME TRADE Official when online.");
+        LinearLayout actionRow=new LinearLayout(activity);
+        Button add=primaryButton("＋  Add supplier");
+        Button purchase=actionButton("＋  Purchase bill");
+        LinearLayout.LayoutParams half=new LinearLayout.LayoutParams(0,dp(46),1);
+        actionRow.addView(add,half);
+        LinearLayout.LayoutParams half2=new LinearLayout.LayoutParams(0,dp(46),1);half2.leftMargin=dp(8);
+        actionRow.addView(purchase,half2);
+        body.addView(actionRow);
+        add.setOnClickListener(v->addSupplier());
+        purchase.setOnClickListener(v->addSupplierPurchase());
+        if(finance){
+            Button pay=actionButton("◷  Record supplier payment");
+            LinearLayout.LayoutParams payLp=new LinearLayout.LayoutParams(-1,dp(44));payLp.topMargin=dp(8);body.addView(pay,payLp);
+            pay.setOnClickListener(v->addSupplierPayment());
+        }else{
+            empty("Supplier financial balances and payments require both Warehouse and Payments permission.");
+        }
+        TextView syncNote=new TextView(activity);
+        syncNote.setText("Supplier data is cached for offline viewing. Creating suppliers, purchase bills or payments needs an internet connection and is saved directly through Official server validation.");
+        syncNote.setTextColor(MUTED);syncNote.setTextSize(10);syncNote.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);noteLp.topMargin=dp(10);noteLp.bottomMargin=dp(4);body.addView(syncNote,noteLp);
+        cardTitle("Supplier accounts · "+suppliers.length());
+        for(int i=0;i<suppliers.length();i++){
+            JSONObject supplier=suppliers.optJSONObject(i);if(supplier==null)continue;
+            long id=supplier.optLong("id");
+            LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);card.setPadding(dp(12),dp(11),dp(12),dp(11));
+            card.setBackground(outlined(Color.WHITE,13,0xFFE6E4DF));card.setElevation(dp(1));
+            TextView name=new TextView(activity);name.setText(supplier.optString("name","Supplier"));name.setTextColor(NAVY);name.setTextSize(13);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(name);
+            String detail=supplier.optString("phone","No phone")+(supplier.optString("email","").isEmpty()?"":" · "+supplier.optString("email"));
+            TextView meta=new TextView(activity);meta.setText(detail);meta.setTextColor(MUTED);meta.setTextSize(10);
+            LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(4);card.addView(meta,mp);
+            if(finance){
+                TextView balance=new TextView(activity);balance.setText("Outstanding payable: "+money(supplier.optDouble("outstanding_balance")));balance.setTextColor(0xFF8D6B32);balance.setTextSize(10);balance.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=dp(5);card.addView(balance,bp);
+                Button ledger=smallButton("View supplier ledger");
+                ledger.setOnClickListener(v->openSupplierLedger(id));
+                LinearLayout.LayoutParams ledgerLp=new LinearLayout.LayoutParams(-1,dp(39));ledgerLp.topMargin=dp(8);card.addView(ledger,ledgerLp);
+            }else{
+                TextView access=new TextView(activity);access.setText("Financial figures hidden · Payments permission required");access.setTextColor(MUTED);access.setTextSize(9);card.addView(access);
+            }
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(8);body.addView(card,cp);
+        }
+        if(suppliers.length()==0)empty("No supplier accounts are saved in this workspace yet.");
+        cardTitle("Recent purchase bills · "+bills.length());
+        addRecentSupplierBills(bills);
+    }
+
+    private JSONArray sortedSupplierRows(JSONArray source){
+        List<JSONObject> rows=new ArrayList<>();
+        for(int i=0;i<source.length();i++){JSONObject row=source.optJSONObject(i);if(row!=null)rows.add(row);}
+        Collections.sort(rows,(a,b)->String.valueOf(b.optString("name","")).compareToIgnoreCase(a.optString("name","")));
+        JSONArray out=new JSONArray();for(JSONObject row:rows)out.put(row);return out;
+    }
+
+    private void addRecentSupplierBills(JSONArray bills){
+        List<JSONObject> rows=new ArrayList<>();
+        for(int i=0;i<bills.length();i++){JSONObject b=bills.optJSONObject(i);if(b!=null)rows.add(b);}
+        Collections.sort(rows,(a,b)->b.optString("bill_date","").compareTo(a.optString("bill_date","")));
+        int shown=Math.min(20,rows.size());
+        for(int i=0;i<shown;i++){
+            JSONObject bill=rows.get(i);
+            String amount=supplierFinanceAccess()?money(bill.optDouble("total")):"Financial details restricted";
+            String paid=supplierFinanceAccess()?" · Paid "+money(bill.optDouble("paid_amount")):"";
+            addListRow(bill.optString("bill_no","Purchase bill"),bill.optString("supplier_name","Supplier")+" · "+bill.optString("bill_date","")+" · "+amount+paid,bill.optString("status",""));
+        }
+        if(shown==0)empty("No purchase bills are currently cached.");
+    }
+
+    private void addSupplier(){
+        if(!allowed("warehouse")){Toast.makeText(activity,"Warehouse permission is required.",Toast.LENGTH_LONG).show();return;}
+        LinearLayout form=formBox();
+        EditText name=field(form,"Supplier / company name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText phone=field(form,"Phone number",InputType.TYPE_CLASS_PHONE);
+        EditText email=field(form,"Email",InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText address=field(form,"Address",InputType.TYPE_CLASS_TEXT);
+        EditText opening=field(form,"Opening payable balance (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);opening.setText("0");
+        EditText terms=field(form,"Payment terms (days)",InputType.TYPE_CLASS_NUMBER);terms.setText("0");
+        EditText tax=field(form,"Tax ID (optional)",InputType.TYPE_CLASS_TEXT);
+        EditText notes=field(form,"Notes",InputType.TYPE_CLASS_TEXT);
+        showForm("Add supplier",form,"Save supplier",()->{
+            if(!androidOnline()){throw new IllegalStateException("Connect to the internet to create a supplier. No incomplete offline supplier record was created.");}
+            String label=text(name);if(label.isEmpty())throw new IllegalArgumentException("Supplier name is required.");
+            double balance=decimal(opening);int paymentTerms=integer(terms);
+            if(balance>0&&!supplierFinanceAccess())throw new IllegalArgumentException("Your Owner must grant Payments permission to set an opening payable balance.");
+            if(paymentTerms<0||paymentTerms>365)throw new IllegalArgumentException("Payment terms must be from 0 to 365 days.");
+            JSONObject request=new JSONObject();jsonPut(request,"action","supplier");jsonPut(request,"name",label);jsonPut(request,"phone",text(phone));jsonPut(request,"email",text(email));jsonPut(request,"address",text(address));jsonPut(request,"opening_balance",balance);jsonPut(request,"payment_terms_days",paymentTerms);jsonPut(request,"tax_id",text(tax));jsonPut(request,"notes",text(notes));
+            requestSupplierOperation("Add supplier","/api/suppliers",request);
+        });
+    }
+
+    private void addSupplierPurchase(){
+        if(!allowed("warehouse")){Toast.makeText(activity,"Warehouse permission is required.",Toast.LENGTH_LONG).show();return;}
+        if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to record a purchase. No offline purchase was created.",Toast.LENGTH_LONG).show();return;}
+        JSONArray currentSuppliers=supplierRows(),cachedProducts=store.rows("products");
+        if(currentSuppliers.length()==0){Toast.makeText(activity,"Add a supplier first, then record a purchase bill.",Toast.LENGTH_LONG).show();return;}
+        List<JSONObject> suppliers=new ArrayList<>(),products=new ArrayList<>();
+        List<String> supplierNames=new ArrayList<>(),productNames=new ArrayList<>();
+        for(int i=0;i<currentSuppliers.length();i++){JSONObject row=currentSuppliers.optJSONObject(i);if(row!=null){suppliers.add(row);supplierNames.add(row.optString("name","Supplier"));}}
+        productNames.add("Custom / non-stock line");
+        for(int i=0;i<cachedProducts.length();i++){JSONObject row=cachedProducts.optJSONObject(i);if(row!=null){products.add(row);productNames.add(row.optString("name","Product"));}}
+        LinearLayout form=formBox();
+        Spinner supplier=new Spinner(activity);supplier.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,supplierNames));form.addView(supplier,new LinearLayout.LayoutParams(-1,dp(48)));
+        EditText billNo=field(form,"Supplier bill / invoice number *",InputType.TYPE_CLASS_TEXT);
+        EditText billDate=field(form,"Bill date (YYYY-MM-DD) *",InputType.TYPE_CLASS_DATETIME);billDate.setText(today());
+        EditText dueDate=field(form,"Due date (YYYY-MM-DD, optional)",InputType.TYPE_CLASS_DATETIME);
+        cardTitleForForm(form,"PURCHASE ITEMS");
+        LinearLayout linesHost=new LinearLayout(activity);linesHost.setOrientation(VERTICAL);form.addView(linesHost);
+        List<SupplierLineInput> lines=new ArrayList<>();addSupplierPurchaseLine(linesHost,products,productNames,lines);
+        Button more=actionButton("＋  Add another purchase item");form.addView(more,new LinearLayout.LayoutParams(-1,dp(43)));
+        more.setOnClickListener(v->addSupplierPurchaseLine(linesHost,products,productNames,lines));
+        EditText discount=field(form,"Purchase discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
+        EditText paid=field(form,"Initial payment (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
+        EditText paymentDate=field(form,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);paymentDate.setText(today());
+        EditText method=field(form,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        EditText notes=field(form,"Purchase note",InputType.TYPE_CLASS_TEXT);
+        showForm("Record supplier purchase bill",form,"Save purchase",()->{
+            if(!androidOnline())throw new IllegalStateException("Internet is required to validate and save this supplier purchase.");
+            if(lines.isEmpty())throw new IllegalArgumentException("Add at least one purchase item.");
+            double initial=decimal(paid);if(initial>0&&!supplierFinanceAccess())throw new IllegalArgumentException("Payments permission is required for an initial supplier payment.");
+            JSONArray itemArray=new JSONArray();
+            for(SupplierLineInput line:lines){
+                double q=decimal(line.quantity),cost=decimal(line.cost);
+                if(q<=0||cost<0)throw new IllegalArgumentException("Each purchase item needs a positive quantity and a valid unit cost.");
+                JSONObject item=new JSONObject();int pos=line.product.getSelectedItemPosition();
+                if(pos>0&&pos<=products.size()){
+                    JSONObject product=products.get(pos-1);jsonPut(item,"product_id",product.optLong("id"));jsonPut(item,"product_name",product.optString("name"));
+                }else{
+                    String custom=text(line.customName);if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a product.");
+                    jsonPut(item,"product_name",custom);
+                }
+                jsonPut(item,"quantity",q);jsonPut(item,"unit_cost",cost);itemArray.put(item);
+            }
+            JSONObject request=new JSONObject();jsonPut(request,"action","purchase");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));jsonPut(request,"bill_no",text(billNo));jsonPut(request,"bill_date",dateOrToday(text(billDate)));jsonPut(request,"due_date",text(dueDate).isEmpty()?JSONObject.NULL:dateOrToday(text(dueDate)));jsonPut(request,"items",itemArray);jsonPut(request,"discount",decimal(discount));jsonPut(request,"paid_amount",initial);jsonPut(request,"payment_date",dateOrToday(text(paymentDate)));jsonPut(request,"method",text(method));jsonPut(request,"notes",text(notes));
+            requestSupplierOperation("Save supplier purchase","/api/suppliers",request);
+        });
+    }
+
+    private static final class SupplierLineInput {
+        final LinearLayout card;final Spinner product;final EditText customName,quantity,cost;
+        SupplierLineInput(LinearLayout card,Spinner product,EditText customName,EditText quantity,EditText cost){this.card=card;this.product=product;this.customName=customName;this.quantity=quantity;this.cost=cost;}
+    }
+
+    private void addSupplierPurchaseLine(LinearLayout host,List<JSONObject> products,List<String> labels,List<SupplierLineInput> lines){
+        LinearLayout card=formBox();
+        TextView heading=new TextView(activity);heading.setText("PURCHASE ITEM "+(lines.size()+1));heading.setTextColor(NAVY);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setTextSize(9);card.addView(heading);
+        Spinner picker=new Spinner(activity);picker.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));card.addView(picker,new LinearLayout.LayoutParams(-1,dp(44)));
+        EditText custom=field(card,"Custom item name (if not in catalogue)",InputType.TYPE_CLASS_TEXT);
+        EditText quantity=field(card,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText cost=field(card,"Unit purchase cost (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        SupplierLineInput input=new SupplierLineInput(card,picker,custom,quantity,cost);
+        Button remove=actionButton("Remove item");
+        remove.setOnClickListener(v->{if(lines.size()<=1){Toast.makeText(activity,"A purchase bill needs at least one item.",Toast.LENGTH_SHORT).show();return;}lines.remove(input);host.removeView(card);});
+        card.addView(remove,new LinearLayout.LayoutParams(-1,dp(38)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);host.addView(card,lp);lines.add(input);
+    }
+
+    private void addSupplierPayment(){
+        if(!supplierFinanceAccess()){Toast.makeText(activity,"Warehouse and Payments access are required.",Toast.LENGTH_LONG).show();return;}
+        if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to record a supplier payment. No offline payment was created.",Toast.LENGTH_LONG).show();return;}
+        JSONArray current=supplierRows(),bills=supplierBills();
+        if(current.length()==0){Toast.makeText(activity,"Add a supplier first.",Toast.LENGTH_LONG).show();return;}
+        List<JSONObject> suppliers=new ArrayList<>(),unpaidBills=new ArrayList<>();List<String> names=new ArrayList<>(),billLabels=new ArrayList<>();
+        for(int i=0;i<current.length();i++){JSONObject x=current.optJSONObject(i);if(x!=null){suppliers.add(x);names.add(x.optString("name","Supplier"));}}
+        List<String> billNames=new ArrayList<>();billNames.add("Account payment · no bill link");
+        for(int i=0;i<bills.length();i++){JSONObject x=bills.optJSONObject(i);if(x!=null&&x.optDouble("total")>x.optDouble("paid_amount")){unpaidBills.add(x);billNames.add(x.optString("bill_no","Bill")+" · "+x.optString("supplier_name","Supplier")+" · "+money(x.optDouble("total")-x.optDouble("paid_amount")));}}
+        LinearLayout form=formBox();
+        Spinner supplier=new Spinner(activity);supplier.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,names));form.addView(supplier,new LinearLayout.LayoutParams(-1,dp(46)));
+        Spinner bill=new Spinner(activity);bill.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,billNames));form.addView(bill,new LinearLayout.LayoutParams(-1,dp(46)));
+        EditText amount=field(form,"Payment amount (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText method=field(form,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        EditText date=field(form,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
+        EditText note=field(form,"Payment note",InputType.TYPE_CLASS_TEXT);
+        bill.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                if(position>0&&position<=unpaidBills.size()){
+                    JSONObject selected=unpaidBills.get(position-1);
+                    int supplierPosition=0;for(int i=0;i<suppliers.size();i++)if(suppliers.get(i).optLong("id")==selected.optLong("supplier_id"))supplierPosition=i;
+                    supplier.setSelection(supplierPosition);
+                    amount.setText(String.valueOf(Math.max(0,selected.optDouble("total")-selected.optDouble("paid_amount"))));
+                }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        showForm("Record supplier payment",form,"Save payment",()->{
+            if(!androidOnline())throw new IllegalStateException("Internet is required to validate the supplier payment.");
+            double value=decimal(amount);if(value<=0)throw new IllegalArgumentException("Enter a payment greater than zero.");
+            JSONObject request=new JSONObject();jsonPut(request,"action","payment");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));
+            int selectedBill=bill.getSelectedItemPosition();if(selectedBill>0&&selectedBill<=unpaidBills.size())jsonPut(request,"supplier_bill_id",unpaidBills.get(selectedBill-1).optLong("id"));
+            jsonPut(request,"amount",value);jsonPut(request,"method",text(method));jsonPut(request,"payment_date",dateOrToday(text(date)));jsonPut(request,"note",text(note));
+            requestSupplierOperation("Record supplier payment","/api/suppliers",request);
+        });
+    }
+
+    private void requestSupplierOperation(String label,String path,JSONObject request){
+        remoteAction.request(path,"POST",request,(data,error)->{
+            if(error!=null&&!error.isEmpty()){Toast.makeText(activity,label+" failed: "+error,Toast.LENGTH_LONG).show();return;}
+            Toast.makeText(activity,label+" saved in PRIME TRADE Official.",Toast.LENGTH_LONG).show();
+            syncAction.run();
+            body.postDelayed(()->render("suppliers"),1800);
+        });
+    }
+
+    private void cardTitleForForm(LinearLayout form,String value){
+        TextView title=new TextView(activity);title.setText(value);title.setTextColor(NAVY);title.setTextSize(10);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);lp.bottomMargin=dp(5);form.addView(title,lp);
+    }
+
+    private void openSupplierLedger(long supplierId){
+        if(supplierId<=0)return;
+        if(!supplierFinanceAccess()){Toast.makeText(activity,"Payments permission is required to open supplier financial details.",Toast.LENGTH_LONG).show();return;}
+        remoteAction.request("/api/supplier-ledger?supplier_id="+supplierId,"GET",null,(data,error)->{
+            if(error!=null&&!error.isEmpty()){Toast.makeText(activity,"Supplier ledger: "+error,Toast.LENGTH_LONG).show();return;}
+            renderSupplierLedger(data);
+        });
+    }
+
+    private void renderSupplierLedger(JSONObject data){
+        JSONObject supplier=data.optJSONObject("supplier"),summary=data.optJSONObject("summary");
+        if(supplier==null)supplier=new JSONObject();if(summary==null)summary=new JSONObject();
+        LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);content.setPadding(dp(12),dp(8),dp(12),dp(8));
+        String[] labels={"Opening payable","Purchases billed","Payments made","Outstanding payable"};
+        String[] keys={"opening_balance","billed","paid","outstanding"};
+        for(int i=0;i<labels.length;i++){
+            LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView l=new TextView(activity);l.setText(labels[i]);l.setTextColor(MUTED);l.setTextSize(11);
+            TextView v=new TextView(activity);v.setText(money(summary.optDouble(keys[i])));v.setTextColor(NAVY);v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setTextSize(12);
+            row.addView(l,new LinearLayout.LayoutParams(0,-2,1));row.addView(v,new LinearLayout.LayoutParams(-2,-2));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);content.addView(row,lp);
+        }
+        TextView header=new TextView(activity);header.setText("SUPPLIER ACCOUNT TRANSACTIONS");header.setTextColor(0xFF9B793E);header.setTextSize(9);header.setTypeface(Typeface.DEFAULT,Typeface.BOLD);header.setPadding(0,dp(9),0,dp(7));content.addView(header);
+        JSONArray events=data.optJSONArray("events");
+        if(events==null||events.length()==0){TextView empty=new TextView(activity);empty.setText("No supplier transactions recorded.");empty.setTextColor(MUTED);empty.setTextSize(11);content.addView(empty);}
+        else for(int i=0;i<events.length();i++){
+            JSONObject e=events.optJSONObject(i);if(e==null)continue;
+            LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));card.setBackground(round(0xFFF5F7F9,10));
+            TextView title=new TextView(activity);title.setText(e.optString("reference","Transaction")+" · "+e.optString("description",e.optString("kind")));title.setTextColor(NAVY);title.setTextSize(11);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(title);
+            TextView detail=new TextView(activity);detail.setText(e.optString("date","")+"   Debit "+money(e.optDouble("debit"))+"   Credit "+money(e.optDouble("credit"))+"\nRunning balance: "+money(e.optDouble("running_balance")));detail.setTextColor(MUTED);detail.setTextSize(9);card.addView(detail);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);content.addView(card,lp);
+        }
+        ScrollView scroll=new ScrollView(activity);scroll.addView(content);
+        new AlertDialog.Builder(activity).setTitle(supplier.optString("name","Supplier")+" · Supplier ledger").setView(scroll).setPositiveButton("Close",null).show();
     }
 
     private void renderSettings() {
