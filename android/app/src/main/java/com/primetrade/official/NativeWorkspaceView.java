@@ -571,7 +571,7 @@ public class NativeWorkspaceView extends LinearLayout {
         List<String> supplierNames=new ArrayList<>(),productNames=new ArrayList<>();
         for(int i=0;i<currentSuppliers.length();i++){JSONObject row=currentSuppliers.optJSONObject(i);if(row!=null){suppliers.add(row);supplierNames.add(row.optString("name","Supplier"));}}
         productNames.add("Custom / non-stock line");
-        for(int i=0;i<cachedProducts.length();i++){JSONObject row=cachedProducts.optJSONObject(i);if(row!=null){products.add(row);productNames.add(row.optString("name","Product"));}}
+        for(int i=0;i<cachedProducts.length();i++){JSONObject row=cachedProducts.optJSONObject(i);if(row!=null&&row.optLong("id")>0){products.add(row);productNames.add(row.optString("name","Product"));}}
         LinearLayout form=formBox();
         Spinner supplier=new Spinner(activity);supplier.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,supplierNames));form.addView(supplier,new LinearLayout.LayoutParams(-1,dp(48)));
         EditText billNo=field(form,"Supplier bill / invoice number *",InputType.TYPE_CLASS_TEXT);
