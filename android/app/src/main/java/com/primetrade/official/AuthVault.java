@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 public final class AuthVault {
     private static final String PREFS = "pt_native_auth";
-    private static final String KEY = "auth_blob";
+    private static final String CREDENTIALS_BLOB_PREF = "auth_blob";
     private static final String ALIAS = "prime_trade_native_auth_v1";
 
     private AuthVault() {}

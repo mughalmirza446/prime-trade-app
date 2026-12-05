@@ -108,7 +108,7 @@ public class MainActivity extends FragmentActivity {
         offlineStore=new OfflineStore(this);
         lockEnabled=true;
         securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,true).apply();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_FILTER_TOUCHES_WHEN_OBSCURED);
         getWindow().setStatusBarColor(NAVY);
         getWindow().setNavigationBarColor(NAVY);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -116,6 +116,7 @@ public class MainActivity extends FragmentActivity {
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
+        root.setFilterTouchesWhenObscured(true);
         root.addView(header(),new LinearLayout.LayoutParams(-1,dp(70)));
 
         ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
