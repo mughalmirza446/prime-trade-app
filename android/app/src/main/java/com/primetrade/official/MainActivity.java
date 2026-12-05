@@ -346,23 +346,6 @@ public class MainActivity extends FragmentActivity {
                         bridge.handleMessage(message.getData());
                     }
                 });
-        constBridgeScript(trustedOrigins);
-    }
-
-    private void constBridgeScript(java.util.Set<String> trustedOrigins){
-        String script="(function(){"+
-                "if(window.top!==window)return;"+
-                "var p=window.PTNativePort;"+
-                "if(!p||typeof p.postMessage!=='function')return;"+
-                "function send(action,value){try{p.postMessage(JSON.stringify({action:action,value:value}));}catch(e){}}"+
-                "window.PTNativeNav=Object.freeze({"+
-                "onAuthenticated:function(v){send('authenticated',String(v||''));},"+
-                "onBootstrapData:function(v){send('bootstrap',String(v||'{}'));},"+
-                "onSectionChanged:function(v){send('section',String(v||''));},"+
-                "onNavigationBlocked:function(v){send('blocked',String(v||''));}"+
-                "});"+
-                "})();";
-        WebViewCompat.addDocumentStartJavaScript(web,script,trustedOrigins);
     }
 
     private void setupWeb(ProgressBar progress){
@@ -423,16 +406,6 @@ public class MainActivity extends FragmentActivity {
                 progress.setVisibility(p>=100?View.GONE:View.VISIBLE);
             }
         });
-    }
-
-    private void mobileBlueprint(){
-        String css="html,body{max-width:100%!important;overflow-x:hidden!important;background:#F4F6F8!important}.sidebar,.topbar,#mobileMenu{display:none!important}.shell{display:block!important;grid-template-columns:1fr!important;min-height:0!important;width:100%!important}.main{display:block!important;min-width:0!important;width:100%!important;margin:0!important;padding:0!important;max-width:none!important}.content{width:100%!important;max-width:none!important;padding:15px 12px 26px!important;margin:0!important}.section{min-width:0!important}.welcome{gap:8px!important;margin-bottom:13px!important}.welcome h2{font-size:19px!important;line-height:1.25!important}.welcome p{font-size:11px!important}.stats{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;margin-bottom:13px!important}.stat{min-width:0!important;padding:13px!important;border-radius:13px!important}.stat-value{font-size:19px!important;margin:10px 0 4px!important;overflow-wrap:anywhere!important}.dashboard-grid{display:grid!important;grid-template-columns:1fr!important;gap:11px!important}.panel{border-radius:14px!important}.panel-head,.panel-body{padding:13px!important}.workspace-launcher{padding:12px!important;border-radius:14px!important}.workspace-shortcuts{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}.shortcut-card{min-height:64px!important;padding:8px!important}#pt-native-quick-actions{margin:2px 0 14px!important}#pt-native-quick-actions .pt-quick-heading{font-size:13px;font-weight:800;color:#0B1F34;margin:0 0 8px 2px}#pt-native-quick-actions .pt-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#pt-native-quick-actions button{min-height:58px;border:1px solid #e0e7ed;border-radius:12px;background:#eaf0f5;color:#0B1F34;font-weight:700;font-size:12px;text-align:left;padding:10px;display:flex;align-items:center;gap:9px;box-shadow:0 3px 10px #0b1f340c}#pt-native-quick-actions button:active{transform:scale(.97)}#pt-native-quick-actions .pt-quick-icon{width:30px;height:30px;border-radius:9px;background:#fff;color:#B88C48;display:grid;place-items:center;font-size:17px;flex:0 0 30px}input,select,textarea,button{max-width:100%}table{min-width:620px!important}.table-wrap{max-width:100%!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch!important}.toolbar{align-items:flex-start!important;gap:10px!important;flex-wrap:wrap!important}.toolbar .search{min-width:0!important;width:100%!important}@media(max-width:360px){.content{padding-left:9px!important;padding-right:9px!important}.stat{padding:10px!important}.stat-value{font-size:17px!important}}";
-        String js="(function(){try{var id='pt-native-mobile-blueprint',old=document.getElementById(id);if(old)old.remove();var st=document.createElement('style');st.id=id;st.textContent="+quote(css)+";document.head.appendChild(st);var hidePtBranding=function(){try{Array.prototype.slice.call(document.querySelectorAll('a,button,[role=\"button\"],div,span')).forEach(function(el){var t=(el.innerText||el.textContent||'').replace(/\\s+/g,' ').trim();if(/^(Build|Built) on Hatchable$/i.test(t)){var host=el;for(var k=0;k<3&&host.parentElement;k++){var p=host.parentElement;if(getComputedStyle(p).position==='fixed'){host=p;break;}}host.style.setProperty('display','none','important');}});}catch(e){}};hidePtBranding();if(!window.__ptBadgeObserver){window.__ptBadgeObserver=new MutationObserver(hidePtBranding);window.__ptBadgeObserver.observe(document.documentElement,{childList:true,subtree:true});}var g=document.getElementById('googleButton');if(g)g.style.display='none';var f=document.getElementById('loginForm');if(f&&!document.getElementById('pt-native-email-note')){var n=document.createElement('p');n.id='pt-native-email-note';n.textContent='Android sign-in: use your verified email and the one-time code sent to your inbox.';n.style.cssText='font-size:11px;color:#526a72;text-align:center;margin:10px 0 0';f.parentNode.insertBefore(n,f.nextSibling);}var d=document.getElementById('section-dashboard');if(d&&!document.getElementById('pt-native-quick-actions')){var q=document.createElement('section');q.id='pt-native-quick-actions';q.innerHTML='<div class=\\\"pt-quick-heading\\\">Quick actions</div><div class=\\\"pt-quick-grid\\\"><button type=\\\"button\\\" data-pt-section=\\\"invoices\\\"><span class=\\\"pt-quick-icon\\\">＋</span>New invoice</button><button type=\\\"button\\\" data-pt-section=\\\"payments\\\"><span class=\\\"pt-quick-icon\\\">↗</span>Record payment</button><button type=\\\"button\\\" data-pt-section=\\\"products\\\"><span class=\\\"pt-quick-icon\\\">▦</span>Products</button><button type=\\\"button\\\" data-pt-section=\\\"warehouse\\\"><span class=\\\"pt-quick-icon\\\">⇅</span>Stock IN / OUT</button><button type=\\\"button\\\" data-pt-section=\\\"expenses\\\"><span class=\\\"pt-quick-icon\\\">−</span>Expenses</button><button type=\\\"button\\\" data-pt-section=\\\"reports\\\"><span class=\\\"pt-quick-icon\\\">▤</span>Reports</button></div>';var stats=d.querySelector('.stats');if(stats)stats.insertAdjacentElement('afterend',q);else d.insertBefore(q,d.firstChild);q.querySelectorAll('[data-pt-section]').forEach(function(b){b.addEventListener('click',function(){var section=b.getAttribute('data-pt-section'),x=document.querySelector('#mainNav .nav-item[data-section=\\\"'+section+'\\\"]');if(!x||x.hidden){if(window.PTNativeNav)window.PTNativeNav.onNavigationBlocked(section);return;}x.click();});});}}catch(e){console.warn('PT mobile layout',e);}})();";
-        web.evaluateJavascript(js,null);
-    }
-
-    private void observeNavigation(){
-        web.evaluateJavascript("(function(){if(window.__ptNativeNavReady)return;window.__ptNativeNavReady=true;var notify=function(){var a=document.querySelector('#mainNav .nav-item.active');if(a&&window.PTNativeNav)window.PTNativeNav.onSectionChanged(a.getAttribute('data-section')||'');};var n=document.getElementById('mainNav');if(n)new MutationObserver(notify).observe(n,{subtree:true,attributes:true,attributeFilter:['class']});notify();})();",null);
     }
 
     private void go(String section){
