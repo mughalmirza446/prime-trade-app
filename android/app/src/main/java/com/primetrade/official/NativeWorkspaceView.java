@@ -1422,8 +1422,8 @@ public class NativeWorkspaceView extends LinearLayout {
     private void showInvoiceDetail(JSONObject data,boolean provisional,String warningText) {
         JSONObject invoice=data==null?null:data.optJSONObject("invoice");
         if(invoice==null){Toast.makeText(activity,"Invoice details are unavailable in this saved snapshot.",Toast.LENGTH_LONG).show();return;}
-        JSONArray items=data.optJSONArray("items");if(items==null)items=new JSONArray();
-        JSONObject customer=data.optJSONObject("customer");if(customer==null)customer=new JSONObject();
+        final JSONArray items=data.optJSONArray("items")==null?new JSONArray():data.optJSONArray("items");
+        final JSONObject customer=data.optJSONObject("customer")==null?new JSONObject():data.optJSONObject("customer");
         ScrollView scroll=new ScrollView(activity);
         LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
         content.setPadding(dp(14),dp(10),dp(14),dp(16));scroll.addView(content);
