@@ -41,6 +41,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.TextClock;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -195,11 +196,23 @@ public class MainActivity extends FragmentActivity {
         name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         words.addView(name);
         TextView sub=new TextView(this);
-        sub.setText("OFFICIAL BUSINESS APP");
+        sub.setText("BUSINESS SUITE · SECURE WORKSPACE");
         sub.setTextColor(0xFFC2CFDA);
-        sub.setTextSize(8);
-        sub.setLetterSpacing(.13f);
+        sub.setTextSize(7);
+        sub.setLetterSpacing(.085f);
         words.addView(sub);
+
+        TextClock pktClock=new TextClock(this);
+        pktClock.setFormat12Hour("hh:mm:ss a");
+        pktClock.setFormat24Hour("HH:mm:ss");
+        pktClock.setTimeZone("Asia/Karachi");
+        pktClock.setTextColor(0xFFF0D49B);
+        pktClock.setTextSize(10);
+        pktClock.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+        LinearLayout.LayoutParams clockLp=new LinearLayout.LayoutParams(-1,dp(16));
+        clockLp.topMargin=dp(1);
+        words.addView(pktClock,clockLp);
+
         row.addView(words,new LinearLayout.LayoutParams(0,-1,1));
 
         lockButton=new TextView(this);
