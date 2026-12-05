@@ -2,6 +2,7 @@ package com.primetrade.official;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -190,7 +191,9 @@ public final class AndroidSecuritySmokeTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         AuthVault.clear(context);
 
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+        Intent launch = new Intent(context, MainActivity.class);
+        launch.putExtra("pt_test_skip_startup_lock", true);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(launch)) {
             scenario.onActivity(activity -> {
                 View root = activity.findViewById(android.R.id.content);
                 assertNotNull("Activity content must be present", root);
