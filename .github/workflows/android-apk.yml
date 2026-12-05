@@ -166,12 +166,9 @@ jobs:
           # racing the one-shot updater for the same log/database lock.
           sudo systemctl stop clamav-freshclam.service || true
           sudo pkill -x freshclam || true
-          cat > /tmp/freshclam-prime-trade.conf <<'EOF'
-          DatabaseDirectory /var/lib/clamav
-          DatabaseOwner root
-          DatabaseMirror database.clamav.net
-          EOF
-          sudo freshclam --config-file=/tmp/freshclam-prime-trade.conf --stdout --verbose
+          # Use the distro-maintained configuration; the minimal custom file is rejected by
+          # freshclam 1.5.x on Ubuntu 24.04 before it can update the signature database.
+          sudo freshclam --config-file=/etc/clamav/freshclam.conf --stdout --verbose
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/debug/app-debug.apk
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/release/app-release-unsigned.apk
 
