@@ -54,6 +54,11 @@ import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -147,7 +152,8 @@ public class MainActivity extends FragmentActivity {
         appFrame.addView(offline,new FrameLayout.LayoutParams(-1,-1));
 
         nativeWorkspace=new NativeWorkspaceView(this,offlineStore,
-                ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative());
+                ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative(),
+                customerId->openNativeCustomerLedger(customerId));
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
@@ -720,6 +726,73 @@ public class MainActivity extends FragmentActivity {
             if(internet()&&!authBridgeReady)web.loadUrl(BRIDGE_URL);
         }
         if(!internet()&&nativeSignIn!=null)nativeSignIn.setAuthError("Connect to the internet to sign in. Your saved offline data is unchanged.");
+    }
+
+    private void openNativeCustomerLedger(long customerId){
+        if(customerId<=0){Toast.makeText(this,"This customer record has no valid ID.",Toast.LENGTH_SHORT).show();return;}
+        if(!internet()){Toast.makeText(this,"Connect to the internet to load the complete customer ledger. Offline records remain saved.",Toast.LENGTH_LONG).show();return;}
+        JSONObject credentials=AuthVault.read(this);
+        if(credentials==null){Toast.makeText(this,"Please sign in again to view the customer ledger.",Toast.LENGTH_LONG).show();return;}
+        new Thread(()->{
+            HttpURLConnection connection=null;
+            try{
+                URL endpoint=new URL(URL+"api/customer-ledger?customer_id="+customerId);
+                connection=(HttpURLConnection)endpoint.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(20000);
+                connection.setUseCaches(false);
+                connection.setRequestProperty("Accept","application/json");
+                connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
+                connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
+                int code=connection.getResponseCode();
+                InputStream input=code>=400?connection.getErrorStream():connection.getInputStream();
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                if(input!=null){try(InputStream stream=input){byte[] buffer=new byte[8192];int n;while((n=stream.read(buffer))>=0)bytes.write(buffer,0,n);}}
+                String raw=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+                JSONObject data=new JSONObject(raw.isEmpty()?"{}":raw);
+                if(code<200||code>=300)throw new IllegalStateException(data.optString("error","Customer ledger request failed ("+code+")."));
+                runOnUiThread(()->showNativeCustomerLedger(data));
+            }catch(Exception error){
+                runOnUiThread(()->Toast.makeText(MainActivity.this,error.getMessage()==null?"Customer ledger could not be loaded.":error.getMessage(),Toast.LENGTH_LONG).show());
+            }finally{if(connection!=null)connection.disconnect();}
+        }).start();
+    }
+
+    private void showNativeCustomerLedger(JSONObject data){
+        JSONObject customer=data.optJSONObject("customer"),summary=data.optJSONObject("summary");
+        if(customer==null)customer=new JSONObject();
+        if(summary==null)summary=new JSONObject();
+        String name=customer.optString("name","Customer ledger");
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(12),dp(8),dp(12),dp(8));
+        String[] labels={"Opening balance","Total invoices","Payments received","Outstanding receivable"};
+        String[] keys={"opening_balance","invoiced","paid","receivable"};
+        for(int i=0;i<labels.length;i++){
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView left=new TextView(this);left.setText(labels[i]);left.setTextColor(MUTED);left.setTextSize(11);
+            TextView right=new TextView(this);right.setText("PKR "+NumberFormat.format(summary.optDouble(keys[i])));right.setTextColor(NAVY);right.setTypeface(Typeface.DEFAULT,Typeface.BOLD);right.setTextSize(12);right.setGravity(Gravity.RIGHT);
+            row.addView(left,new LinearLayout.LayoutParams(0,-2,1));row.addView(right,new LinearLayout.LayoutParams(-2,-2));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);content.addView(row,lp);
+        }
+        TextView transactionsTitle=new TextView(this);transactionsTitle.setText("ACCOUNT TRANSACTIONS");transactionsTitle.setTextColor(0xFF9B793E);transactionsTitle.setTextSize(9);transactionsTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);transactionsTitle.setPadding(0,dp(9),0,dp(7));content.addView(transactionsTitle);
+        JSONArray events=data.optJSONArray("events");
+        if(events==null||events.length()==0){
+            TextView empty=new TextView(this);empty.setText("No transactions are recorded for this customer yet.");empty.setTextColor(MUTED);empty.setTextSize(11);content.addView(empty);
+        }else{
+            for(int i=0;i<events.length();i++){
+                JSONObject event=events.optJSONObject(i);if(event==null)continue;
+                LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));card.setBackground(round(0xFFF5F7F9,10));
+                TextView title=new TextView(this);title.setText(event.optString("reference","Transaction")+" · "+event.optString("description",event.optString("kind")));title.setTextColor(NAVY);title.setTextSize(11);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(title);
+                TextView detail=new TextView(this);detail.setText(event.optString("date","")+"   Debit "+moneyForDialog(event.optDouble("debit"))+"   Credit "+moneyForDialog(event.optDouble("credit"))+"\nRunning balance: "+moneyForDialog(event.optDouble("running_balance")));detail.setTextColor(MUTED);detail.setTextSize(9);card.addView(detail);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);content.addView(card,lp);
+            }
+        }
+        ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle(name+" · Customer ledger").setView(scroll).setPositiveButton("Close",null).show();
+    }
+
+    private String moneyForDialog(double value){
+        return "PKR "+String.format(java.util.Locale.US,"%,.2f",value);
     }
 
     private void startNativeLogin(String email){
