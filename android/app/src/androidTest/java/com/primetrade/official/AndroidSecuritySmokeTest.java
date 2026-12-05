@@ -57,7 +57,7 @@ public final class AndroidSecuritySmokeTest {
 
         String prefix = "ptenc:v1:";
         byte[] packed = Base64.decode(encrypted.substring(prefix.length()), Base64.NO_WRAP);
-        packed[packed.length - 1] ^= 0x01;
+        packed[packed.length - 1] = (byte) (packed[packed.length - 1] + 1);
         String tampered = prefix + Base64.encodeToString(packed, Base64.NO_WRAP);
 
         try {
