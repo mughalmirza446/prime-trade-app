@@ -78,19 +78,35 @@ The app already has encrypted local storage, a pending mutation outbox, a WorkMa
 
 ## 6. Search, filters and record detail
 
-Add fast search to customers, suppliers, products and invoices. Add date/status filters to invoices, payments, expenses and reports. Provide sort order, clear-filter action, pagination or incremental loading, and a useful “no results” state.
+### Implemented in the current Android source
+- Live text search across customer name/phone/email/address, invoice number/customer, product name/SKU/barcode/category, warehouse products, payments, expenses, supplier name/contact and purchase bill number/supplier.
+- Searchable lists show a no-match state and provide accessible search-field labels.
+- Invoice cards open a detail view. Online records are fetched through the Official invoice-detail endpoint, which scopes the invoice to the signed-in workspace and checks Cash Memos permission.
+- Pending offline cash memos are reconstructed from the encrypted local outbox and marked **Pending sync**.
+- Invoice detail shows item rows, subtotal, discount, total, received amount and remaining balance.
+- Invoice PDF sharing uses a private app-scoped FileProvider. The PDF distinguishes server-confirmed invoices, cached summaries and provisional offline drafts. Missing cached item detail is explicitly labelled.
 
-Each invoice should open a detail view with item rows, subtotal, discount, total, paid, balance, status and payment history. Provide PDF preview, print and share only after the server-confirmed invoice data is loaded. A local draft must be visibly marked as provisional.
+### Remaining refinements
+- Add status and date filters to each transaction list, plus pagination/incremental loading for very large histories.
+- Add a full invoice edit/void/reversal workflow only through auditable Official server operations. Never silently rewrite a confirmed invoice.
+- Add print-preview and real-device layout checks for long invoices, Urdu item names and multi-page PDF output.
 
 ## 7. Reports and exports
 
-The current mobile Reports screen is a compact business snapshot. The professional version should add:
-- Date range, customer, supplier, product and transaction-status filters.
-- Sales, paid/unpaid sales, collections, receivables, payables and expense reports.
-- Stock movement, low-stock, inventory valuation and supplier purchase reports.
-- Gross margin and net profit only when cost/expense definitions and exclusions are complete. Clearly label cash movement as cash movement, not profit.
-- CSV/PDF export with business name, currency, report range, generation date and a clear provisional/confirmed status.
-- Permission-aware figures: employees without finance permissions must not see restricted amounts.
+### Implemented in the current Android source
+- Report date range with strict YYYY-MM-DD validation.
+- Invoice sales, customer receipts and expenses are filtered by their business date within the selected range.
+- Customer receivables are deliberately labelled as an all-time cached estimate; stock valuation and low-stock counts are current snapshots, not period totals.
+- Cash movement is labelled as receipts less recorded expenses and is never presented as net profit.
+- CSV summary export includes the selected report period, generation date, last-sync label and provisional queue status.
+- Finance metrics are omitted from the CSV when the signed-in employee lacks the corresponding permission.
+- CSV and invoice PDF files are created in app-private cache and shared through the app-scoped FileProvider, not broad public storage.
+
+### Remaining refinements
+- Add detailed invoice/payment/expense/payable/stock movement reports with customer, supplier, product and status filters.
+- Add a full purchase and stock valuation report with cost-method definitions.
+- Add PDF report layouts and verify their rendering on physical Android devices.
+- Gross margin and net profit must remain disabled until all cost, return, discount and expense rules reconcile with Official records.
 
 ## 8. Notifications and reminders
 
