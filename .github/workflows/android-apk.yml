@@ -21,7 +21,7 @@ jobs:
     if: github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[wrapper-bootstrap]')
     name: Build installable Android debug APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out Android project
         uses: actions/checkout@v4
@@ -63,9 +63,19 @@ jobs:
         working-directory: android
         run: ./gradlew :app:lintDebug :app:testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Compile installable debug APK
+      - name: Run Android emulator security smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: cd android && ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Compile debug and release APK variants
         working-directory: android
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
       - name: Scan APK for known malware signatures with ClamAV
         run: |
@@ -73,16 +83,25 @@ jobs:
           sudo apt-get install -y clamav clamav-freshclam
           sudo freshclam
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/debug/app-debug.apk
+          clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/release/app-release-unsigned.apk
 
-      - name: Verify APK signature, package metadata and archive integrity
+      - name: Verify debug and release APK integrity and security flags
         working-directory: android
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          unzip -t "$APK" >/dev/null
-          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner verify --verbose --print-certs "$APK"
-          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$APK" | head -n 8
-          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump permissions "$APK" | tee /tmp/pt-permissions.txt
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$DEBUG_APK"
+          test -s "$RELEASE_APK"
+          unzip -t "$DEBUG_APK" >/dev/null
+          unzip -t "$RELEASE_APK" >/dev/null
+          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner verify --verbose --print-certs "$DEBUG_APK"
+          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$DEBUG_APK" | head -n 8
+          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$RELEASE_APK" | tee /tmp/pt-release-badging.txt
+          if grep -q "application-debuggable" /tmp/pt-release-badging.txt; then
+            echo "::error::Release APK must not be debuggable."
+            exit 1
+          fi
+          $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump permissions "$DEBUG_APK" | tee /tmp/pt-permissions.txt
           if grep -E "ACCESS_(FINE|COARSE)_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|REQUEST_INSTALL_PACKAGES|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" /tmp/pt-permissions.txt; then
             echo "::error::Unexpected sensitive permission in PRIME TRADE APK."
             exit 1
@@ -90,8 +109,8 @@ jobs:
           grep -q "android.permission.INTERNET" /tmp/pt-permissions.txt
           grep -q "android.permission.USE_BIOMETRIC" /tmp/pt-permissions.txt
           grep -q "android.permission.ACCESS_NETWORK_STATE" /tmp/pt-permissions.txt
-          sha256sum "$APK"
-          ls -lh "$APK"
+          sha256sum "$DEBUG_APK" "$RELEASE_APK"
+          ls -lh "$DEBUG_APK" "$RELEASE_APK"
 
 
       - name: Upload installable APK artifact
