@@ -354,9 +354,15 @@ public class NativeWorkspaceView extends LinearLayout {
             TextView detail=new TextView(activity);detail.setText(customer.optString("phone","No phone")+(customer.optString("email","").isEmpty()?"":" · "+customer.optString("email"))+"\nOpening balance: "+money(customer.optDouble("opening_balance")));detail.setTextColor(MUTED);detail.setTextSize(10);
             LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);detailLp.topMargin=dp(4);card.addView(detail,detailLp);
             if(allowed("payments")){
-                Button ledger=smallButton("View complete customer ledger");
-                ledger.setOnClickListener(v->ledgerAction.open(customer.optLong("id")));
-                LinearLayout.LayoutParams buttonLp=new LinearLayout.LayoutParams(-1,dp(40));buttonLp.topMargin=dp(8);card.addView(ledger,buttonLp);
+                long customerId=customer.optLong("id");
+                if(customerId>0){
+                    Button ledger=smallButton("View complete customer ledger");
+                    ledger.setOnClickListener(v->ledgerAction.open(customerId));
+                    LinearLayout.LayoutParams buttonLp=new LinearLayout.LayoutParams(-1,dp(40));buttonLp.topMargin=dp(8);card.addView(ledger,buttonLp);
+                }else{
+                    TextView pendingLedger=new TextView(activity);pendingLedger.setText("Full ledger is available after this offline customer syncs.");pendingLedger.setTextColor(MUTED);pendingLedger.setTextSize(9);
+                    LinearLayout.LayoutParams pendingLp=new LinearLayout.LayoutParams(-1,-2);pendingLp.topMargin=dp(7);card.addView(pendingLedger,pendingLp);
+                }
             }else{
                 TextView restricted=new TextView(activity);restricted.setText("Payments permission is needed to view financial ledger details.");restricted.setTextColor(MUTED);restricted.setTextSize(9);
                 LinearLayout.LayoutParams restrictedLp=new LinearLayout.LayoutParams(-1,-2);restrictedLp.topMargin=dp(7);card.addView(restricted,restrictedLp);
@@ -435,7 +441,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addListRow("Data control","The offline queue is not cleared until Official accepts the record. Sign-out is blocked while records are waiting.","");
         cardTitle("Device protection & privacy");
         addListRow("Google Play Protect","Keep Play Protect enabled. Android checks apps and can warn, disable or remove harmful apps. PRIME TRADE is not a phone-wide antivirus and cannot scan or remove malware from other apps.","");
-        addListRow("App permissions","The app uses internet, network status and biometric unlock. Location is requested only for the Official field-location feature. It does not request Contacts, SMS, Camera or all-files access.","");
+        addListRow("App permissions","This native Android app uses internet, network status and biometric unlock only. It does not request GPS/location, camera, contacts, SMS, microphone or all-files access.","");
         Button security=actionButton("Open Android security settings");
         security.setOnClickListener(v->{
             try {
