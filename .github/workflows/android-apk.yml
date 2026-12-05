@@ -69,11 +69,10 @@ jobs:
         working-directory: android
         run: |
           : > /tmp/pt-dependency-insights.txt
-          for configuration in debugRuntimeClasspath releaseRuntimeClasspath debugAndroidTestRuntimeClasspath; do
-            for dependency in guava commons-lang3 httpclient bcpkix-jdk18on bcprov-jdk18on; do
-              echo "===== $dependency :: $configuration =====" | tee -a /tmp/pt-dependency-insights.txt
-              ./gradlew :app:dependencyInsight --dependency "$dependency" --configuration "$configuration" --no-daemon >> /tmp/pt-dependency-insights.txt 2>&1 || true
-            done
+          # These advisories were all present only in the AGP host-side lint tool graph.
+          for dependency in guava commons-lang3 httpclient httpmime bcpkix-jdk18on bcprov-jdk18on bcutil-jdk18on; do
+            echo "===== $dependency :: androidLintTool =====" | tee -a /tmp/pt-dependency-insights.txt
+            ./gradlew :app:dependencyInsight --dependency "$dependency" --configuration androidLintTool --no-daemon >> /tmp/pt-dependency-insights.txt 2>&1 || true
           done
 
       - name: Upload dependency lock and vulnerability trace

@@ -111,6 +111,32 @@ tasks.named("preBuild").configure {
 
 
 dependencies {
+    // The current AGP Android Lint host tool graph brings these libraries in transitively.
+    // Keep the build-only androidLintTool configuration on patched, mutually compatible releases.
+    constraints {
+        add("androidLintTool", "com.google.guava:guava:33.7.2-jre") {
+            because("Fixes GHSA-xxph-c9ww-hj94: unbounded allocation during deserialization")
+        }
+        add("androidLintTool", "org.apache.commons:commons-lang3:3.22.0") {
+            because("Fixes GHSA-j288-q9x7-2f5v: uncontrolled recursion")
+        }
+        add("androidLintTool", "org.apache.httpcomponents:httpclient:4.5.14") {
+            because("Includes the fix for GHSA-7r82-7xv7-xcpj; use the latest 4.5.x maintenance release")
+        }
+        add("androidLintTool", "org.apache.httpcomponents:httpmime:4.5.14") {
+            because("Keep the HttpClient MIME companion aligned to the patched HttpClient release")
+        }
+        add("androidLintTool", "org.bouncycastle:bcpkix-jdk18on:1.87") {
+            because("Use the latest Bouncy Castle PKIX release including security fixes")
+        }
+        add("androidLintTool", "org.bouncycastle:bcprov-jdk18on:1.87") {
+            because("Fixes GHSA-9pwp-9qqc-pr26 and GHSA-qp49-qgx5-5m26")
+        }
+        add("androidLintTool", "org.bouncycastle:bcutil-jdk18on:1.87") {
+            because("Keep Bouncy Castle PKIX, utility, and provider modules on one release")
+        }
+    }
+
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("androidx.webkit:webkit:1.18.0")
