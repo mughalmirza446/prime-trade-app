@@ -926,11 +926,15 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void signOutNative(){
-        if(offlineStore.pendingCount()>0){
+        int queued=offlineStore.pendingCount();
+        if(queued!=0){
+            String message=queued<0
+                    ?"PRIME TRADE could not verify the local offline queue. Do not sign out, clear app data or uninstall this app. Contact support before attempting recovery."
+                    :"There are "+queued+" unsynced or quarantined record(s) on this phone. Keep this account signed in until they have been safely reconciled. Signing out now could detach local work from this account.";
             new AlertDialog.Builder(this)
-                    .setTitle("Sync pending records first")
-                    .setMessage("There are "+offlineStore.pendingCount()+" unsynced record(s) on this phone. Keep this account signed in until they sync. Signing out now could leave them linked to this account.")
-                    .setPositiveButton("Sync now",(d,w)->syncNow())
+                    .setTitle("Protect saved business records")
+                    .setMessage(message)
+                    .setPositiveButton(queued>0?"Sync now":"Refresh status",(d,w)->syncNow())
                     .setNegativeButton("Stay signed in",null)
                     .show();
             return;
