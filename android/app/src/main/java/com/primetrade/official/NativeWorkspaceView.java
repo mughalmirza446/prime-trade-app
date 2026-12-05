@@ -69,6 +69,8 @@ public class NativeWorkspaceView extends LinearLayout {
     private final LinearLayout body;
     private final LinearLayout bottomNav;
     private String section="dashboard";
+    private String reportFrom="";
+    private String reportTo="";
 
     private static final class InvoiceLineInput {
         final LinearLayout card;
@@ -837,18 +839,41 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderReports() {
-        heading("Business snapshot","Collections, customer balances, expenses and stock valuation from the saved workspace.");
+        if(reportFrom.isEmpty())reportFrom=monthStartDate();
+        if(reportTo.isEmpty())reportTo=today();
+        heading("Business reports","Filter sales, receipts and expenses by business date. Receivables and stock are current snapshots.");
+
+        LinearLayout range=formBox();
+        EditText from=field(range,"From date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);
+        from.setText(reportFrom);
+        EditText to=field(range,"To date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);
+        to.setText(reportTo);
+        Button apply=primaryButton("Apply report date range");
+        range.addView(apply);
+        body.addView(range);
+        apply.setOnClickListener(v->{
+            String start=text(from),end=text(to);
+            if(!isIsoDate(start)||!isIsoDate(end)){
+                Toast.makeText(activity,"Enter both dates as YYYY-MM-DD.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            if(start.compareTo(end)>0){
+                Toast.makeText(activity,"From date cannot be after To date.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            reportFrom=start;reportTo=end;
+            render("reports");
+        });
+
         JSONArray invoices=store.rows("invoices");
         JSONArray payments=store.rows("payments");
         JSONArray expenses=store.rows("expenses");
         JSONArray customers=store.rows("customers");
         JSONArray products=store.rows("products");
-
-        double sales=sum(invoices,"total");
-        double collected=sum(payments,"amount");
-        double expenseTotal=sum(expenses,"amount");
-        double openingBalances=sum(customers,"opening_balance");
-        double customerReceivable=openingBalances+sales-collected;
+        double sales=sumInRange(invoices,"total","invoices",reportFrom,reportTo);
+        double collected=sumInRange(payments,"amount","payments",reportFrom,reportTo);
+        double expenseTotal=sumInRange(expenses,"amount","expenses",reportFrom,reportTo);
+        double allTimeReceivable=sum(customers,"opening_balance")+sum(invoices,"total")-sum(payments,"amount");
         double stockValue=0;
         int lowStock=0;
         for(int i=0;i<products.length();i++){
@@ -859,32 +884,26 @@ public class NativeWorkspaceView extends LinearLayout {
             double threshold=product.optDouble("reorder_level");
             if(threshold>0&&quantity<=threshold)lowStock++;
         }
-
+        cardTitle("Report period · "+reportFrom+" to "+reportTo);
         metricGrid(new String[][]{
-                {"Invoice sales",allowed("cash_memos")?money(sales):"Restricted"},
-                {"Customer receipts",allowed("payments")?money(collected):"Restricted"},
-                {"Customer receivable",allowed("payments")&&allowed("customers")?money(customerReceivable):"Restricted"},
-                {"Recorded expenses",allowed("expenses")?money(expenseTotal):"Restricted"},
+                {"Invoice sales (period)",allowed("cash_memos")?money(sales):"Restricted"},
+                {"Customer receipts (period)",allowed("payments")?money(collected):"Restricted"},
+                {"Customer receivable (snapshot)",allowed("payments")&&allowed("customers")?money(allTimeReceivable):"Restricted"},
+                {"Recorded expenses (period)",allowed("expenses")?money(expenseTotal):"Restricted"},
                 {"Stock at current purchase cost",(allowed("products")||allowed("warehouse"))?money(stockValue):"Restricted"},
                 {"Low-stock products",(allowed("products")||allowed("warehouse"))?String.valueOf(lowStock):"Restricted"}
         });
-
         Button export=primaryButton("⇩  Export report summary (CSV)");
         export.setOnClickListener(v->exportReportSummaryCsv());
         body.addView(export);
-
         TextView note=new TextView(activity);
-        note.setText("Cash movement (receipts less recorded expenses): "+
+        note.setText("Period cash movement (receipts less recorded expenses): "+
                 (allowed("payments")&&allowed("expenses")?money(collected-expenseTotal):"Restricted")+
-                "\nStock valuation uses current saved purchase prices. It is not historical cost of goods sold or a net-profit calculation. Offline entries remain provisional until Official confirms sync.");
-        note.setTextColor(MUTED);
-        note.setTextSize(10);
-        note.setLineSpacing(dp(3),1f);
+                "\nReceivables are an all-time cached estimate. Stock and low-stock are current snapshots. Cash movement is not net profit. Offline entries remain provisional until Official confirms sync.");
+        note.setTextColor(MUTED);note.setTextSize(10);note.setLineSpacing(dp(3),1f);
         LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
-        noteLp.topMargin=dp(10);
-        body.addView(note,noteLp);
+        noteLp.topMargin=dp(10);body.addView(note,noteLp);
     }
-
     private JSONObject supplierSnapshot(){
         JSONObject cached=store.readCache("supplier_management");
         return cached==null?new JSONObject():cached;
@@ -1278,6 +1297,7 @@ public class NativeWorkspaceView extends LinearLayout {
         csv.append("\uFEFF");
         appendCsvRow(csv,"PRIME TRADE REPORT SUMMARY");
         appendCsvRow(csv,"Generated",today());
+        appendCsvRow(csv,"Report period",reportFrom+" to "+reportTo);
         appendCsvRow(csv,"Last sync",store.latestSyncLabel());
         appendCsvRow(csv,"Data status",snapshotState);
         appendCsvRow(csv,"Metric","Value","Currency / Unit");
@@ -1286,10 +1306,10 @@ public class NativeWorkspaceView extends LinearLayout {
         JSONArray expenses=store.rows("expenses");
         JSONArray customers=store.rows("customers");
         JSONArray products=store.rows("products");
-        double sales=sum(invoices,"total");
-        double collected=sum(payments,"amount");
-        double expenseTotal=sum(expenses,"amount");
-        double receivable=sum(customers,"opening_balance")+sales-collected;
+        double sales=sumInRange(invoices,"total","invoices",reportFrom,reportTo);
+        double collected=sumInRange(payments,"amount","payments",reportFrom,reportTo);
+        double expenseTotal=sumInRange(expenses,"amount","expenses",reportFrom,reportTo);
+        double receivable=sum(customers,"opening_balance")+sum(invoices,"total")-sum(payments,"amount");
         double stockValue=0;
         int lowStock=0;
         for(int i=0;i<products.length();i++){
@@ -1302,7 +1322,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         if(allowed("cash_memos"))appendCsvRow(csv,"Invoice sales",String.format(Locale.US,"%.2f",sales),"PKR");
         if(allowed("payments"))appendCsvRow(csv,"Customer receipts",String.format(Locale.US,"%.2f",collected),"PKR");
-        if(allowed("payments")&&allowed("customers"))appendCsvRow(csv,"Customer receivable (snapshot)",String.format(Locale.US,"%.2f",receivable),"PKR");
+        if(allowed("payments")&&allowed("customers"))appendCsvRow(csv,"Customer receivable (all-time snapshot estimate)",String.format(Locale.US,"%.2f",receivable),"PKR");
         if(allowed("expenses"))appendCsvRow(csv,"Recorded expenses",String.format(Locale.US,"%.2f",expenseTotal),"PKR");
         if(allowed("products")||allowed("warehouse")){
             appendCsvRow(csv,"Stock valuation at current purchase cost",String.format(Locale.US,"%.2f",stockValue),"PKR");
@@ -1476,8 +1496,9 @@ public class NativeWorkspaceView extends LinearLayout {
             note.setText("Showing the saved invoice summary. "+warningText);
             note.setTextColor(0xFF8B5C18);note.setTextSize(10);content.addView(note);
         }
+        final boolean officialConfirmed=!provisional&&warningText==null;
         Button pdf=primaryButton("Share invoice PDF");
-        pdf.setOnClickListener(v->exportInvoicePdf(invoice,items,customer,provisional));
+        pdf.setOnClickListener(v->exportInvoicePdf(invoice,items,customer,provisional,officialConfirmed));
         LinearLayout.LayoutParams pdfLp=new LinearLayout.LayoutParams(-1,dp(48));
         pdfLp.topMargin=dp(12);content.addView(pdf,pdfLp);
         new AlertDialog.Builder(activity)
@@ -1516,7 +1537,7 @@ public class NativeWorkspaceView extends LinearLayout {
         lp.bottomMargin=dp(6);parent.addView(card,lp);
     }
 
-    private int drawInvoicePdfHeader(Canvas canvas,Paint paint,JSONObject invoice,boolean provisional,int pageNumber) {
+    private int drawInvoicePdfHeader(Canvas canvas,Paint paint,JSONObject invoice,boolean provisional,boolean officialConfirmed,int pageNumber) {
         paint.setColor(NAVY);paint.setTextSize(pageNumber==1?22:14);
         paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
         canvas.drawText(pageNumber==1?"PRIME TRADE":"PRIME TRADE · "+invoice.optString("invoice_no","Invoice")+" (continued)",40,52,paint);
@@ -1531,7 +1552,15 @@ public class NativeWorkspaceView extends LinearLayout {
             canvas.drawText("Customer: "+invoice.optString("customer_name","Customer"),40,y,paint);y+=18;
             canvas.drawText("Invoice date: "+invoice.optString("invoice_date","—"),40,y,paint);
             canvas.drawText("Due date: "+invoice.optString("due_date","—"),330,y,paint);y+=22;
-            if(provisional){paint.setColor(0xFF8B5C18);canvas.drawText("PENDING SYNC · NOT CONFIRMED BY OFFICIAL",40,y,paint);paint.setColor(NAVY);y+=22;}
+            if(provisional){
+                paint.setColor(0xFF8B5C18);
+                canvas.drawText("PENDING SYNC · NOT CONFIRMED BY OFFICIAL",40,y,paint);
+                paint.setColor(NAVY);y+=22;
+            }else if(!officialConfirmed){
+                paint.setColor(0xFF8B5C18);
+                canvas.drawText("CACHED COPY · ONLINE CONFIRMATION UNAVAILABLE",40,y,paint);
+                paint.setColor(NAVY);y+=22;
+            }
         }
         paint.setColor(NAVY);paint.setTextSize(9);paint.setTypeface(Typeface.DEFAULT_BOLD);
         canvas.drawLine(40,y,555,y,paint);y+=17;
@@ -1543,7 +1572,7 @@ public class NativeWorkspaceView extends LinearLayout {
         return y;
     }
 
-    private void exportInvoicePdf(JSONObject invoice,JSONArray items,JSONObject customer,boolean provisional) {
+    private void exportInvoicePdf(JSONObject invoice,JSONArray items,JSONObject customer,boolean provisional,boolean officialConfirmed) {
         PdfDocument document=new PdfDocument();
         try{
             File directory=new File(activity.getCacheDir(),"reports");
@@ -1551,14 +1580,14 @@ public class NativeWorkspaceView extends LinearLayout {
             int pageNumber=1;
             PdfDocument.Page page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
             Canvas canvas=page.getCanvas();Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-            int y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,pageNumber);
+            int y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
             for(int i=0;i<items.length();i++){
                 JSONObject item=items.optJSONObject(i);if(item==null)continue;
                 if(y>735){
                     canvas.drawText("Continued on next page",40,810,paint);
                     document.finishPage(page);pageNumber++;
                     page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
-                    canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,pageNumber);
+                    canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
                 }
                 String name=item.optString("product_name",item.optString("name","Item"));
                 if(name.length()>43)name=name.substring(0,40)+"...";
@@ -1574,7 +1603,7 @@ public class NativeWorkspaceView extends LinearLayout {
             if(y>690){
                 document.finishPage(page);pageNumber++;
                 page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
-                canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,pageNumber);
+                canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
             }
             double subtotal=invoice.optDouble("subtotal",invoice.optDouble("total")+invoice.optDouble("discount"));
             double discount=invoice.optDouble("discount");
@@ -1587,7 +1616,12 @@ public class NativeWorkspaceView extends LinearLayout {
             paint.setTextSize(10);canvas.drawText("Received: PKR "+String.format(Locale.US,"%,.2f",paid),555,y,paint);y+=18;
             canvas.drawText("Balance due: PKR "+String.format(Locale.US,"%,.2f",Math.max(0,total-paid)),555,y,paint);y+=28;
             paint.setTextAlign(Paint.Align.LEFT);paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(9);
-            canvas.drawText(provisional?"PROVISIONAL COPY · Awaiting Official server confirmation":"Generated from PRIME TRADE Official invoice data",40,Math.min(y,800),paint);
+            String provenance=provisional
+                    ?"PROVISIONAL COPY · Awaiting Official server confirmation"
+                    :officialConfirmed?"Generated from PRIME TRADE Official invoice data"
+                    :"CACHED SUMMARY · Official server was not re-verified";
+            if(items.length()==0)provenance+=" · ITEM DETAILS NOT CACHED";
+            canvas.drawText(provenance,40,Math.min(y,800),paint);
             document.finishPage(page);
             String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date());
             File file=new File(directory,"prime_trade_invoice_"+stamp+".pdf");
@@ -1768,6 +1802,33 @@ public class NativeWorkspaceView extends LinearLayout {
     private String dateOf(JSONObject row,String type) {
         String value=rowDate(row,type);
         return value.length()>=10?value.substring(0,10):value;
+    }
+
+    private double sumInRange(JSONArray rows,String field,String type,String from,String to) {
+        double total=0;
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.optJSONObject(i);
+            if(row==null)continue;
+            String date=dateOf(row,type);
+            if(isIsoDate(date)&&date.compareTo(from)>=0&&date.compareTo(to)<=0)total+=row.optDouble(field);
+        }
+        return total;
+    }
+
+    private boolean isIsoDate(String value) {
+        if(value==null||!value.matches("\\d{4}-\\d{2}-\\d{2}"))return false;
+        try{
+            SimpleDateFormat format=dateFormat();
+            ParsePosition position=new ParsePosition(0);
+            Date parsed=format.parse(value,position);
+            return parsed!=null&&position.getIndex()==value.length()&&format.format(parsed).equals(value);
+        }catch(Exception ignored){return false;}
+    }
+
+    private String monthStartDate() {
+        Calendar calendar=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));
+        calendar.set(Calendar.DAY_OF_MONTH,1);
+        return dateFormat().format(calendar.getTime());
     }
 
     private double sum(JSONArray rows,String field) {
