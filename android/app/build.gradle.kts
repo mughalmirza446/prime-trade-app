@@ -16,8 +16,9 @@ android {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.2.0"
+        versionCode = 22
+        versionName = "1.2.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         debug {
@@ -110,4 +111,8 @@ dependencies {
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
