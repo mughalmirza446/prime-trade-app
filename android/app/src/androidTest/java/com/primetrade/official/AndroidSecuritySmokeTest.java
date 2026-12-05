@@ -1,7 +1,13 @@
 package com.primetrade.official;
 
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.net.NetworkSecurityPolicy;
 import android.util.Base64;
+import android.database.Cursor;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebSettings;
@@ -15,6 +21,9 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import java.net.HttpURLConnection;
+import java.util.UUID;
 
 import static org.junit.Assert.*;
 
@@ -59,6 +68,124 @@ public final class AndroidSecuritySmokeTest {
     }
 
     @Test
+    public void unreadableOfflineMutationIsQuarantinedAndNeverAutoRetried() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        OfflineStore store = new OfflineStore(context);
+        String localId = String.valueOf(-Math.abs(System.nanoTime()));
+        String mutationId = null;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("title", "CI integrity test");
+            body.put("category", "Test");
+            body.put("amount", 17.50);
+            JSONObject localRow = new JSONObject();
+            localRow.put("title", "CI integrity test");
+            localRow.put("amount", 17.50);
+
+            mutationId = store.enqueue("expenses", "expenses", localId, body, localRow);
+            assertNotNull(mutationId);
+
+            ContentValues corrupt = new ContentValues();
+            corrupt.put("body", "ptenc:v1:%%%not-valid-base64%%%");
+            int updated = store.getWritableDatabase().update(
+                    "pending_mutations", corrupt, "mutation_id=?", new String[]{mutationId});
+            assertEquals(1, updated);
+
+            int before = store.pendingCount();
+            assertTrue("Unreadable mutation must be excluded from sync", store.getPending().isEmpty());
+            assertEquals("The original local record must still exist", before, store.pendingCount());
+            assertEquals("Quarantined item must count as a failed item", 1, store.failedCount());
+
+            try (Cursor c = store.getReadableDatabase().query(
+                    "pending_mutations", new String[]{"status", "body"},
+                    "mutation_id=?", new String[]{mutationId}, null, null, null)) {
+                assertTrue(c.moveToFirst());
+                assertEquals("corrupt", c.getString(0));
+                assertEquals("ptenc:v1:%%%not-valid-base64%%%", c.getString(1));
+            }
+
+            store.retryFailed();
+            try (Cursor c = store.getReadableDatabase().query(
+                    "pending_mutations", new String[]{"status"},
+                    "mutation_id=?", new String[]{mutationId}, null, null, null)) {
+                assertTrue(c.moveToFirst());
+                assertEquals("Corrupt data must not be retried automatically", "corrupt", c.getString(0));
+            }
+            assertNotNull("Integrity issue must be visible to the UI", store.integrityWarning());
+            assertTrue("SQLite quick_check must pass on a healthy test database", store.verifyDatabaseIntegrity());
+        } finally {
+            if (mutationId != null) {
+                store.getWritableDatabase().delete("local_rows", "mutation_id=?", new String[]{mutationId});
+                store.getWritableDatabase().delete("pending_mutations", "mutation_id=?", new String[]{mutationId});
+            }
+            store.close();
+        }
+    }
+
+    @Test
+    public void officialHttpRejectsPlainHttpAndForeignHostsAndDisablesRedirects() throws Exception {
+        try {
+            OfficialHttp.open("http://prime-trade-v14.hatchable.site/api/health");
+            fail("Plain HTTP must be rejected.");
+        } catch (SecurityException expected) {
+            // Cleartext is rejected before any socket can be opened.
+        }
+
+        try {
+            OfficialHttp.open("https://attacker.example/api/collect");
+            fail("A foreign HTTPS origin must be rejected.");
+        } catch (SecurityException expected) {
+            // Foreign origin is rejected before any session header can be attached.
+        }
+
+        HttpURLConnection official = OfficialHttp.open(
+                "https://prime-trade-v14.hatchable.site/api/health");
+        try {
+            assertFalse("API requests must not follow redirects to another origin",
+                    official.getInstanceFollowRedirects());
+        } finally {
+            official.disconnect();
+        }
+    }
+
+    @Test
+    public void appManifestDisablesBackupAndRequestsOnlyExpectedPermissions() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        PackageManager pm = context.getPackageManager();
+        ApplicationInfo application = pm.getApplicationInfo(context.getPackageName(), 0);
+        assertEquals("Android backup must remain disabled",
+                0, application.flags & ApplicationInfo.FLAG_ALLOW_BACKUP);
+
+        PackageInfo info = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS);
+        String[] requested = info.requestedPermissions == null ? new String[0] : info.requestedPermissions;
+        for (String forbidden : new String[]{
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                android.Manifest.permission.CAMERA,
+                android.Manifest.permission.READ_CONTACTS,
+                android.Manifest.permission.WRITE_CONTACTS,
+                android.Manifest.permission.READ_SMS,
+                android.Manifest.permission.SEND_SMS,
+                android.Manifest.permission.RECORD_AUDIO,
+                android.Manifest.permission.CALL_PHONE,
+                android.Manifest.permission.READ_PHONE_STATE,
+                android.Manifest.permission.SYSTEM_ALERT_WINDOW
+        }) {
+            for (String permission : requested) {
+                assertNotEquals("Sensitive permission must not be declared: " + forbidden,
+                        forbidden, permission);
+            }
+        }
+        assertTrue("Internet permission is required",
+                contains(requested, android.Manifest.permission.INTERNET));
+        assertTrue("Biometric permission is required",
+                contains(requested, android.Manifest.permission.USE_BIOMETRIC));
+        assertFalse("Plain HTTP must remain blocked by network policy",
+                NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(
+                        "prime-trade-v14.hatchable.site"));
+    }
+
+    @Test
     public void appStartsWithNativeLoginAndRestrictedHiddenWebBridge() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         AuthVault.clear(context);
@@ -77,6 +204,7 @@ public final class AndroidSecuritySmokeTest {
                 assertFalse("File access must stay disabled", settings.getAllowFileAccess());
                 assertFalse("Content URI access must stay disabled", settings.getAllowContentAccess());
                 assertFalse("Geolocation must stay disabled", settings.getGeolocationEnabled());
+                assertFalse("WebView database storage must remain disabled", settings.getDatabaseEnabled());
                 assertEquals("Mixed HTTP content must stay blocked",
                         WebSettings.MIXED_CONTENT_NEVER_ALLOW, settings.getMixedContentMode());
 
@@ -85,6 +213,11 @@ public final class AndroidSecuritySmokeTest {
                         bridge.getWidth() <= oneDp * 2 && bridge.getHeight() <= oneDp * 2);
             });
         }
+    }
+
+    private static boolean contains(String[] values, String wanted) {
+        for (String value : values) if (wanted.equals(value)) return true;
+        return false;
     }
 
     private static TextView findText(View view, String expected) {
