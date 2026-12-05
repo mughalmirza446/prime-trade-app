@@ -54,14 +54,30 @@ public class SyncWorker extends Worker {
                 }
                 if (result.code >= 500 || result.code == 408 || result.code == 429) return Result.retry();
                 if (result.code < 200 || result.code >= 300) {
-                    JSONObject error = parse(result.body);
+                    JSONObject error = parseError(result.body);
                     store.setMutationError(item.id, error.optString("error", "The Official server rejected this entry (" + result.code + ")."));
                     return Result.success();
                 }
 
                 JSONObject response = parse(result.body);
-                JSONObject row = response.optJSONObject("row");
-                String serverId = row == null ? null : row.optString("id", null);
+                String serverId = null;
+                if ("stock".equals(item.type)) {
+                    if (!response.optBoolean("ok", false)
+                            || !response.has("stock_quantity")
+                            || !Double.isFinite(response.optDouble("stock_quantity", Double.NaN))) {
+                        // Keep the outbox item. A 2xx response without the documented
+                        // acknowledgement must never delete a locally saved stock movement.
+                        return Result.retry();
+                    }
+                } else {
+                    JSONObject row = response.optJSONObject("row");
+                    long id = row == null ? 0L : row.optLong("id", 0L);
+                    if (id <= 0L) {
+                        // Server writes are idempotent by client_mutation_id, so a retry is safe.
+                        return Result.retry();
+                    }
+                    serverId = String.valueOf(id);
+                }
                 store.markSynced(item, serverId);
             }
 
@@ -157,26 +173,29 @@ public class SyncWorker extends Worker {
     }
 
     private HttpResult request(String path, String method, String body, String cookie, String session) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(BASE + path).openConnection();
-        connection.setRequestMethod(method);
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(20000);
-        connection.setUseCaches(false);
-        connection.setRequestProperty("Accept", "application/json");
-        connection.setRequestProperty("Cookie", cookie);
-        connection.setRequestProperty("x-pt-session", session);
-        if (body != null) {
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-            connection.setFixedLengthStreamingMode(bytes.length);
-            try (OutputStream out = connection.getOutputStream()) { out.write(bytes); }
+        HttpURLConnection connection = OfficialHttp.open(BASE + path);
+        try {
+            connection.setRequestMethod(method);
+            connection.setRequestProperty("Cookie", cookie);
+            connection.setRequestProperty("x-pt-session", session);
+            if (body != null) {
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                if (bytes.length > 2 * 1024 * 1024) {
+                    throw new IllegalArgumentException("The queued request exceeded the safe upload size.");
+                }
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                connection.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(bytes);
+                }
+            }
+            int code = connection.getResponseCode();
+            String response = OfficialHttp.readBody(connection, OfficialHttp.MAX_API_RESPONSE_BYTES);
+            return new HttpResult(code, response);
+        } finally {
+            connection.disconnect();
         }
-        int code = connection.getResponseCode();
-        InputStream in = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
-        String response = in == null ? "" : readAll(in);
-        connection.disconnect();
-        return new HttpResult(code, response);
     }
 
     private String readAll(InputStream stream) throws Exception {
@@ -188,8 +207,12 @@ public class SyncWorker extends Worker {
         }
     }
 
-    private JSONObject parse(String text) {
-        try { return new JSONObject(text == null || text.isEmpty() ? "{}" : text); }
+    private JSONObject parse(String text) throws org.json.JSONException {
+        return OfficialHttp.parseJson(text);
+    }
+
+    private JSONObject parseError(String text) {
+        try { return OfficialHttp.parseJson(text); }
         catch (Exception ignored) { return new JSONObject(); }
     }
 
