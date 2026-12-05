@@ -30,12 +30,12 @@ public final class AuthVault {
         value.put("cookie", cookie == null ? "" : cookie);
         byte[] encrypted = encrypt(value.toString().getBytes("UTF-8"));
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply();
+        prefs.edit().putString(CREDENTIALS_BLOB_PREF, Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply();
     }
 
     public static JSONObject read(Context context) {
         try {
-            String encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "");
+            String encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CREDENTIALS_BLOB_PREF, "");
             if (encoded == null || encoded.isEmpty()) return null;
             byte[] plain = decrypt(Base64.decode(encoded, Base64.NO_WRAP));
             return new JSONObject(new String(plain, "UTF-8"));
@@ -52,7 +52,7 @@ public final class AuthVault {
     }
 
     public static void clear(Context context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply();
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(CREDENTIALS_BLOB_PREF).apply();
     }
 
     private static byte[] encrypt(byte[] plain) throws Exception {

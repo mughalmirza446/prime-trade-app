@@ -108,7 +108,7 @@ public class MainActivity extends FragmentActivity {
         offlineStore=new OfflineStore(this);
         lockEnabled=true;
         securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,true).apply();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_FILTER_TOUCHES_WHEN_OBSCURED);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setStatusBarColor(NAVY);
         getWindow().setNavigationBarColor(NAVY);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
