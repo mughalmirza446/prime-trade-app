@@ -347,6 +347,21 @@ public class MainActivity extends FragmentActivity {
                 });
     }
 
+    private boolean isTrustedBridgePage(String raw){
+        try{
+            Uri uri=Uri.parse(raw);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && HOST.equalsIgnoreCase(uri.getHost())
+                    && (uri.getPort()==-1||uri.getPort()==443)
+                    && uri.getUserInfo()==null
+                    && uri.getQuery()==null
+                    && uri.getFragment()==null
+                    && "/native-auth-bridge.html".equals(uri.getPath());
+        }catch(Exception ignored){
+            return false;
+        }
+    }
+
     private void setupWeb(ProgressBar progress){
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -364,15 +379,15 @@ public class MainActivity extends FragmentActivity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.2.0");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.2.2");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         installSecureWebBridge();
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
                 Uri u=req.getUrl();
+                if(isTrustedBridgePage(u.toString()))return false;
                 if(!"https".equalsIgnoreCase(u.getScheme()))return true;
-                if(HOST.equalsIgnoreCase(u.getHost())&&"/native-auth-bridge.html".equals(u.getPath()))return false;
                 Toast.makeText(MainActivity.this,"External pages are not part of the PRIME TRADE native app.",Toast.LENGTH_SHORT).show();
                 return true;
             }
@@ -386,7 +401,12 @@ public class MainActivity extends FragmentActivity {
             @Override public void onPageFinished(WebView v,String u){
                 progress.setVisibility(View.GONE);
                 if(offline!=null)offline.setVisibility(View.GONE);
-                authBridgeReady=true;
+                authBridgeReady=isTrustedBridgePage(u);
+                if(!authBridgeReady){
+                    android.util.Log.w("PRIME TRADE","Authentication bridge finished outside the exact trusted URL.");
+                    if(nativeSignIn!=null)nativeSignIn.setAuthError("Secure sign-in did not load from the approved PRIME TRADE address.");
+                    return;
+                }
                 CookieManager.getInstance().flush();
                 if(nativeSignIn!=null)nativeSignIn.onBridgeReady();
             }
@@ -731,7 +751,7 @@ public class MainActivity extends FragmentActivity {
             HttpURLConnection connection=null;
             try{
                 URL endpoint=new URL(URL+"api/staff/presence");
-                connection=(HttpURLConnection)endpoint.openConnection();
+                connection=OfficialHttp.open(endpoint.toString());
                 connection.setRequestMethod("POST");
                 connection.setConnectTimeout(10000);
                 connection.setReadTimeout(12000);
@@ -741,7 +761,10 @@ public class MainActivity extends FragmentActivity {
                 connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
                 connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
                 connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
-                byte[] body=("{\"action\":\""+action+"\",\"session_key\":\""+credentials.optString("session","")+"\"}").getBytes(StandardCharsets.UTF_8);
+                JSONObject attendance = new JSONObject();
+                attendance.put("action", action);
+                attendance.put("session_key", credentials.optString("session", ""));
+                byte[] body=attendance.toString().getBytes(StandardCharsets.UTF_8);
                 connection.setFixedLengthStreamingMode(body.length);
                 try(OutputStream output=connection.getOutputStream()){output.write(body);}
                 int code=connection.getResponseCode();
@@ -763,7 +786,7 @@ public class MainActivity extends FragmentActivity {
             HttpURLConnection connection=null;
             try{
                 String route=path.startsWith("/")?path.substring(1):path;
-                connection=(HttpURLConnection)new URL(URL+route).openConnection();
+                connection=OfficialHttp.open(new URL(URL,route).toString());
                 connection.setRequestMethod(method);
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(20000);
@@ -779,11 +802,9 @@ public class MainActivity extends FragmentActivity {
                     try(OutputStream output=connection.getOutputStream()){output.write(bytes);}
                 }
                 int code=connection.getResponseCode();
-                InputStream input=code>=400?connection.getErrorStream():connection.getInputStream();
-                ByteArrayOutputStream output=new ByteArrayOutputStream();
-                if(input!=null){try(InputStream stream=input){byte[] buffer=new byte[8192];int count;while((count=stream.read(buffer))>=0)output.write(buffer,0,count);}}
-                JSONObject response=new JSONObject(output.toString("UTF-8").isEmpty()?"{}":output.toString("UTF-8"));
-                if(code<200||code>=300)throw new IllegalStateException(response.optString("error","Official server rejected the request ("+code+")."));
+                String responseBody=OfficialHttp.readBody(connection,OfficialHttp.MAX_API_RESPONSE_BYTES);
+                if(code<200||code>=300)throw new IllegalStateException(OfficialHttp.safeErrorMessage(responseBody,code));
+                JSONObject response=OfficialHttp.parseJson(responseBody);
                 runOnUiThread(()->callback.complete(response,null));
             }catch(Exception error){
                 String message=error.getMessage()==null?"Official request could not be completed.":error.getMessage();
@@ -801,7 +822,7 @@ public class MainActivity extends FragmentActivity {
             HttpURLConnection connection=null;
             try{
                 URL endpoint=new URL(URL+"api/customer-ledger?customer_id="+customerId);
-                connection=(HttpURLConnection)endpoint.openConnection();
+                connection=OfficialHttp.open(endpoint.toString());
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(20000);
@@ -810,12 +831,9 @@ public class MainActivity extends FragmentActivity {
                 connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
                 connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
                 int code=connection.getResponseCode();
-                InputStream input=code>=400?connection.getErrorStream():connection.getInputStream();
-                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-                if(input!=null){try(InputStream stream=input){byte[] buffer=new byte[8192];int n;while((n=stream.read(buffer))>=0)bytes.write(buffer,0,n);}}
-                String raw=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
-                JSONObject data=new JSONObject(raw.isEmpty()?"{}":raw);
-                if(code<200||code>=300)throw new IllegalStateException(data.optString("error","Customer ledger request failed ("+code+")."));
+                String raw=OfficialHttp.readBody(connection,OfficialHttp.MAX_API_RESPONSE_BYTES);
+                if(code<200||code>=300)throw new IllegalStateException(OfficialHttp.safeErrorMessage(raw,code));
+                JSONObject data=OfficialHttp.parseJson(raw);
                 runOnUiThread(()->showNativeCustomerLedger(data));
             }catch(Exception error){
                 runOnUiThread(()->Toast.makeText(MainActivity.this,error.getMessage()==null?"Customer ledger could not be loaded.":error.getMessage(),Toast.LENGTH_LONG).show());
@@ -1020,7 +1038,7 @@ public class MainActivity extends FragmentActivity {
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
 
     private String quote(String s){
-        return "'"+s.replace("\\","\\\\").replace("'","\\'").replace("\n","\\n")+"'";
+        return JSONObject.quote(s==null?"":s);
     }
 
     private class Bridge{
@@ -1053,9 +1071,11 @@ public class MainActivity extends FragmentActivity {
             try{
                 JSONObject data=new JSONObject(json);
                 String sessionKey=data.optString("session_key","");
-                if(sessionKey.length()<12)throw new IllegalStateException("The secure Android session key is missing.");
+                if(sessionKey.length()<12||sessionKey.length()>256||sessionKey.contains("\r")||sessionKey.contains("\n"))
+                    throw new IllegalStateException("The secure Android session key is invalid.");
                 String cookie=CookieManager.getInstance().getCookie(URL);
-                if(cookie==null||cookie.length()<8)throw new IllegalStateException("The signed-in Official session is missing.");
+                if(cookie==null||cookie.length()<8||cookie.length()>4096||cookie.contains("\r")||cookie.contains("\n"))
+                    throw new IllegalStateException("The signed-in Official session is missing or invalid.");
                 AuthVault.save(MainActivity.this,sessionKey,cookie);
                 JSONObject profileCache=new JSONObject();
                 profileCache.put("profile",data.optJSONObject("profile"));
@@ -1077,7 +1097,7 @@ public class MainActivity extends FragmentActivity {
             }
         }
         private void onAuthenticated(String sessionKey){
-            if(sessionKey==null||sessionKey.length()<12||sessionKey.length()>100)return;
+            if(sessionKey==null||sessionKey.length()<12||sessionKey.length()>256||sessionKey.contains("\r")||sessionKey.contains("\n"))return;
             runOnUiThread(()->{
                 try{
                     String cookie=CookieManager.getInstance().getCookie(URL);
