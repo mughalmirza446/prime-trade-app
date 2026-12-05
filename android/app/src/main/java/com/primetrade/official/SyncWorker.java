@@ -1,6 +1,9 @@
 package com.primetrade.official;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 
 import androidx.annotation.NonNull;
 import androidx.work.Worker;
@@ -9,8 +12,6 @@ import androidx.work.WorkerParameters;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -27,6 +28,7 @@ public class SyncWorker extends Worker {
     }
 
     @NonNull @Override public Result doWork() {
+        if (!hasValidatedInternet()) return Result.retry();
         JSONObject auth = AuthVault.read(getApplicationContext());
         if (auth == null) return Result.failure();
         String session = auth.optString("session", "");
@@ -143,6 +145,22 @@ public class SyncWorker extends Worker {
         }
     }
 
+    private boolean hasValidatedInternet() {
+        try {
+            ConnectivityManager manager = (ConnectivityManager)
+                    getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (manager == null) return false;
+            Network active = manager.getActiveNetwork();
+            NetworkCapabilities capabilities = active == null ? null : manager.getNetworkCapabilities(active);
+            return capabilities != null
+                    && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Exception error) {
+            // Fail closed for captive portals and indeterminate connectivity.
+            return false;
+        }
+    }
+
     private JSONObject prepareBody(OfflineStore.Pending item) throws Exception {
         JSONObject body = new JSONObject(item.body.toString());
         if ("invoices".equals(item.type)) {
@@ -195,15 +213,6 @@ public class SyncWorker extends Worker {
             return new HttpResult(code, response);
         } finally {
             connection.disconnect();
-        }
-    }
-
-    private String readAll(InputStream stream) throws Exception {
-        try (InputStream in = stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) >= 0) out.write(buffer, 0, n);
-            return out.toString("UTF-8");
         }
     }
 
