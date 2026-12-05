@@ -84,6 +84,25 @@ public class SyncWorker extends Worker {
             }
 
             try {
+                HttpResult suppliers = request("/api/suppliers", "GET", null, cookie, session);
+                if (suppliers.code == 401) return Result.failure();
+                if (suppliers.code == 403) {
+                    JSONObject empty = new JSONObject();
+                    empty.put("suppliers", new JSONArray());
+                    empty.put("bills", new JSONArray());
+                    empty.put("payments", new JSONArray());
+                    empty.put("finance_access", false);
+                    store.saveCache("supplier_management", empty);
+                } else if (suppliers.code >= 200 && suppliers.code < 300) {
+                    store.saveCache("supplier_management", parse(suppliers.body));
+                } else {
+                    return suppliers.code >= 500 || suppliers.code == 429 ? Result.retry() : Result.success();
+                }
+            } catch (Exception networkError) {
+                return Result.retry();
+            }
+
+            try {
                 HttpResult profile = request("/api/profile", "GET", null, cookie, session);
                 if (profile.code >= 200 && profile.code < 300) store.saveCache("profile", parse(profile.body));
                 else if (profile.code == 401) return Result.failure();
