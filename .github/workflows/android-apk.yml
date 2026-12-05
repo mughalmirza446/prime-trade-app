@@ -41,7 +41,7 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Set up Gradle 9.6.0
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
         with:
           gradle-version: '9.9.3'
@@ -64,6 +64,28 @@ jobs:
         run: |
           ./gradlew :app:dependencies --write-locks --no-daemon
           test -s app/gradle.lockfile
+
+      - name: Trace vulnerable dependency paths
+        working-directory: android
+        run: |
+          : > /tmp/pt-dependency-insights.txt
+          for configuration in debugRuntimeClasspath releaseRuntimeClasspath debugAndroidTestRuntimeClasspath; do
+            for dependency in guava commons-lang3 httpclient bcpkix-jdk18on bcprov-jdk18on; do
+              echo "===== $dependency :: $configuration =====" | tee -a /tmp/pt-dependency-insights.txt
+              ./gradlew :app:dependencyInsight --dependency "$dependency" --configuration "$configuration" --no-daemon >> /tmp/pt-dependency-insights.txt 2>&1 || true
+            done
+          done
+
+      - name: Upload dependency lock and vulnerability trace
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: PRIME_TRADE_Dependency_Investigation
+          path: |
+            android/app/gradle.lockfile
+            /tmp/pt-dependency-insights.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Run OSV dependency vulnerability scan
         uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932
