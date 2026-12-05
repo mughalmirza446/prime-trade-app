@@ -63,6 +63,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends FragmentActivity {
     private static final String URL="https://prime-trade-v14.hatchable.site/";
+    private static final String BRIDGE_URL="https://prime-trade-v14.hatchable.site/native-auth-bridge.html";
     private static final String HOST="prime-trade-v14.hatchable.site";
     private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
     private static final String PREFS="prime_trade_secure_settings";
@@ -79,6 +80,9 @@ public class MainActivity extends FragmentActivity {
     private Boolean pendingLockSetting=null;
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
+    private NativeSignInView nativeSignIn;
+    private View bottomNavView;
+    private boolean authBridgeReady=false;
     private boolean nativeMode=false;
     private String nativeSection="dashboard";
     private boolean syncObserverReady=false;
@@ -129,7 +133,7 @@ public class MainActivity extends FragmentActivity {
         appFrame=new FrameLayout(this);
         web=new WebView(this);
         setupWeb(progress);
-        appFrame.addView(web,new FrameLayout.LayoutParams(-1,-1));
+        appFrame.addView(web,new FrameLayout.LayoutParams(dp(1),dp(1),Gravity.TOP|Gravity.END));
 
         offline=new TextView(this);
         offline.setText("No internet connection\n\nReconnect to open your PRIME TRADE workspace, then tap here to retry. Business records remain in your online workspace.");
@@ -147,24 +151,28 @@ public class MainActivity extends FragmentActivity {
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
+        nativeSignIn=new NativeSignInView(this,new NativeSignInView.Listener(){
+            @Override public void startLogin(String email){startNativeLogin(email);}
+            @Override public void verifyCode(String email,String code){verifyNativeLogin(email,code);}
+            @Override public void submitApplication(String name,String phone){submitNativeApplication(name,phone);}
+            @Override public void changeEmail(){if(internet()&&!authBridgeReady){web.setVisibility(View.VISIBLE);web.loadUrl(BRIDGE_URL);}}
+        });
+        appFrame.addView(nativeSignIn,new FrameLayout.LayoutParams(-1,-1));
+
         lockOverlay=buildLockOverlay();
         lockOverlay.setVisibility(View.GONE);
         appFrame.addView(lockOverlay,new FrameLayout.LayoutParams(-1,-1));
 
         root.addView(appFrame,new LinearLayout.LayoutParams(-1,0,1));
-        root.addView(bottomNav(),new LinearLayout.LayoutParams(-1,dp(70)));
+        bottomNavView=bottomNav();
+        root.addView(bottomNavView,new LinearLayout.LayoutParams(-1,dp(70)));
         setContentView(root);
         uiReady=true;
 
         if(AuthVault.hasCredentials(this)){
             showNativeWorkspace();
-        }else if(state!=null){
-            web.restoreState(state);
-        }else if(internet()){
-            web.loadUrl(URL);
         }else{
-            offline.setVisibility(View.VISIBLE);
-            offline.setText("PRIME TRADE needs an internet connection for the first sign-in. Sign in once while online; after that, your saved workspace can open offline.");
+            showWebLogin();
         }
 
         if(lockEnabled){
@@ -371,8 +379,8 @@ public class MainActivity extends FragmentActivity {
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
                 Uri u=req.getUrl();
                 if(!"https".equalsIgnoreCase(u.getScheme()))return true;
-                if(HOST.equalsIgnoreCase(u.getHost()))return false;
-                Toast.makeText(MainActivity.this,"This link is outside the PRIME TRADE workspace.",Toast.LENGTH_SHORT).show();
+                if(HOST.equalsIgnoreCase(u.getHost())&&"/native-auth-bridge.html".equals(u.getPath()))return false;
+                Toast.makeText(MainActivity.this,"External pages are not part of the PRIME TRADE native app.",Toast.LENGTH_SHORT).show();
                 return true;
             }
             @Override public void onReceivedSslError(WebView v,SslErrorHandler handler,SslError error){
@@ -385,9 +393,9 @@ public class MainActivity extends FragmentActivity {
             @Override public void onPageFinished(WebView v,String u){
                 progress.setVisibility(View.GONE);
                 if(offline!=null)offline.setVisibility(View.GONE);
-                mobileBlueprint();
-                observeNavigation();
+                authBridgeReady=true;
                 CookieManager.getInstance().flush();
+                if(nativeSignIn!=null)nativeSignIn.onBridgeReady();
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError err){
                 if(req.isForMainFrame()&&offline!=null)offline.setVisibility(View.VISIBLE);
@@ -675,6 +683,8 @@ public class MainActivity extends FragmentActivity {
     private void showNativeWorkspace(){
         nativeMode=true;
         if(web!=null)web.setVisibility(View.GONE);
+        if(nativeSignIn!=null)nativeSignIn.setVisibility(View.GONE);
+        if(bottomNavView!=null)bottomNavView.setVisibility(View.VISIBLE);
         if(offline!=null)offline.setVisibility(View.GONE);
         if(nativeWorkspace!=null){
             nativeWorkspace.setVisibility(View.VISIBLE);
@@ -698,16 +708,36 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void showWebLogin(){
+        // The user always sees the native Android sign-in screen. A 1x1, non-interactive
+        // WebView is retained only as the secure host-auth SDK bridge; no website UI is loaded.
         nativeMode=false;
         if(nativeWorkspace!=null)nativeWorkspace.setVisibility(View.GONE);
-        if(web!=null)web.setVisibility(View.VISIBLE);
-        if(internet()){
-            if(offline!=null)offline.setVisibility(View.GONE);
-            web.loadUrl(URL);
-        }else if(offline!=null){
-            offline.setText("Internet is needed to sign in again. Your saved offline records remain on this phone.");
-            offline.setVisibility(View.VISIBLE);
+        if(offline!=null)offline.setVisibility(View.GONE);
+        if(nativeSignIn!=null){nativeSignIn.setVisibility(View.VISIBLE);nativeSignIn.showEmailMode();}
+        if(bottomNavView!=null)bottomNavView.setVisibility(View.GONE);
+        if(web!=null){
+            web.setVisibility(View.VISIBLE);
+            if(internet()&&!authBridgeReady)web.loadUrl(BRIDGE_URL);
         }
+        if(!internet()&&nativeSignIn!=null)nativeSignIn.setAuthError("Connect to the internet to sign in. Your saved offline data is unchanged.");
+    }
+
+    private void startNativeLogin(String email){
+        if(!authBridgeReady){nativeSignIn.setAuthError("Secure sign-in service is still connecting. Tap refresh and try again.");return;}
+        nativeSignIn.setBusy(true,"Sending a one-time code…");
+        web.evaluateJavascript("window.PTNativeAuth&&window.PTNativeAuth.startLogin("+quote(email)+");",null);
+    }
+
+    private void verifyNativeLogin(String email,String code){
+        if(!authBridgeReady){nativeSignIn.setAuthError("Secure sign-in service is unavailable. Please refresh.");return;}
+        nativeSignIn.setBusy(true,"Verifying your email…");
+        web.evaluateJavascript("window.PTNativeAuth&&window.PTNativeAuth.verifyCode("+quote(email)+","+quote(code)+");",null);
+    }
+
+    private void submitNativeApplication(String name,String phone){
+        if(!authBridgeReady){nativeSignIn.setAuthError("Secure sign-in service is unavailable. Please refresh.");return;}
+        nativeSignIn.setBusy(true,"Submitting your employee access request…");
+        web.evaluateJavascript("window.PTNativeAuth&&window.PTNativeAuth.submitApplication("+quote(name)+","+quote(phone)+");",null);
     }
 
     private void syncNow(){
@@ -813,11 +843,12 @@ public class MainActivity extends FragmentActivity {
     private void reload(){
         if(nativeMode){syncNow();return;}
         if(internet()){
-            offline.setVisibility(View.GONE);
-            web.reload();
-        }else{
-            offline.setVisibility(View.VISIBLE);
-            Toast.makeText(this,"Please reconnect to the internet.",Toast.LENGTH_SHORT).show();
+            if(nativeSignIn!=null)nativeSignIn.setStatus("Refreshing secure sign-in service…",false);
+            authBridgeReady=false;
+            web.setVisibility(View.VISIBLE);
+            web.loadUrl(BRIDGE_URL);
+        }else if(nativeSignIn!=null){
+            nativeSignIn.setAuthError("Please reconnect to the internet. Your saved offline records remain on this phone.");
         }
     }
 
@@ -853,8 +884,48 @@ public class MainActivity extends FragmentActivity {
                 else if("bootstrap".equals(action))onBootstrapData(value);
                 else if("section".equals(action))onSectionChanged(value);
                 else if("blocked".equals(action))onNavigationBlocked(value);
+                else if("login_started".equals(action))runOnUiThread(()->nativeSignIn.onCodeSent());
+                else if("auth_error".equals(action))runOnUiThread(()->nativeSignIn.setAuthError(value));
+                else if("auth_pending".equals(action))onNativePending(value);
+                else if("application_submitted".equals(action))onNativeApplicationSubmitted(value);
+                else if("auth_success".equals(action))onNativeAuthSuccess(value);
                 else android.util.Log.w("PRIME TRADE","Ignored an unknown native bridge action.");
             }catch(Exception e){android.util.Log.w("PRIME TRADE","Rejected an invalid native bridge message.",e);}
+        }
+        private void onNativePending(String json){
+            try{JSONObject data=new JSONObject(json);runOnUiThread(()->nativeSignIn.onPendingAccess(data));}
+            catch(Exception e){runOnUiThread(()->nativeSignIn.setAuthError("The employee approval response could not be read."));}
+        }
+        private void onNativeApplicationSubmitted(String json){
+            try{JSONObject data=new JSONObject(json);runOnUiThread(()->nativeSignIn.onApplicationSubmitted(data));}
+            catch(Exception e){runOnUiThread(()->nativeSignIn.setAuthError("The application was submitted, but its response could not be read."));}
+        }
+        private void onNativeAuthSuccess(String json){
+            try{
+                JSONObject data=new JSONObject(json);
+                String sessionKey=data.optString("session_key","");
+                if(sessionKey.length()<12)throw new IllegalStateException("The secure Android session key is missing.");
+                String cookie=CookieManager.getInstance().getCookie(URL);
+                if(cookie==null||cookie.length()<8)throw new IllegalStateException("The signed-in Official session is missing.");
+                AuthVault.save(MainActivity.this,sessionKey,cookie);
+                JSONObject profileCache=new JSONObject();
+                profileCache.put("profile",data.optJSONObject("profile"));
+                profileCache.put("user",data.optJSONObject("user"));
+                offlineStore.saveCache("profile",profileCache);
+                JSONObject staffCache=new JSONObject();
+                staffCache.put("profile",data.optJSONObject("staff"));
+                offlineStore.saveCache("staff_profile",staffCache);
+                CookieManager.getInstance().flush();
+                SyncWork.schedulePeriodic(MainActivity.this);
+                runOnUiThread(()->{
+                    Toast.makeText(MainActivity.this,"Secure native sign-in successful.",Toast.LENGTH_SHORT).show();
+                    showNativeWorkspace();
+                    syncNow();
+                });
+            }catch(Exception e){
+                android.util.Log.e("PRIME TRADE","Native sign-in could not be saved",e);
+                runOnUiThread(()->nativeSignIn.setAuthError("Could not securely save this sign-in on the phone. Please retry."));
+            }
         }
         private void onAuthenticated(String sessionKey){
             if(sessionKey==null||sessionKey.length()<12||sessionKey.length()>100)return;
