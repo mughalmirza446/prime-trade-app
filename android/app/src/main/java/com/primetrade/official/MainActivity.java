@@ -158,7 +158,7 @@ public class MainActivity extends FragmentActivity {
 
         nativeWorkspace=new NativeWorkspaceView(this,offlineStore,
                 ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative(),
-                customerId->openNativeCustomerLedger(customerId));
+                customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest);
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
@@ -752,6 +752,43 @@ public class MainActivity extends FragmentActivity {
                 if(connection!=null)connection.disconnect();
                 if(after!=null)runOnUiThread(after);
             }
+        }).start();
+    }
+
+    private void nativeApiRequest(String path,String method,JSONObject body,NativeWorkspaceView.RemoteCallback callback){
+        JSONObject credentials=AuthVault.read(this);
+        if(credentials==null){callback.complete(null,"Please sign in again to use supplier management.");return;}
+        if(!internet()){callback.complete(null,"Connect to the internet. This operation was not saved offline.");return;}
+        new Thread(()->{
+            HttpURLConnection connection=null;
+            try{
+                String route=path.startsWith("/")?path.substring(1):path;
+                connection=(HttpURLConnection)new URL(URL+route).openConnection();
+                connection.setRequestMethod(method);
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(20000);
+                connection.setUseCaches(false);
+                connection.setRequestProperty("Accept","application/json");
+                connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
+                connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
+                if(body!=null){
+                    byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                    connection.setFixedLengthStreamingMode(bytes.length);
+                    try(OutputStream output=connection.getOutputStream()){output.write(bytes);}
+                }
+                int code=connection.getResponseCode();
+                InputStream input=code>=400?connection.getErrorStream():connection.getInputStream();
+                ByteArrayOutputStream output=new ByteArrayOutputStream();
+                if(input!=null){try(InputStream stream=input){byte[] buffer=new byte[8192];int count;while((count=stream.read(buffer))>=0)output.write(buffer,0,count);}}
+                JSONObject response=new JSONObject(output.toString("UTF-8").isEmpty()?"{}":output.toString("UTF-8"));
+                if(code<200||code>=300)throw new IllegalStateException(response.optString("error","Official server rejected the request ("+code+")."));
+                runOnUiThread(()->callback.complete(response,null));
+            }catch(Exception error){
+                String message=error.getMessage()==null?"Official request could not be completed.":error.getMessage();
+                runOnUiThread(()->callback.complete(null,message));
+            }finally{if(connection!=null)connection.disconnect();}
         }).start();
     }
 
