@@ -770,7 +770,7 @@ public class MainActivity extends FragmentActivity {
         for(int i=0;i<labels.length;i++){
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
             TextView left=new TextView(this);left.setText(labels[i]);left.setTextColor(MUTED);left.setTextSize(11);
-            TextView right=new TextView(this);right.setText("PKR "+NumberFormat.format(summary.optDouble(keys[i])));right.setTextColor(NAVY);right.setTypeface(Typeface.DEFAULT,Typeface.BOLD);right.setTextSize(12);right.setGravity(Gravity.RIGHT);
+            TextView right=new TextView(this);right.setText(moneyForDialog(summary.optDouble(keys[i])));right.setTextColor(NAVY);right.setTypeface(Typeface.DEFAULT,Typeface.BOLD);right.setTextSize(12);right.setGravity(Gravity.RIGHT);
             row.addView(left,new LinearLayout.LayoutParams(0,-2,1));row.addView(right,new LinearLayout.LayoutParams(-2,-2));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);content.addView(row,lp);
         }
