@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="same-origin">
+<title>PRIME TRADE Native Authentication Bridge</title>
+</head>
+<body>
+<script>
+(function(){
+ 'use strict';
+ const send=(action,value)=>{try{window.PTNativePort&&window.PTNativePort.postMessage(JSON.stringify({action,value:String(value??'')}));}catch(e){}};
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function authClient(){
+  for(let i=0;i<60;i++){
+   const auth=window.hatchable&&window.hatchable.auth;
+   if(auth&&typeof auth.startLogin==='function'&&typeof auth.verifyCode==='function')return auth;
+   await wait(250);
+  }
+  throw new Error('Secure sign-in service is unavailable. Update Android System WebView or try again later.');
+ }
+ async function readJson(response){
+  const data=await response.json().catch(()=>({error:'The Official service returned an unreadable response.'}));
+  if(!response.ok)throw new Error(data.error||data.message||('Request failed ('+response.status+').'));
+  return data;
+ }
+ async function startLogin(email){
+  try{
+   const auth=await authClient();
+   const result=await auth.startLogin({email:String(email||'').trim()});
+   send('login_started',JSON.stringify({has_passkey:!!result?.has_passkey}));
+  }catch(error){send('auth_error',error?.message||'Could not send a secure sign-in code.');}
+ }
+ async function verifyCode(email,code){
+  try{
+   const auth=await authClient();
+   const result=await auth.verifyCode({email:String(email||'').trim(),code:String(code||'').trim()});
+   if(!result||!result.user)throw new Error('The verification code could not be confirmed.');
+   const session=await auth.getSession();
+   if(!session||!session.user)throw new Error('The account session was not created. Please sign in again.');
+   const staff=await readJson(await fetch('/api/staff/profile',{method:'GET',credentials:'same-origin',headers:{'Accept':'application/json'}}));
+   if(staff.application_status!=='approved'){
+    send('auth_pending',JSON.stringify(staff));
+    return;
+   }
+   const profile=await readJson(await fetch('/api/profile',{method:'GET',credentials:'same-origin',headers:{'Accept':'application/json'}}));
+   const random=new Uint8Array(18);crypto.getRandomValues(random);
+   const sessionKey='pt_android_'+Array.from(random).map(x=>x.toString(16).padStart(2,'0')).join('');
+   const presence=await readJson(await fetch('/api/staff/presence',{
+    method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','Accept':'application/json','x-pt-session':sessionKey},
+    body:JSON.stringify({action:'start',session_key:sessionKey,device_label:'Android'})
+   }));
+   if(!presence.ok)throw new Error('Could not start the secure Android attendance session.');
+   send('auth_success',JSON.stringify({session_key:sessionKey,user:profile.user||session.user,profile:profile.profile||null,staff:staff.profile||null}));
+  }catch(error){send('auth_error',error?.message||'Secure sign-in could not be completed.');}
+ }
+ async function submitApplication(displayName,phone){
+  try{
+   const result=await readJson(await fetch('/api/staff/profile',{
+    method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','Accept':'application/json'},
+    body:JSON.stringify({display_name:String(displayName||'').trim(),phone:String(phone||'').trim()})
+   }));
+   send('application_submitted',JSON.stringify(result.application||result.profile||{}));
+  }catch(error){send('auth_error',error?.message||'Employee application could not be submitted.');}
+ }
+ window.PTNativeAuth=Object.freeze({startLogin,verifyCode,submitApplication});
+ document.documentElement.setAttribute('data-pt-native-auth','ready');
+})();
+</script>
+</body>
+</html>
