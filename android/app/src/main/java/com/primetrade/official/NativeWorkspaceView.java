@@ -125,7 +125,7 @@ public class NativeWorkspaceView extends LinearLayout {
         appBar.addView(brandText,new LinearLayout.LayoutParams(0,-2,1));
 
         TextView alerts=new TextView(activity);
-        alerts.setText("♧");
+        alerts.setText("🔔");
         alerts.setTextColor(Color.WHITE);
         alerts.setTextSize(25);
         alerts.setGravity(Gravity.CENTER);
@@ -184,7 +184,7 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.setPadding(dp(7),dp(5),dp(7),dp(5));
         bottomNav.setBackground(outlined(Color.WHITE,0,0xFFE0E7F0));
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
-        bottomNav.addView(navItem("♧","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
+        bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("⚙","Settings","settings"),new LinearLayout.LayoutParams(0,dp(54),1));
         addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(66)));
         render("dashboard");
@@ -210,6 +210,7 @@ public class NativeWorkspaceView extends LinearLayout {
             case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
             case "warehouse": renderWarehouse(); break;
             case "reports": renderReports(); break;
+            case "profile": renderProfile(); break;
             case "settings": renderSettings(); break;
             case "notifications": renderNotifications(); break;
             default: renderDashboard();
@@ -374,7 +375,7 @@ public class NativeWorkspaceView extends LinearLayout {
         String[][] pages={
                 {"dashboard","customers","products"},
                 {"warehouse","invoices","payments"},
-                {"expenses","reports","settings"}
+                {"expenses","reports","profile"}
         };
         String[][] modules={
                 {"","customers","products"},
@@ -488,6 +489,81 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(queueNote,noteLp);
     }
 
+    private void renderProfile() {
+        JSONObject profile=currentStaffProfile();
+        heading("My profile","Your signed-in PRIME TRADE account and assigned access.");
+
+        String displayName=profile.optString("display_name",
+                profile.optString("full_name",profile.optString("name","PRIME TRADE Member")));
+        if(displayName.trim().isEmpty())displayName="PRIME TRADE Member";
+        String email=profile.optString("email","Not available in the saved profile");
+        String staffCode=profile.optString("staff_code",
+                profile.optString("employee_code",profile.optString("application_code","Not assigned")));
+        String designation=profile.optString("designation",
+                profile.optString("role","Not specified"));
+        String phone=profile.optString("phone","Not provided");
+
+        LinearLayout account=new LinearLayout(activity);
+        account.setOrientation(HORIZONTAL);
+        account.setGravity(Gravity.CENTER_VERTICAL);
+        account.setPadding(dp(15),dp(14),dp(15),dp(14));
+        account.setBackground(gradient(0xFF08265F,0xFF14529A,17,0x55D9B36D));
+        TextView avatar=new TextView(activity);
+        String[] names=displayName.trim().split("\\s+");
+        String initials=names.length>1
+                ?names[0].substring(0,1)+names[names.length-1].substring(0,1)
+                :displayName.substring(0,1);
+        avatar.setText(initials.toUpperCase(Locale.ROOT));
+        avatar.setTextColor(0xFF08265F);
+        avatar.setTextSize(18);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        avatar.setBackground(round(0xFFFFE6A8,40));
+        account.addView(avatar,new LinearLayout.LayoutParams(dp(52),dp(52)));
+
+        LinearLayout info=new LinearLayout(activity);
+        info.setOrientation(VERTICAL);
+        info.setPadding(dp(12),0,0,0);
+        TextView name=new TextView(activity);
+        name.setText(displayName);
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(15);
+        name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView role=new TextView(activity);
+        role.setText(designation);
+        role.setTextColor(0xFFFFE2A2);
+        role.setTextSize(10);
+        info.addView(name);
+        info.addView(role);
+        account.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        body.addView(account);
+
+        cardTitle("Account information");
+        addListRow("Email address",email,"");
+        addListRow("Employee / staff code",staffCode,"");
+        addListRow("Phone number",phone,"");
+        addListRow("Role / designation",designation,"");
+
+        JSONArray permissions=profile.optJSONArray("permissions");
+        StringBuilder access=new StringBuilder();
+        if("owner".equalsIgnoreCase(profile.optString("role"))){
+            access.append("Owner access");
+        }else if(permissions!=null&&permissions.length()>0){
+            for(int i=0;i<permissions.length();i++){
+                if(access.length()>0)access.append(" · ");
+                access.append(permissions.optString(i));
+            }
+        }else{
+            access.append("No module permissions are listed in the saved profile");
+        }
+        cardTitle("Assigned module access");
+        addListRow("Permissions",access.toString(),"Controlled by PRIME TRADE Owner");
+
+        Button settings=primaryButton("⚙  App settings");
+        settings.setOnClickListener(v->render("settings"));
+        body.addView(settings);
+    }
+
     private void renderNotifications() {
         heading("Notifications & activity","In-app sync alerts and recent changes saved in this workspace.");
         int pending=store.pendingCount();
@@ -571,9 +647,9 @@ public class NativeWorkspaceView extends LinearLayout {
     private void showModuleMenu() {
         String[] labels={"Dashboard","Customers","Products & Stock","Warehouse",
                 "Invoices / Cash Memos","Payments","Expenses","Reports",
-                "Supplier Management","Settings","Notifications"};
+                "Supplier Management","Profile","Settings","Notifications"};
         String[] pages={"dashboard","customers","products","warehouse",
-                "invoices","payments","expenses","reports","suppliers","settings","notifications"};
+                "invoices","payments","expenses","reports","suppliers","profile","settings","notifications"};
         new AlertDialog.Builder(activity)
                 .setTitle("PRIME TRADE modules")
                 .setItems(labels,(dialog,which)->render(pages[which]))
