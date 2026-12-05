@@ -35,7 +35,9 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class NativeWorkspaceView extends LinearLayout {
     public interface LedgerAction { void open(long customerId); }
@@ -266,7 +268,6 @@ public class NativeWorkspaceView extends LinearLayout {
         quick.addView(second,rowLp);
         body.addView(quick);
 
-        cardTitle("Recent activity");
         cardTitle("Recent invoices");
         addRecentRows(latestRows(invoices,5),"invoices","invoice_no","customer_name","total");
         cardTitle("Recent payments");
@@ -435,15 +436,48 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderReports() {
-        heading("Business snapshot","Calculated from the business data saved on this phone.");
-        JSONArray invoices=store.rows("invoices"),payments=store.rows("payments"),expenses=store.rows("expenses");
+        heading("Business snapshot","Collections, customer balances, expenses and stock valuation from the saved workspace.");
+        JSONArray invoices=store.rows("invoices");
+        JSONArray payments=store.rows("payments");
+        JSONArray expenses=store.rows("expenses");
+        JSONArray customers=store.rows("customers");
+        JSONArray products=store.rows("products");
+
+        double sales=sum(invoices,"total");
+        double collected=sum(payments,"amount");
+        double expenseTotal=sum(expenses,"amount");
+        double openingBalances=sum(customers,"opening_balance");
+        double customerReceivable=openingBalances+sales-collected;
+        double stockValue=0;
+        int lowStock=0;
+        for(int i=0;i<products.length();i++){
+            JSONObject product=products.optJSONObject(i);
+            if(product==null)continue;
+            double quantity=availableStock(product);
+            stockValue+=quantity*product.optDouble("purchase_price");
+            double threshold=product.optDouble("reorder_level");
+            if(threshold>0&&quantity<=threshold)lowStock++;
+        }
+
         metricGrid(new String[][]{
-                {"Total sales",money(sum(invoices,"total"))},
-                {"Payments",money(sum(payments,"amount"))},
-                {"Expenses",money(sum(expenses,"amount"))},
-                {"Invoices",String.valueOf(invoices.length())}
+                {"Invoice sales",allowed("cash_memos")?money(sales):"Restricted"},
+                {"Customer receipts",allowed("payments")?money(collected):"Restricted"},
+                {"Customer receivable",allowed("payments")&&allowed("customers")?money(customerReceivable):"Restricted"},
+                {"Recorded expenses",allowed("expenses")?money(expenseTotal):"Restricted"},
+                {"Stock at current purchase cost",(allowed("products")||allowed("warehouse"))?money(stockValue):"Restricted"},
+                {"Low-stock products",(allowed("products")||allowed("warehouse"))?String.valueOf(lowStock):"Restricted"}
         });
-        empty("This report includes locally cached records and offline entries. The Official database remains the source of truth after sync.");
+
+        TextView note=new TextView(activity);
+        note.setText("Cash movement (receipts less recorded expenses): "+
+                (allowed("payments")&&allowed("expenses")?money(collected-expenseTotal):"Restricted")+
+                "\nStock valuation uses current saved purchase prices. It is not historical cost of goods sold or a net-profit calculation. Offline entries remain provisional until Official confirms sync.");
+        note.setTextColor(MUTED);
+        note.setTextSize(10);
+        note.setLineSpacing(dp(3),1f);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin=dp(10);
+        body.addView(note,noteLp);
     }
 
     private JSONObject supplierSnapshot(){
@@ -962,6 +996,18 @@ public class NativeWorkspaceView extends LinearLayout {
         });
     }
 
+    private double queuedPaymentAmount(String invoiceNo) {
+        if(invoiceNo==null||invoiceNo.trim().isEmpty())return 0;
+        double reserved=0;
+        for(OfflineStore.Pending item:store.getPending()){
+            if(!"payments".equals(item.type))continue;
+            if(invoiceNo.equalsIgnoreCase(item.body.optString("invoice_no","").trim())){
+                reserved+=item.body.optDouble("amount",0);
+            }
+        }
+        return reserved;
+    }
+
     private void addPayment() {
         if(!allowed("payments")){Toast.makeText(activity,"Your Owner has not enabled Payments access.",Toast.LENGTH_LONG).show();return;}
         JSONArray savedInvoices=sortedNewestFirst(store.rows("invoices"),"invoices");
@@ -970,7 +1016,7 @@ public class NativeWorkspaceView extends LinearLayout {
         invoiceLabels.add("Account payment · no invoice link");
         for(int i=0;i<savedInvoices.length();i++){
             JSONObject invoice=savedInvoices.optJSONObject(i);if(invoice==null)continue;
-            double balance=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount"));
+            double balance=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount")-queuedPaymentAmount(invoice.optString("invoice_no")));
             if(balance>0){
                 unpaid.add(invoice);
                 invoiceLabels.add(invoice.optString("invoice_no","Invoice")+" · "+invoice.optString("customer_name","Customer")+" · Due "+money(balance));
@@ -991,7 +1037,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 if(position>0&&position<=unpaid.size()){
                     JSONObject invoice=unpaid.get(position-1);
                     customer.setText(invoice.optString("customer_name",""));
-                    double balance=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount"));
+                    double balance=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount")-queuedPaymentAmount(invoice.optString("invoice_no")));
                     amount.setText(String.valueOf(balance));
                 }
             }
@@ -1004,7 +1050,7 @@ public class NativeWorkspaceView extends LinearLayout {
             JSONObject linked=null;int selected=invoicePicker.getSelectedItemPosition();
             if(selected>0&&selected<=unpaid.size()){
                 linked=unpaid.get(selected-1);
-                double remaining=Math.max(0,linked.optDouble("total")-linked.optDouble("paid_amount"));
+                double remaining=Math.max(0,linked.optDouble("total")-linked.optDouble("paid_amount")-queuedPaymentAmount(linked.optString("invoice_no")));
                 if(a>remaining)throw new IllegalArgumentException("Payment cannot exceed the selected invoice balance of "+money(remaining)+".");
                 jsonPut(body,"invoice_no",linked.optString("invoice_no"));
                 jsonPut(body,"customer_name",linked.optString("customer_name",name));
@@ -1017,6 +1063,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addInvoiceLine(LinearLayout host,List<JSONObject> products,List<InvoiceLineInput> lines){
+        if(lines.size()>=100){
+            Toast.makeText(activity,"An invoice can contain up to 100 items.",Toast.LENGTH_LONG).show();
+            return;
+        }
         LinearLayout card=formBox();
         TextView heading=new TextView(activity);
         heading.setText("ITEM "+(lines.size()+1));
@@ -1074,6 +1124,8 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Create multi-item cash memo",box,"Save on phone",()->{
             String customerName=text(customer);if(customerName.isEmpty())throw new IllegalArgumentException("Customer / shop name is required.");
             JSONArray items=new JSONArray();double subtotal=0;
+            Map<Long,Double> requestedStock=new HashMap<>();
+            if(lines.isEmpty()||lines.size()>100)throw new IllegalArgumentException("An invoice must contain between 1 and 100 items.");
             for(InvoiceLineInput input:lines){
                 double q=decimal(input.quantity),rate=decimal(input.rate);
                 if(q<=0||rate<=0)throw new IllegalArgumentException("Every invoice item needs a quantity and sale rate greater than zero.");
@@ -1081,8 +1133,15 @@ public class NativeWorkspaceView extends LinearLayout {
                 JSONObject line=new JSONObject();
                 if(position>0&&position<=products.size()){
                     selected=products.get(position-1);
-                    if(q>availableStock(selected))throw new IllegalArgumentException("Not enough locally available stock for "+selected.optString("name")+".");
-                    jsonPut(line,"product_id",selected.optLong("id"));
+                    long selectedProductId=selected.optLong("id");
+                    double reserved=requestedStock.getOrDefault(selectedProductId,0d);
+                    double available=availableStock(selected);
+                    if(q+reserved>available+0.000001d){
+                        throw new IllegalArgumentException("Not enough locally available stock for "+selected.optString("name")+
+                                ". Required on this invoice: "+number(q+reserved)+", available: "+number(available)+".");
+                    }
+                    requestedStock.put(selectedProductId,reserved+q);
+                    jsonPut(line,"product_id",selectedProductId);
                     jsonPut(line,"product_name",selected.optString("name"));
                 }else{
                     String custom=text(input.customName);
