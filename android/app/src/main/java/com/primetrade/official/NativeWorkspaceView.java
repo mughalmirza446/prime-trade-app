@@ -227,6 +227,8 @@ public class NativeWorkspaceView extends LinearLayout {
         if(failed>0)line += " · " + failed + " need attention";
         line += "\n" + store.latestSyncLabel();
         if(failed>0)line += "\n" + (store.lastError()==null?"A queued record needs attention.":store.lastError());
+        String integrity=store.integrityWarning();
+        if(integrity!=null)line += "\nDATA INTEGRITY WARNING · "+integrity;
         status.setText(line);
     }
 
@@ -279,7 +281,9 @@ public class NativeWorkspaceView extends LinearLayout {
         if(cm==null)return false;
         android.net.Network network=cm.getActiveNetwork();
         android.net.NetworkCapabilities caps=network==null?null:cm.getNetworkCapabilities(network);
-        return caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        return caps!=null
+                && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     private JSONObject currentStaffProfile() {
@@ -1099,13 +1103,47 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderSettings() {
-        heading("My PRIME TRADE app","Offline-first mobile workspace");
-        addListRow("Automatic sync","Android sends pending records when a network is available. Failed records remain saved until you retry or resolve them.","");
-        addListRow("Encrypted local storage","Offline business records are encrypted using a key held by Android Keystore and stored inside this app's private area.","");
-        addListRow("Data control","The offline queue is not cleared until Official accepts the record. Sign-out is blocked while records are waiting.","");
+        heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
+
+        int integrityCount=store.integrityIssueCount();
+        addListRow("Local data integrity",
+                integrityCount==0
+                        ?"No local encryption or cache-integrity exceptions have been recorded by this app."
+                        :"The app recorded "+integrityCount+" integrity warning(s). Affected encrypted records are retained and excluded from sync until recovery.",
+                integrityCount==0?"NO RECORDED ISSUES":"REVIEW REQUIRED");
+        addListRow("Automatic sync & outbox",
+                "Pending business entries stay in the encrypted local outbox. A record is removed from that queue only after a valid server acknowledgement. Corrupt entries are quarantined, not auto-retried.",
+                store.pendingCount()+" pending · "+store.failedCount()+" needing attention");
+        addListRow("Encrypted credentials",
+                "Sign-in session data is encrypted with AES-GCM using a non-exportable Android Keystore key. Android device lock / biometric verification protects app access.",
+                "ANDROID KEYSTORE");
+        addListRow("Encrypted offline records",
+                "Cached business payloads, pending invoice/payment bodies, local rows and sync error details are encrypted with AES-256-GCM. The SQLite database keeps only operational metadata outside those encrypted payload columns.",
+                "AES-256-GCM");
+        addListRow("Network protection",
+                "Official API calls require the exact PRIME TRADE HTTPS host, system-trusted TLS certificates and validated internet. Redirects are blocked so session headers cannot be forwarded to another host. Cleartext HTTP and mixed content are blocked.",
+                "HTTPS ONLY");
+        addListRow("Authentication bridge",
+                "The visible login is native Android. The hidden WebView is limited to the exact Official authentication page, main-frame origin-checked messages, no file/content access, no geolocation and Safe Browsing where Android supports it.",
+                "ORIGIN RESTRICTED");
+        addListRow("Screen & app switching",
+                "The app uses Android's secure-window flag to block screenshots / screen recording and re-locks after the app has remained in the background for 15 seconds.",
+                "SCREEN PROTECTED");
+
         cardTitle("Device protection & privacy");
-        addListRow("Google Play Protect","Keep Play Protect enabled. Android checks apps and can warn, disable or remove harmful apps. PRIME TRADE is not a phone-wide antivirus and cannot scan or remove malware from other apps.","");
-        addListRow("App permissions","This native Android app uses internet, network status and biometric unlock only. It does not request GPS/location, camera, contacts, SMS, microphone or all-files access.","");
+        addListRow("Google Play Protect",
+                "Keep Google Play Protect enabled. It checks installed apps for harmful behaviour. PRIME TRADE does not claim to scan or remove malware from other apps on your phone.",
+                "");
+        addListRow("App permissions",
+                "Only internet, network status and biometric unlock are requested. No GPS/location, camera, contacts, SMS, phone, microphone, overlay or all-files permission is requested.",
+                "MINIMAL PERMISSIONS");
+        addListRow("Backup & recovery",
+                "Android cloud backup and device transfer are disabled for this app so the private local cache / outbox is not copied into consumer backups. Official server backups remain the recovery source for records already synced.",
+                "DEVICE BACKUP OFF");
+        addListRow("Updates & vulnerability checks",
+                "Builds run static mobile analysis, Android lint, unit / emulator tests, dependency and secret scans, malware-signature scanning, APK signature and package checks. Keep Android System WebView and PRIME TRADE updated.",
+                "AUTOMATED CI CHECKS");
+
         Button security=actionButton("Open Android security settings");
         security.setOnClickListener(v->{
             try {
