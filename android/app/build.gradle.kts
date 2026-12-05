@@ -16,8 +16,8 @@ android {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.1.2"
+        versionCode = 14
+        versionName = "1.1.3"
     }
     buildTypes {
         debug {

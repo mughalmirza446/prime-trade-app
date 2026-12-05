@@ -146,7 +146,6 @@ public class SyncWorker extends Worker {
         connection.setRequestProperty("Accept", "application/json");
         connection.setRequestProperty("Cookie", cookie);
         connection.setRequestProperty("x-pt-session", session);
-        connection.setRequestProperty("User-Agent", "PRIME-TRADE-Android/Offline-1.0");
         if (body != null) {
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
