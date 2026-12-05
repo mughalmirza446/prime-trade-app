@@ -405,7 +405,7 @@ public class NativeWorkspaceView extends LinearLayout {
             }
         });
         body.addView(security);
-        Button online=primaryButton("Open online PRIME TRADE / sign in again");
+        Button online=primaryButton("Open secure native sign-in");
         online.setOnClickListener(v->onlineAction.run());body.addView(online);
         Button signOut=actionButton("Sign out on this phone");
         signOut.setOnClickListener(v->signOutAction.run());body.addView(signOut);
