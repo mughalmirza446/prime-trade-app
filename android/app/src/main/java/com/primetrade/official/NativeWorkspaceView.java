@@ -1148,6 +1148,17 @@ public class NativeWorkspaceView extends LinearLayout {
         try{return new JSONObject(source.toString());}catch(JSONException e){throw new IllegalStateException("Could not copy the offline record.",e);}
     }
     private String text(EditText field){return field.getText()==null?"":field.getText().toString().trim();}
+    private int integer(EditText field){
+        String value=text(field);
+        if(value.isEmpty())return 0;
+        try{
+            int parsed=Integer.parseInt(value);
+            if(parsed<0||parsed>365)throw new NumberFormatException("out of range");
+            return parsed;
+        }catch(Exception error){
+            throw new IllegalArgumentException("Enter a whole number from 0 to 365.");
+        }
+    }
     private double decimal(EditText field){
         String v=text(field);
         if(v.isEmpty())return 0;
