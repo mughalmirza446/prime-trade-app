@@ -38,6 +38,7 @@ import java.util.Collections;
 import java.util.List;
 
 public class NativeWorkspaceView extends LinearLayout {
+    public interface LedgerAction { void open(long customerId); }
     private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
     private final FragmentActivity activity;
     private final OfflineStore store;
@@ -45,6 +46,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final Runnable retryAction;
     private final Runnable onlineAction;
     private final Runnable signOutAction;
+    private final LedgerAction ledgerAction;
     private final TextView status;
     private final LinearLayout body;
     private String section="dashboard";
@@ -59,7 +61,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
-                               Runnable retryAction, Runnable onlineAction, Runnable signOutAction) {
+                               Runnable retryAction, Runnable onlineAction, Runnable signOutAction, LedgerAction ledgerAction) {
         super(activity);
         this.activity=activity;
         this.store=store;
@@ -67,6 +69,7 @@ public class NativeWorkspaceView extends LinearLayout {
         this.retryAction=retryAction;
         this.onlineAction=onlineAction;
         this.signOutAction=signOutAction;
+        this.ledgerAction=ledgerAction;
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
         setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -123,7 +126,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         switch(section) {
             case "invoices": renderInvoices(); break;
-            case "customers": renderList("customers","Customers","name","phone",()->addCustomer()); break;
+            case "customers": renderCustomers(); break;
             case "products": renderProducts(); break;
             case "payments": renderList("payments","Payments","customer_name","amount",()->addPayment()); break;
             case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
@@ -333,6 +336,34 @@ public class NativeWorkspaceView extends LinearLayout {
         if(row>=root.getChildCount())return;
         LinearLayout r=(LinearLayout)root.getChildAt(row);
         r.getChildAt(col).setOnClickListener(v->click.run());
+    }
+
+    private void renderCustomers() {
+        heading("Customer book","Saved customers and their account statements. Ledger details are loaded from the secure Official workspace.");
+        Button add=primaryButton("＋  Add customer");
+        add.setOnClickListener(v->addCustomer());
+        body.addView(add);
+        cardTitle("Customer accounts");
+        JSONArray rows=sortedNewestFirst(store.rows("customers"),"customers");
+        for(int i=0;i<rows.length();i++){
+            JSONObject customer=rows.optJSONObject(i);if(customer==null)continue;
+            LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
+            card.setPadding(dp(12),dp(11),dp(12),dp(10));
+            card.setBackground(outlined(Color.WHITE,13,0xFFE6E4DF));card.setElevation(dp(1));
+            TextView name=new TextView(activity);name.setText(customer.optString("name","Customer"));name.setTextColor(NAVY);name.setTextSize(13);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(name);
+            TextView detail=new TextView(activity);detail.setText(customer.optString("phone","No phone")+(customer.optString("email","").isEmpty()?"":" · "+customer.optString("email"))+"\nOpening balance: "+money(customer.optDouble("opening_balance")));detail.setTextColor(MUTED);detail.setTextSize(10);
+            LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);detailLp.topMargin=dp(4);card.addView(detail,detailLp);
+            if(allowed("payments")){
+                Button ledger=smallButton("View complete customer ledger");
+                ledger.setOnClickListener(v->ledgerAction.open(customer.optLong("id")));
+                LinearLayout.LayoutParams buttonLp=new LinearLayout.LayoutParams(-1,dp(40));buttonLp.topMargin=dp(8);card.addView(ledger,buttonLp);
+            }else{
+                TextView restricted=new TextView(activity);restricted.setText("Payments permission is needed to view financial ledger details.");restricted.setTextColor(MUTED);restricted.setTextSize(9);
+                LinearLayout.LayoutParams restrictedLp=new LinearLayout.LayoutParams(-1,-2);restrictedLp.topMargin=dp(7);card.addView(restricted,restrictedLp);
+            }
+            LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(8);body.addView(card,cardLp);
+        }
+        if(rows.length()==0)empty("No customer records are cached yet. Connect once to load the customer book.");
     }
 
     private void renderInvoices() {
