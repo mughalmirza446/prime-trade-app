@@ -221,12 +221,14 @@ public class NativeWorkspaceView extends LinearLayout {
         if(status==null)return;
         int pending=store.pendingCount(),failed=store.failedCount();
         String line=androidOnline()
-                ? "Internet available"
+                ? "Internet validated"
                 : "OFFLINE MODE · Your entries are saved on this phone";
-        line += " · " + pending + " pending";
-        if(failed>0)line += " · " + failed + " need attention";
+        if(pending<0)line += " · LOCAL QUEUE STATUS UNKNOWN — DO NOT SIGN OUT OR CLEAR APP DATA";
+        else line += " · " + pending + " saved / pending record(s)";
+        if(failed<0)line += " · Error status could not be verified";
+        else if(failed>0)line += " · " + failed + " need attention";
         line += "\n" + store.latestSyncLabel();
-        if(failed>0)line += "\n" + (store.lastError()==null?"A queued record needs attention.":store.lastError());
+        if(failed!=0)line += "\n" + (store.lastError()==null?"A queued record needs attention.":store.lastError());
         String integrity=store.integrityWarning();
         if(integrity!=null)line += "\nDATA INTEGRITY WARNING · "+integrity;
         status.setText(line);
@@ -572,10 +574,14 @@ public class NativeWorkspaceView extends LinearLayout {
         heading("Notifications & activity","In-app sync alerts and recent changes saved in this workspace.");
         int pending=store.pendingCount();
         int failed=store.failedCount();
-        if(failed>0){
+        if(pending<0||failed<0){
+            addListRow("Local queue status could not be verified",
+                    "Do not sign out, clear app data or uninstall PRIME TRADE. Saved records have not been deliberately deleted. Keep this installation intact and contact support for recovery.",
+                    "PROTECT LOCAL DATA");
+        }else if(failed>0){
             addListRow("Sync needs attention",
                     store.lastError()==null?"One or more queued records need attention.":store.lastError(),
-                    failed+" failed record(s)");
+                    failed+" failed / quarantined record(s)");
         }else if(pending>0){
             addListRow("Records waiting to sync",
                     pending+" saved record(s) are encrypted on this device and will sync when the connection is available.",
