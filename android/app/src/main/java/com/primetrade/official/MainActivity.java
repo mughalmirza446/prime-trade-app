@@ -22,7 +22,6 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -49,8 +48,13 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executor;
 import org.json.JSONArray;
@@ -293,6 +297,52 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private void installSecureWebBridge(){
+        // WebMessageListener restricts the native bridge to the exact Official origin.
+        // Only the main frame is allowed to send session/bootstrap messages.
+        if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+                || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
+            android.util.Log.e("PRIME TRADE","This Android System WebView is too old for the origin-restricted native bridge.");
+            Toast.makeText(this,"Please update Android System WebView or Chrome to use secure offline mode. Online browser access remains available.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        final java.util.Set<String> trustedOrigins=Collections.singleton("https://"+HOST);
+        final Bridge bridge=new Bridge();
+        WebViewCompat.addWebMessageListener(web,"PTNativePort",trustedOrigins,
+                new WebViewCompat.WebMessageListener(){
+                    @Override public void onPostMessage(WebView view, WebMessageCompat message,
+                            Uri sourceOrigin, boolean isMainFrame, JavaScriptReplyProxy replyProxy){
+                        if(!isMainFrame||sourceOrigin==null
+                                || !"https".equalsIgnoreCase(sourceOrigin.getScheme())
+                                || !HOST.equalsIgnoreCase(sourceOrigin.getHost())
+                                || (sourceOrigin.getPort()!=-1&&sourceOrigin.getPort()!=443)
+                                || message==null||message.getData()==null
+                                || message.getData().length()>8_000_000){
+                            android.util.Log.w("PRIME TRADE","Rejected an untrusted or oversized WebView bridge message.");
+                            return;
+                        }
+                        bridge.handleMessage(message.getData());
+                    }
+                });
+        constBridgeScript(trustedOrigins);
+    }
+
+    private void constBridgeScript(java.util.Set<String> trustedOrigins){
+        String script="(function(){"+
+                "if(window.top!==window)return;"+
+                "var p=window.PTNativePort;"+
+                "if(!p||typeof p.postMessage!=='function')return;"+
+                "function send(action,value){try{p.postMessage(JSON.stringify({action:action,value:value}));}catch(e){}}"+
+                "window.PTNativeNav=Object.freeze({"+
+                "onAuthenticated:function(v){send('authenticated',String(v||''));},"+
+                "onBootstrapData:function(v){send('bootstrap',String(v||'{}'));},"+
+                "onSectionChanged:function(v){send('section',String(v||''));},"+
+                "onNavigationBlocked:function(v){send('blocked',String(v||''));}"+
+                "});"+
+                "})();";
+        WebViewCompat.addDocumentStartJavaScript(web,script,trustedOrigins);
+    }
+
     private void setupWeb(ProgressBar progress){
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -313,7 +363,7 @@ public class MainActivity extends FragmentActivity {
         s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.1.2");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
-        web.addJavascriptInterface(new Bridge(),"PTNativeNav");
+        installSecureWebBridge();
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
                 Uri u=req.getUrl();
@@ -780,10 +830,24 @@ public class MainActivity extends FragmentActivity {
     }
 
     private class Bridge{
-        @JavascriptInterface public void onAuthenticated(String sessionKey){
+        void handleMessage(String raw){
+            try{
+                JSONObject message=new JSONObject(raw);
+                String action=message.optString("action","");
+                String value=message.optString("value","");
+                if("authenticated".equals(action))onAuthenticated(value);
+                else if("bootstrap".equals(action))onBootstrapData(value);
+                else if("section".equals(action))onSectionChanged(value);
+                else if("blocked".equals(action))onNavigationBlocked(value);
+                else android.util.Log.w("PRIME TRADE","Ignored an unknown native bridge action.");
+            }catch(Exception e){android.util.Log.w("PRIME TRADE","Rejected an invalid native bridge message.",e);}
+        }
+        private void onAuthenticated(String sessionKey){
+            if(sessionKey==null||sessionKey.length()<12||sessionKey.length()>100)return;
             runOnUiThread(()->{
                 try{
                     String cookie=CookieManager.getInstance().getCookie(URL);
+                    if(cookie==null||cookie.length()<8)throw new IllegalStateException("The signed-in browser session is missing.");
                     AuthVault.save(MainActivity.this,sessionKey,cookie);
                     CookieManager.getInstance().flush();
                     SyncWork.schedulePeriodic(MainActivity.this);
@@ -793,7 +857,8 @@ public class MainActivity extends FragmentActivity {
                 }
             });
         }
-        @JavascriptInterface public void onBootstrapData(String json){
+        private void onBootstrapData(String json){
+            if(json==null||json.length()>8_000_000)return;
             try{
                 JSONObject data=new JSONObject(json);
                 JSONObject records=data.optJSONObject("data");
@@ -807,10 +872,10 @@ public class MainActivity extends FragmentActivity {
                 JSONObject staff=new JSONObject();staff.put("profile",data.optJSONObject("staff"));offlineStore.saveCache("staff_profile",staff);
             }catch(Exception e){android.util.Log.w("PRIME TRADE","Offline first snapshot could not be saved",e);}
         }
-        @JavascriptInterface public void onSectionChanged(String s){
-            runOnUiThread(()->select("dashboard".equals(s)?0:"invoices".equals(s)?1:"products".equals(s)||"warehouse".equals(s)?2:3));
+        private void onSectionChanged(String section){
+            runOnUiThread(()->select("dashboard".equals(section)?0:"invoices".equals(section)?1:"products".equals(section)||"warehouse".equals(section)?2:3));
         }
-        @JavascriptInterface public void onNavigationBlocked(String section){
+        private void onNavigationBlocked(String section){
             runOnUiThread(()->Toast.makeText(MainActivity.this,
                 "Owner permission required for "+("stock".equals(section)?"Products / Warehouse":section)+".",
                 Toast.LENGTH_LONG).show());

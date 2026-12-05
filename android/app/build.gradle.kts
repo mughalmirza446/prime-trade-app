@@ -16,8 +16,8 @@ android {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.1.3"
+        versionCode = 15
+        versionName = "1.1.4"
     }
     buildTypes {
         debug {
@@ -107,5 +107,6 @@ tasks.named("preBuild").configure {
 dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.work:work-runtime:2.10.1")
+    implementation("androidx.webkit:webkit:1.18.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }
