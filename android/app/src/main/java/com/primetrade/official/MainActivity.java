@@ -16,6 +16,7 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -81,6 +82,7 @@ public class MainActivity extends FragmentActivity {
     private boolean nativeMode=false;
     private String nativeSection="dashboard";
     private boolean syncObserverReady=false;
+    private long backgroundedAtElapsed=0L;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -361,7 +363,7 @@ public class MainActivity extends FragmentActivity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.1.2");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.1.7");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         installSecureWebBridge();
@@ -771,14 +773,25 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
-    // Backgrounding or refreshing the app does not re-lock it.
-    // A fresh Activity launch (after the app was fully closed) shows the lock overlay in onCreate.
+    // Re-lock after the app has stayed outside the foreground for 15 seconds.
+    // Authentication system UI is excluded so biometric / device-PIN prompts
+    // do not cause a re-lock loop.
     @Override protected void onPause(){
+        if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
+            backgroundedAtElapsed=SystemClock.elapsedRealtime();
+        }
         super.onPause();
     }
 
     @Override protected void onResume(){
         super.onResume();
+        if(backgroundedAtElapsed>0L){
+            long awayFor=SystemClock.elapsedRealtime()-backgroundedAtElapsed;
+            backgroundedAtElapsed=0L;
+            if(awayFor>=15_000L&&lockEnabled&&!locked&&!lockPromptInFlight&&!credentialFallbackInFlight){
+                engageLock(true);
+            }
+        }
         if(nativeMode){
             if(internet())SyncWork.enqueueNow(this);
             if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);

@@ -34,6 +34,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class NativeWorkspaceView extends LinearLayout {
@@ -190,8 +191,11 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderDashboard() {
         heading("Business overview","Good morning · Here is your PRIME TRADE snapshot");
-        JSONArray invoices=store.rows("invoices"),customers=store.rows("customers"),products=store.rows("products"),
-                payments=store.rows("payments"),expenses=store.rows("expenses");
+        JSONArray invoices=sortedNewestFirst(store.rows("invoices"),"invoices");
+        JSONArray customers=sortedNewestFirst(store.rows("customers"),"customers");
+        JSONArray products=store.rows("products");
+        JSONArray payments=sortedNewestFirst(store.rows("payments"),"payments");
+        JSONArray expenses=sortedNewestFirst(store.rows("expenses"),"expenses");
         String day=today();
         double salesToday=0,receivables=0;
         int ordersToday=0,stockAlerts=0;
@@ -245,9 +249,9 @@ public class NativeWorkspaceView extends LinearLayout {
 
         cardTitle("Recent activity");
         cardTitle("Recent invoices");
-        addRecentRows(latestRows(invoices,5),"invoice_no","customer_name","total");
+        addRecentRows(latestRows(invoices,5),"invoices","invoice_no","customer_name","total");
         cardTitle("Recent payments");
-        addRecentRows(latestRows(payments,5),"customer_name","method","amount");
+        addRecentRows(latestRows(payments,5),"payments","customer_name","method","amount");
 
         cardTitle("Browse your records");
         LinearLayout browse=new LinearLayout(activity);
@@ -281,11 +285,38 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private JSONArray latestRows(JSONArray source,int limit) {
         JSONArray result=new JSONArray();
-        int start=Math.max(0,source.length()-limit);
-        for(int i=start;i<source.length();i++){
+        int end=Math.min(source.length(),Math.max(0,limit));
+        for(int i=0;i<end;i++){
             JSONObject row=source.optJSONObject(i);
             if(row!=null)result.put(row);
         }
+        return result;
+    }
+
+    private String rowDate(JSONObject row,String type) {
+        String field;
+        switch(type){
+            case "invoices": field="invoice_date"; break;
+            case "payments": field="payment_date"; break;
+            case "expenses": field="expense_date"; break;
+            case "stock": field="movement_date"; break;
+            default: field="created_at"; break;
+        }
+        String value=row.optString(field,"");
+        if(value.isEmpty())value=row.optString("created_at","");
+        if(value.isEmpty())value=row.optString("id","");
+        return value;
+    }
+
+    private JSONArray sortedNewestFirst(JSONArray source,String type) {
+        List<JSONObject> rows=new ArrayList<>();
+        for(int i=0;i<source.length();i++){
+            JSONObject row=source.optJSONObject(i);
+            if(row!=null)rows.add(row);
+        }
+        Collections.sort(rows,(a,b)->rowDate(b,type).compareTo(rowDate(a,type)));
+        JSONArray result=new JSONArray();
+        for(JSONObject row:rows)result.put(row);
         return result;
     }
 
@@ -300,7 +331,7 @@ public class NativeWorkspaceView extends LinearLayout {
         Button add=primaryButton("＋  Create new cash memo");add.setOnClickListener(v->addInvoice());
         body.addView(add);
         cardTitle("Invoices");
-        addRecentRows(store.rows("invoices"),"invoice_no","customer_name","total");
+        addRecentRows(sortedNewestFirst(store.rows("invoices"),"invoices"),"invoices","invoice_no","customer_name","total");
     }
 
     private void renderProducts() {
@@ -328,15 +359,15 @@ public class NativeWorkspaceView extends LinearLayout {
             addListRow(row.optString("name","Product"),"Available: "+number(row.optDouble("stock_quantity"))+" "+row.optString("unit","piece"),pendingLabel(row));
         }
         cardTitle("Recent movements");
-        addRecentRows(store.rows("stock"),"product_name","movement_type","quantity");
+        addRecentRows(sortedNewestFirst(store.rows("stock"),"stock"),"stock","product_name","movement_type","quantity");
     }
 
     private void renderList(String type,String title,String first,String second,Runnable add) {
         heading(title,"Records are kept on the phone until a connection is available.");
         Button button=primaryButton("＋  Add new");button.setOnClickListener(v->add.run());body.addView(button);
         cardTitle("Saved "+title.toLowerCase());
-        JSONArray rows=store.rows(type);
-        for(int i=rows.length()-1;i>=0;i--){
+        JSONArray rows=sortedNewestFirst(store.rows(type),type);
+        for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String value=row.optString(second,"");
             if("amount".equals(second))value=money(row.optDouble(second));
@@ -380,13 +411,13 @@ public class NativeWorkspaceView extends LinearLayout {
         signOut.setOnClickListener(v->signOutAction.run());body.addView(signOut);
     }
 
-    private void addRecentRows(JSONArray rows,String titleField,String subField,String amountField) {
-        for(int i=rows.length()-1;i>=0;i--){
+    private void addRecentRows(JSONArray rows,String type,String titleField,String subField,String amountField) {
+        for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String sub=row.optString(subField,"");
             String amount=row.optString(amountField,"");
             if("total".equals(amountField)||"amount".equals(amountField))amount=money(row.optDouble(amountField));
-            addListRow(row.optString(titleField,"Record"),sub+" · "+amount+" · "+dateOf(row,"invoices"),pendingLabel(row));
+            addListRow(row.optString(titleField,"Record"),sub+" · "+amount+" · "+dateOf(row,type),pendingLabel(row));
         }
         if(rows.length()==0)empty("No records available offline yet. Connect once to download your workspace data.");
     }
@@ -474,8 +505,8 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private String dateOf(JSONObject row,String type) {
-        String value=row.optString("created_at",row.optString("invoice_date",row.optString("payment_date",row.optString("expense_date",row.optString("movement_date","")))));
-        return value.length()>=10?value.substring(0,10):"";
+        String value=rowDate(row,type);
+        return value.length()>=10?value.substring(0,10):value;
     }
 
     private double sum(JSONArray rows,String field) {
@@ -703,7 +734,17 @@ public class NativeWorkspaceView extends LinearLayout {
         try{return new JSONObject(source.toString());}catch(JSONException e){throw new IllegalStateException("Could not copy the offline record.",e);}
     }
     private String text(EditText field){return field.getText()==null?"":field.getText().toString().trim();}
-    private double decimal(EditText field){String v=text(field);if(v.isEmpty())return 0;try{return Double.parseDouble(v);}catch(Exception e){return 0;}}
+    private double decimal(EditText field){
+        String v=text(field);
+        if(v.isEmpty())return 0;
+        try{
+            double value=Double.parseDouble(v);
+            if(!Double.isFinite(value)||value<0)throw new NumberFormatException("out of range");
+            return value;
+        }catch(Exception e){
+            throw new IllegalArgumentException("Enter a valid number zero or greater.");
+        }
+    }
     private String today(){SimpleDateFormat f=dateFormat();return f.format(new Date());}
     private String dateAfterDays(int days){Calendar c=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));c.add(Calendar.DAY_OF_YEAR,days);return dateFormat().format(c.getTime());}
     private SimpleDateFormat dateFormat(){SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd",Locale.US);f.setLenient(false);f.setTimeZone(TimeZone.getTimeZone("Asia/Karachi"));return f;}
