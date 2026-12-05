@@ -67,6 +67,13 @@ jobs:
         working-directory: android
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
+      - name: Scan APK for known malware signatures with ClamAV
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+          sudo freshclam
+          clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/debug/app-debug.apk
+
       - name: Verify APK signature, package metadata and archive integrity
         working-directory: android
         run: |
