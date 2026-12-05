@@ -103,6 +103,9 @@ public final class OfflineStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().query("api_cache", new String[]{"updated_at"},
                 "cache_key=?", new String[]{key}, null, null, null, "1")) {
             return c.moveToFirst() ? c.getLong(0) : 0L;
+        } catch (Exception error) {
+            recordIntegrityIssue("cache_timestamp_" + key);
+            return 0L;
         }
     }
 
@@ -252,6 +255,9 @@ public final class OfflineStore extends SQLiteOpenHelper {
     public int pendingCount() {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM pending_mutations", null)) {
             return c.moveToFirst() ? c.getInt(0) : 0;
+        } catch (Exception error) {
+            recordIntegrityIssue("pending_count");
+            return -1;
         }
     }
 
@@ -259,6 +265,9 @@ public final class OfflineStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT COUNT(*) FROM pending_mutations WHERE status IN ('failed','corrupt')", null)) {
             return c.moveToFirst() ? c.getInt(0) : 0;
+        } catch (Exception error) {
+            recordIntegrityIssue("failed_count");
+            return -1;
         }
     }
 
@@ -401,11 +410,16 @@ public final class OfflineStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT COUNT(*) FROM local_meta WHERE meta_key GLOB 'integrity_issue_*'", null)) {
             return c.moveToFirst() ? c.getInt(0) : 0;
+        } catch (Exception error) {
+            return -1;
         }
     }
 
     public String integrityWarning() {
         int count = integrityIssueCount();
+        if (count < 0) {
+            return "The local database could not be fully checked. Do not clear app storage or uninstall; contact support before recovery.";
+        }
         if (count == 0) return null;
         return count + " local data integrity warning(s) recorded. Affected encrypted data was kept on this phone and excluded from sync until recovery.";
     }
