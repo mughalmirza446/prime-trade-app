@@ -1987,22 +1987,51 @@ public class NativeWorkspaceView extends LinearLayout {
     private void heading(String title,String subtitle) {
         TextView kicker=new TextView(activity);
         kicker.setText("PRIME TRADE  /  BUSINESS WORKSPACE");
-        kicker.setTextColor(0xFF9B793E);kicker.setTextSize(8);kicker.setLetterSpacing(.14f);
+        kicker.setTextColor(0xFF9B793E);
+        kicker.setTextSize(8);
+        kicker.setLetterSpacing(.15f);
         kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(-1,-2);kp.bottomMargin=dp(4);body.addView(kicker,kp);
-        TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(22);h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.bottomMargin=dp(4);body.addView(h,hp);
-        TextView s=new TextView(activity);s.setText(subtitle);s.setTextColor(MUTED);s.setTextSize(11);
-        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=dp(14);body.addView(s,sp);
+        LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(-1,-2);
+        kp.bottomMargin=dp(6);
+        body.addView(kicker,kp);
+        TextView h=new TextView(activity);
+        h.setText(title);
+        h.setTextColor(NAVY);
+        h.setTextSize(23);
+        h.setLetterSpacing(-.015f);
+        h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
+        hp.bottomMargin=dp(5);
+        body.addView(h,hp);
+        TextView s=new TextView(activity);
+        s.setText(subtitle);
+        s.setTextColor(MUTED);
+        s.setTextSize(11);
+        s.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);
+        sp.bottomMargin=dp(16);
+        body.addView(s,sp);
     }
 
     private void cardTitle(String text) {
-        LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
-        View accent=new View(activity);accent.setBackground(round(GOLD,3));
-        row.addView(accent,new LinearLayout.LayoutParams(dp(4),dp(19)));
-        TextView title=new TextView(activity);title.setText(text);title.setTextColor(NAVY);title.setTextSize(14);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);titleLp.leftMargin=dp(8);row.addView(title,titleLp);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);lp.bottomMargin=dp(8);body.addView(row,lp);
+        LinearLayout row=new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        View accent=new View(activity);
+        accent.setBackground(gradient(0xFFD9B36D,0xFF42A6A7,4,0));
+        row.addView(accent,new LinearLayout.LayoutParams(dp(4),dp(20)));
+        TextView title=new TextView(activity);
+        title.setText(text);
+        title.setTextColor(NAVY);
+        title.setTextSize(14);
+        title.setLetterSpacing(.005f);
+        title.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);
+        titleLp.leftMargin=dp(9);
+        row.addView(title,titleLp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(15);
+        lp.bottomMargin=dp(9);
+        body.addView(row,lp);
     }
 
     private void metricGrid(String[][] metrics) {
@@ -2044,18 +2073,40 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private LinearLayout addListRowTo(LinearLayout parent,String title,String subtitle,String state,String index) {
-        LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
+        LinearLayout card=new LinearLayout(activity);
+        card.setOrientation(VERTICAL);
         card.setTag(index==null?"":index);
-        card.setPadding(dp(12),dp(10),dp(12),dp(10));
-        card.setBackground(outlined(Color.WHITE,13,0xFFE6E4DF));card.setElevation(dp(1));
-        TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(12);h.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(h);
-        TextView s=new TextView(activity);s.setText(subtitle);s.setTextColor(MUTED);s.setTextSize(10);
-        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);slp.topMargin=dp(4);card.addView(s,slp);
+        card.setPadding(dp(13),dp(12),dp(13),dp(12));
+        card.setBackground(gradient(Color.WHITE,0xFFFAFBFC,13,0xFFE1E7ED));
+        card.setElevation(dp(1));
+        TextView h=new TextView(activity);
+        h.setText(title);
+        h.setTextColor(NAVY);
+        h.setTextSize(12);
+        h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        card.addView(h);
+        TextView s=new TextView(activity);
+        s.setText(subtitle);
+        s.setTextColor(MUTED);
+        s.setTextSize(10);
+        s.setLineSpacing(dp(1),1f);
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);
+        slp.topMargin=dp(5);
+        card.addView(s,slp);
         if(state!=null&&!state.isEmpty()){
-            TextView st=new TextView(activity);st.setText(state);st.setTextColor(state.startsWith("SYNC ERROR")?0xFFAD443C:0xFF8D6B32);st.setTextSize(9);st.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-            LinearLayout.LayoutParams stLp=new LinearLayout.LayoutParams(-1,-2);stLp.topMargin=dp(5);card.addView(st,stLp);
+            TextView st=new TextView(activity);
+            st.setText(state);
+            st.setTextColor(state.startsWith("SYNC ERROR")||state.contains("FAILED")?0xFFAD443C:0xFF8D6B32);
+            st.setTextSize(8);
+            st.setLetterSpacing(.04f);
+            st.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            LinearLayout.LayoutParams stLp=new LinearLayout.LayoutParams(-1,-2);
+            stLp.topMargin=dp(6);
+            card.addView(st,stLp);
         }
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(card,lp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(8);
+        parent.addView(card,lp);
         return card;
     }
 
@@ -2070,14 +2121,17 @@ public class NativeWorkspaceView extends LinearLayout {
     private LinearLayout searchableResults(String hint) {
         EditText search=new EditText(activity);
         search.setSingleLine(true);
-        search.setTextSize(13);
+        search.setTextSize(12);
         search.setHint(hint);
         search.setContentDescription(hint);
+        search.setHintTextColor(0xFF8996A3);
+        search.setTextColor(NAVY);
+        search.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
         search.setInputType(InputType.TYPE_CLASS_TEXT);
-        search.setPadding(dp(13),dp(7),dp(13),dp(7));
-        search.setBackground(outlined(Color.WHITE,12,0xFFDCE3EC));
-        LinearLayout.LayoutParams searchLp=new LinearLayout.LayoutParams(-1,dp(48));
-        searchLp.bottomMargin=dp(9);
+        search.setPadding(dp(14),dp(7),dp(14),dp(7));
+        search.setBackground(gradient(Color.WHITE,0xFFFBFCFD,12,0xFFDCE4EC));
+        LinearLayout.LayoutParams searchLp=new LinearLayout.LayoutParams(-1,dp(47));
+        searchLp.bottomMargin=dp(10);
         body.addView(search,searchLp);
 
         LinearLayout results=new LinearLayout(activity);
@@ -2169,24 +2223,56 @@ public class NativeWorkspaceView extends LinearLayout {
     private String number(double value){return String.format(java.util.Locale.US,"%,.3f",value).replaceAll("\\.?0+$","");}
 
     private Button primaryButton(String label){
-        Button b=actionButton(label);b.setTextColor(NAVY);b.setTextSize(12);
-        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        b.setBackground(gradient(0xFFE9CA8A,0xFFD0A45D,13,0xFFEFD9AA));
-        b.setElevation(dp(2));b.setPadding(dp(14),0,dp(14),0);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(49));lp.bottomMargin=dp(9);b.setLayoutParams(lp);return b;
+        Button b=actionButton(label);
+        b.setTextColor(NAVY);
+        b.setTextSize(11);
+        b.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        b.setBackground(gradient(0xFFF0D59F,0xFFD1A45D,13,0xFFE8C985));
+        b.setElevation(dp(2));
+        b.setPadding(dp(14),0,dp(14),0);
+        b.setMinHeight(dp(46));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(49));
+        lp.bottomMargin=dp(9);
+        b.setLayoutParams(lp);
+        return b;
     }
     private Button actionButton(String label){
-        Button b=new Button(activity);b.setText(label);b.setTextSize(11);b.setAllCaps(false);
-        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setTextColor(NAVY);
-        b.setBackground(outlined(Color.WHITE,12,0xFFE5D7BC));b.setElevation(dp(1));
-        b.setPadding(dp(8),0,dp(8),0);return b;
+        Button b=new Button(activity);
+        b.setText(label);
+        b.setTextSize(10);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+        b.setTextColor(NAVY);
+        b.setBackground(gradient(Color.WHITE,0xFFF8FAFC,12,0xFFDDE5ED));
+        b.setElevation(dp(1));
+        b.setMinHeight(dp(43));
+        b.setPadding(dp(10),0,dp(10),0);
+        b.setFocusable(true);
+        return b;
     }
     private Button smallButton(String label){
-        Button b=actionButton(label);b.setTextSize(10);b.setTextColor(0xFF70552D);
-        b.setBackground(outlined(0xFFFAF3E5,11,0xFFE9D8B8));return b;
+        Button b=actionButton(label);
+        b.setTextSize(9);
+        b.setTextColor(0xFF775B30);
+        b.setBackground(gradient(0xFFFFFBF4,0xFFFAF2E4,11,0xFFE9D8B8));
+        return b;
     }
     private LinearLayout formBox(){LinearLayout box=new LinearLayout(activity);box.setOrientation(VERTICAL);box.setPadding(dp(4),dp(3),dp(4),dp(3));return box;}
-    private EditText field(LinearLayout box,String hint,int inputType){EditText e=new EditText(activity);e.setSingleLine(true);e.setTextSize(13);e.setHint(hint);e.setInputType(inputType);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(5);box.addView(e,lp);return e;}
+    private EditText field(LinearLayout box,String hint,int inputType){
+        EditText e=new EditText(activity);
+        e.setSingleLine(true);
+        e.setTextSize(12);
+        e.setTextColor(NAVY);
+        e.setHint(hint);
+        e.setHintTextColor(0xFF8996A3);
+        e.setInputType(inputType);
+        e.setPadding(dp(13),dp(6),dp(13),dp(6));
+        e.setBackground(gradient(Color.WHITE,0xFFFBFCFD,11,0xFFDCE4EC));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(47));
+        lp.bottomMargin=dp(7);
+        box.addView(e,lp);
+        return e;
+    }
     private void showForm(String title,LinearLayout form,String action,Runnable save) {
         ScrollView scroll=new ScrollView(activity);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
