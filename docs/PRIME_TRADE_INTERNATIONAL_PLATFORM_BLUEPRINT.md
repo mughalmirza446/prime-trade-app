@@ -185,3 +185,14 @@ Do not infer capacity from a small live dataset. Establish target service levels
 6. **Launch governance:** privacy/compliance review, restore and failover drills, production Android signing, Play Console testing and gradual release.
 
 **Release rule:** Every phase must be tested against Official data, employee permissions, cross-tenant boundaries, accounting reconciliation and Android offline recovery before it is promoted to production.
+
+
+## 10.1 Financial evidence and Owner-controlled PUS Tax
+
+- Every new cash memo includes an Official-server-calculated fixed PUS Tax, enabled at PKR 1.00 by default. The workspace Owner can edit the amount or disable it; employee-supplied values cannot override the Owner's rule.
+- Non-cash customer payments require the original bank/wallet slip before they can be saved, including the initial payment entered during cash-memo creation.
+- Every supplier purchase requires its original bill/invoice attachment. An online initial supplier payment or later online supplier payment requires a separate payment receipt.
+- Non-cash expense payments require an original payment receipt; cash entries do not.
+- Original documents live in private Official storage, while Owner Control receives audit metadata linked to the relevant record. Viewing uses short-lived signed URLs and workspace/module permission checks.
+- The mobile client uses the same validation rules and uploads originals before submitting online operations. Supplier purchase/payment and online proof flows are online-confirmed operations, not optimistic offline saves.
+- Supported document formats are PDF, JPEG, PNG and WebP, up to 6 MB. Legacy records remain intact and are visibly marked as lacking a file rather than assigned invented evidence.
