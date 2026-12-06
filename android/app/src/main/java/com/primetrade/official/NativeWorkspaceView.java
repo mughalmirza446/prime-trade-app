@@ -10,6 +10,8 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.pdf.PdfDocument;
 import android.graphics.Typeface;
 import android.text.InputType;
@@ -71,7 +73,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final RemoteAction remoteAction;
     private final DocumentUploadAction documentUploadAction;
     private final TextView status;
-    private TextView lockControl;
+    private SmartIconView lockControl;
     private final Runnable appLockAction;
     private boolean pusTaxEnabled=true;
     private double pusTaxAmount=1.0;
@@ -89,6 +91,181 @@ public class NativeWorkspaceView extends LinearLayout {
             this.card=card;this.product=product;this.customName=customName;this.quantity=quantity;this.rate=rate;
         }
     }
+
+    /**
+     * Consistent, resolution-independent vector icon used throughout the native Android UI.
+     * Drawn locally with Canvas so the interface does not depend on emoji fonts or network assets.
+     */
+    private static final class SmartIconView extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private String icon;
+        private int tint,background;
+
+        SmartIconView(Context context,String icon,int tint,int background){
+            super(context);
+            this.icon=icon;
+            this.tint=tint;
+            this.background=background;
+            setFocusable(true);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        }
+
+        void setIcon(String value){icon=value;invalidate();}
+        void setTint(int value){tint=value;invalidate();}
+        void setTileBackground(int value){background=value;invalidate();}
+
+        private void stroke(){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.75f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setColor(tint);}
+        private void fill(){paint.setStyle(Paint.Style.FILL);paint.setColor(tint);}
+        private void line(Canvas c,float x1,float y1,float x2,float y2){c.drawLine(x1,y1,x2,y2,paint);}
+        private void circle(Canvas c,float x,float y,float r){c.drawCircle(x,y,r,paint);}
+        private void path(Canvas c,float... points){
+            Path p=new Path();p.moveTo(points[0],points[1]);
+            for(int i=2;i+1<points.length;i+=2)p.lineTo(points[i],points[i+1]);
+            c.drawPath(p,paint);
+        }
+
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float scale=Math.min(getWidth(),getHeight())/24f;
+            if(scale<=0)return;
+            canvas.save();
+            canvas.translate((getWidth()-24f*scale)/2f,(getHeight()-24f*scale)/2f);
+            canvas.scale(scale,scale);
+            if(background!=Color.TRANSPARENT){
+                paint.setStyle(Paint.Style.FILL);paint.setColor(background);
+                canvas.drawRoundRect(0.5f,0.5f,23.5f,23.5f,6.5f,6.5f,paint);
+            }
+            stroke();
+            switch(icon){
+                case "menu":
+                    line(canvas,5,7,19,7);line(canvas,5,12,19,12);line(canvas,5,17,19,17);break;
+                case "bell":
+                case "notification": {
+                    Path p=new Path();p.moveTo(5,17);p.cubicTo(7,15,6.5f,12,7,9.5f);
+                    p.cubicTo(8,4.5f,16,4.5f,17,9.5f);p.cubicTo(17.5f,12,17,15,19,17);
+                    canvas.drawPath(p,paint);line(canvas,5,17,19,17);line(canvas,9.5f,20,14.5f,20);
+                    fill();circle(canvas,12,3.6f,0.8f);break;
+                }
+                case "lock":
+                case "unlock": {
+                    canvas.drawRoundRect(5,10,19,21,2,2,paint);
+                    Path p=new Path();
+                    if("unlock".equals(icon)){p.moveTo(8,10);p.lineTo(8,8);p.cubicTo(8,3.5f,15,2.5f,17,6);}
+                    else {p.moveTo(8,10);p.lineTo(8,7.5f);p.cubicTo(8,2.5f,16,2.5f,16,7.5f);p.lineTo(16,10);}
+                    canvas.drawPath(p,paint);circle(canvas,12,15,0.8f);line(canvas,12,16,12,18);break;
+                }
+                case "home":
+                    path(canvas,3,11,12,4,21,11);path(canvas,6,10,6,20,18,20,18,10);
+                    line(canvas,10,20,10,14);line(canvas,10,14,14,14);line(canvas,14,14,14,20);break;
+                case "customer":
+                case "profile":
+                    circle(canvas,12,8,3.2f);
+                    {Path p=new Path();p.moveTo(4.5f,20);p.cubicTo(5,14.5f,19,14.5f,19.5f,20);canvas.drawPath(p,paint);}break;
+                case "product":
+                    path(canvas,3,8,12,3,21,8,12,13,3,8);
+                    path(canvas,3,8,3,17,12,22,21,17,21,8);
+                    line(canvas,12,13,12,22);line(canvas,7.5f,5.5f,16.5f,10.5f);break;
+                case "warehouse":
+                    path(canvas,2.5f,10,12,3.5f,21.5f,10);
+                    path(canvas,5,9,5,21,19,21,19,9);
+                    line(canvas,9,21,9,14);line(canvas,9,14,15,14);line(canvas,15,14,15,21);
+                    line(canvas,7.5f,11.5f,7.5f,12);line(canvas,16.5f,11.5f,16.5f,12);break;
+                case "memo":
+                    canvas.drawRoundRect(5,2.5f,19,21.5f,2,2,paint);
+                    line(canvas,8,8,16,8);line(canvas,8,12,16,12);line(canvas,8,16,14,16);
+                    line(canvas,8,5,10,5);break;
+                case "payment":
+                    circle(canvas,12,12,9);
+                    paint.setStyle(Paint.Style.FILL);paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                    paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(12);canvas.drawText("₹",12,16.2f,paint);
+                    paint.setTypeface(Typeface.DEFAULT);break;
+                case "expense":
+                    circle(canvas,12,12,9);line(canvas,7,12,17,12);
+                    line(canvas,12,7,12,17);break;
+                case "sync": {
+                    RectF r=new RectF(4,4,20,20);
+                    canvas.drawArc(r,205,145,false,paint);
+                    path(canvas,4.2f,5,4,10,9,9);
+                    canvas.drawArc(r,25,145,false,paint);
+                    path(canvas,19.8f,19,20,14,15,15);break;
+                }
+                case "report":
+                    line(canvas,4,20,20,20);line(canvas,4,20,4,4);
+                    canvas.drawRoundRect(7,12,10,19,1,1,paint);
+                    canvas.drawRoundRect(12,8,15,19,1,1,paint);
+                    canvas.drawRoundRect(17,5,20,19,1,1,paint);break;
+                case "supplier":
+                    canvas.drawRoundRect(3,7,15,17,1,1,paint);
+                    path(canvas,15,10,18,10,21,14,21,17,15,17);
+                    circle(canvas,7,18,1.8f);circle(canvas,18,18,1.8f);
+                    line(canvas,5,10,11,10);break;
+                case "settings":
+                    circle(canvas,12,12,3.2f);
+                    for(int i=0;i<8;i++){
+                        double a=Math.PI*i/4;
+                        float x1=12+(float)Math.cos(a)*6.3f,y1=12+(float)Math.sin(a)*6.3f;
+                        float x2=12+(float)Math.cos(a)*9f,y2=12+(float)Math.sin(a)*9f;
+                        line(canvas,x1,y1,x2,y2);
+                    }
+                    circle(canvas,12,12,7.1f);break;
+                case "chart":
+                    line(canvas,4,19,20,19);line(canvas,4,19,4,5);
+                    path(canvas,6,15,10,11,13,13,19,6);break;
+                default:
+                    circle(canvas,12,12,8);circle(canvas,12,12,2);break;
+            }
+            canvas.restore();
+        }
+    }
+
+    /** Seven-day cached invoice chart; it intentionally labels its data as a local snapshot. */
+    private static final class SalesTrendView extends View {
+        private final String[] labels;
+        private final double[] values;
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+
+        SalesTrendView(Context context,String[] labels,double[] values){
+            super(context);this.labels=labels.clone();this.values=values.clone();
+            this.density=context.getResources().getDisplayMetrics().density;
+            setContentDescription("Seven day cached invoice sales trend in Pakistani rupees.");
+        }
+        private float d(float value){return value*density;}
+
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float width=getWidth(),height=getHeight();
+            float left=d(8),right=width-d(8),top=d(17),bottom=height-d(27);
+            float chartHeight=Math.max(d(30),bottom-top);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1));paint.setColor(0xFFE8EDF3);
+            for(int i=0;i<3;i++){
+                float y=top+chartHeight*i/2f;canvas.drawLine(left,y,right,y,paint);
+            }
+            double max=0;for(double v:values)if(Double.isFinite(v)&&v>max)max=v;
+            int count=Math.max(1,values.length);
+            float slot=(right-left)/count;
+            if(max<=0){
+                paint.setStyle(Paint.Style.FILL);paint.setColor(0xFF8795A4);
+                paint.setTextSize(d(10));paint.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText("No cached invoice sales in this period",width/2f,(top+bottom)/2f,paint);
+            }
+            for(int i=0;i<values.length;i++){
+                float cx=left+slot*(i+.5f);
+                if(max>0&&Double.isFinite(values[i])&&values[i]>0){
+                    float barHeight=(float)(values[i]/max)*(chartHeight-d(5));
+                    float barWidth=Math.min(d(22),slot*d(.52f));
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(i==values.length-1?0xFFD0A45D:0xFF3D75B8);
+                    canvas.drawRoundRect(cx-barWidth/2f,bottom-barHeight,cx+barWidth/2f,bottom,d(4),d(4),paint);
+                }
+                paint.setStyle(Paint.Style.FILL);paint.setColor(0xFF748494);
+                paint.setTextSize(d(9));paint.setTextAlign(Paint.Align.CENTER);
+                String label=i<labels.length?labels[i]:"";
+                canvas.drawText(label,cx,height-d(8),paint);
+            }
+        }
+    }
+
 
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
                                Runnable retryAction, Runnable onlineAction, Runnable signOutAction,
@@ -117,19 +294,13 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout appBar=new LinearLayout(activity);
         appBar.setOrientation(HORIZONTAL);
         appBar.setGravity(Gravity.CENTER_VERTICAL);
-        appBar.setPadding(dp(13),dp(8),dp(13),dp(8));
-        appBar.setBackground(gradient(0xFF061F55,0xFF0C4387,0,0));
+        appBar.setPadding(dp(12),dp(7),dp(12),dp(7));
+        appBar.setBackground(gradient(0xFF071C3F,0xFF103F78,0,0));
         appBar.setElevation(dp(4));
 
-        TextView menu=new TextView(activity);
-        menu.setText("☰");
-        menu.setTextColor(Color.WHITE);
-        menu.setTextSize(21);
-        menu.setGravity(Gravity.CENTER);
-        menu.setMinWidth(dp(48));
-        menu.setMinHeight(dp(48));
+        SmartIconView menu=new SmartIconView(activity,"menu",Color.WHITE,0x223B78B9);
         menu.setContentDescription("Open PRIME TRADE modules");
-        appBar.addView(menu,new LinearLayout.LayoutParams(dp(38),dp(42)));
+        appBar.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(46)));
         menu.setOnClickListener(v->showModuleMenu());
 
         ImageView brandMark=new ImageView(activity);
@@ -146,9 +317,10 @@ public class NativeWorkspaceView extends LinearLayout {
         brandName.setText("PRIME TRADE");
         brandName.setTextColor(Color.WHITE);
         brandName.setTextSize(16);
+        brandName.setLetterSpacing(.035f);
         brandName.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
         TextView brandSub=new TextView(activity);
-        brandSub.setText("OFFICIAL  ·  MOBILE APP");
+        brandSub.setText("BUSINESS MANAGEMENT  ·  MOBILE");
         brandSub.setTextColor(0xFFD9E7FA);
         brandSub.setTextSize(8);
         brandSub.setLetterSpacing(.09f);
@@ -156,27 +328,14 @@ public class NativeWorkspaceView extends LinearLayout {
         brandText.addView(brandSub);
         appBar.addView(brandText,new LinearLayout.LayoutParams(0,-2,1));
 
-        TextView alerts=new TextView(activity);
-        alerts.setText("🔔");
-        alerts.setTextColor(Color.WHITE);
-        alerts.setTextSize(22);
-        alerts.setGravity(Gravity.CENTER);
-        alerts.setMinWidth(dp(48));
-        alerts.setMinHeight(dp(48));
+        SmartIconView alerts=new SmartIconView(activity,"bell",Color.WHITE,0x223B78B9);
         alerts.setContentDescription("Notifications");
-        appBar.addView(alerts,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        appBar.addView(alerts,new LinearLayout.LayoutParams(dp(46),dp(46)));
         alerts.setOnClickListener(v->render("notifications"));
 
-        lockControl=new TextView(activity);
-        lockControl.setText("🔒");
-        lockControl.setTextColor(0xFFFFE4A8);
-        lockControl.setTextSize(19);
-        lockControl.setGravity(Gravity.CENTER);
-        lockControl.setMinWidth(dp(48));
-        lockControl.setMinHeight(dp(48));
+        lockControl=new SmartIconView(activity,"lock",0xFFFFE4A8,0x263B78B9);
         lockControl.setContentDescription("Lock PRIME TRADE app");
-        lockControl.setBackground(outlined(0x1AFFFFFF,12,0x55D9B36D));
-        LinearLayout.LayoutParams lockLp=new LinearLayout.LayoutParams(dp(48),dp(48));
+        LinearLayout.LayoutParams lockLp=new LinearLayout.LayoutParams(dp(46),dp(46));
         lockLp.leftMargin=dp(5);
         appBar.addView(lockControl,lockLp);
         lockControl.setOnClickListener(v->{
@@ -247,7 +406,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     public void setAppLockEnabled(boolean enabled) {
         if(lockControl==null)return;
-        lockControl.setText(enabled?"🔒":"🔓");
+        lockControl.setIcon(enabled?"lock":"unlock");
         lockControl.setContentDescription(enabled?"Lock PRIME TRADE app":"App lock is disabled");
     }
 
@@ -372,8 +531,9 @@ public class NativeWorkspaceView extends LinearLayout {
         welcome.setOrientation(HORIZONTAL);
         welcome.setGravity(Gravity.CENTER_VERTICAL);
         welcome.setPadding(dp(15),dp(14),dp(14),dp(14));
-        welcome.setBackground(gradient(0xFF071F4D,0xFF14529A,18,0x55D9B36D));
-        welcome.setElevation(dp(3));
+        welcome.setBackground(gradient(0xFF061B3D,0xFF15539A,18,0x66D9B36D));
+        welcome.setElevation(dp(4));
+        welcome.setMinimumHeight(dp(88));
 
         String[] names=displayName.split("\\s+");
         String initials=names.length>1
@@ -392,7 +552,7 @@ public class NativeWorkspaceView extends LinearLayout {
         identity.setOrientation(VERTICAL);
         identity.setPadding(dp(11),0,dp(4),0);
         TextView hello=new TextView(activity);
-        hello.setText(greeting);
+        hello.setText(greeting+"  ·  YOUR BUSINESS COMMAND CENTRE");
         hello.setTextColor(0xFFD9E7FA);
         hello.setTextSize(11);
         TextView name=new TextView(activity);
@@ -478,25 +638,28 @@ public class NativeWorkspaceView extends LinearLayout {
         }
 
         cardTitle("Quick actions");
+        addWeeklySalesTrend(invoices);
+
+
         LinearLayout actions=new LinearLayout(activity);
         actions.setOrientation(HORIZONTAL);
         actions.setGravity(Gravity.CENTER);
-        actions.addView(quickAction("＋","New memo","Create a customer cash memo",allowed("cash_memos"),()->{
+        actions.addView(quickAction("memo","New memo","Create a customer cash memo",allowed("cash_memos"),()->{
             if(allowed("cash_memos"))addInvoice();
         }),new LinearLayout.LayoutParams(0,dp(68),1));
         LinearLayout.LayoutParams actionGap=new LinearLayout.LayoutParams(0,dp(68),1);
         actionGap.leftMargin=dp(6);
-        actions.addView(quickAction("₹","Payment","Record a customer payment",allowed("payments"),()->{
+        actions.addView(quickAction("payment","Payment","Record a customer payment",allowed("payments"),()->{
             if(allowed("payments"))addPayment();
         }),actionGap);
         LinearLayout.LayoutParams actionGap2=new LinearLayout.LayoutParams(0,dp(68),1);
         actionGap2.leftMargin=dp(6);
-        actions.addView(quickAction("−","Expense","Record a business expense",allowed("expenses"),()->{
+        actions.addView(quickAction("expense","Expense","Record a business expense",allowed("expenses"),()->{
             if(allowed("expenses"))addExpense();
         }),actionGap2);
         LinearLayout.LayoutParams actionGap3=new LinearLayout.LayoutParams(0,dp(68),1);
         actionGap3.leftMargin=dp(6);
-        actions.addView(quickAction("↻","Sync","Sync saved records with Official",true,()->syncAction.run()),actionGap3);
+        actions.addView(quickAction("sync","Sync","Sync saved records with Official",true,()->syncAction.run()),actionGap3);
         body.addView(actions);
 
         cardTitle("Business modules");
@@ -507,10 +670,10 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Notifications","App settings",""}
         };
         String[][] glyphs={
-                {"♙","▣","⌂"},
-                {"▤","₹","−"},
-                {"▦","⇄","◉"},
-                {"♧","⚙",""}
+                {"customer","product","warehouse"},
+                {"memo","payment","expense"},
+                {"report","supplier","profile"},
+                {"notification","settings",""}
         };
         String[][] pages={
                 {"customers","products","warehouse"},
@@ -618,15 +781,12 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout item=new LinearLayout(activity);
         item.setOrientation(VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(3),dp(7),dp(3),dp(7));
-        item.setBackground(outlined(enabled?Color.WHITE:0xFFF0F2F4,13,enabled?0xFFE1D4B8:0xFFE2E5E9));
+        item.setPadding(dp(4),dp(8),dp(4),dp(8));
+        item.setBackground(outlined(enabled?Color.WHITE:0xFFF0F2F4,15,enabled?0xFFE1D4B8:0xFFE2E5E9));
         item.setMinimumHeight(dp(64));
-        TextView icon=new TextView(activity);
-        icon.setText(glyph);
-        icon.setTextColor(enabled?0xFF956E31:0xFF9AA4AE);
-        icon.setTextSize(19);
-        icon.setGravity(Gravity.CENTER);
-        item.addView(icon,new LinearLayout.LayoutParams(-1,dp(25)));
+        SmartIconView icon=new SmartIconView(activity,glyph,enabled?0xFF8F6A31:0xFF9AA4AE,
+                enabled?0xFFFFF7E8:0xFFF0F2F4);
+        item.addView(icon,new LinearLayout.LayoutParams(dp(30),dp(30)));
         TextView title=new TextView(activity);
         title.setText(label);
         title.setTextColor(enabled?NAVY:0xFF87929D);
@@ -654,18 +814,13 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout tile=new LinearLayout(activity);
         tile.setOrientation(VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        tile.setPadding(dp(4),dp(9),dp(4),dp(8));
-        tile.setMinimumHeight(dp(98));
-        tile.setBackground(outlined(Color.WHITE,15,enabled?0xFFDCE5F1:0xFFE5E7EA));
+        tile.setPadding(dp(5),dp(10),dp(5),dp(9));
+        tile.setMinimumHeight(dp(100));
+        tile.setBackground(outlined(Color.WHITE,16,enabled?0xFFE0E7EF:0xFFE5E7EA));
         tile.setElevation(enabled?dp(1):0);
-        TextView icon=new TextView(activity);
-        icon.setText(glyph);
-        icon.setTextColor(Color.WHITE);
-        icon.setTextSize(20);
-        icon.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(round(enabled?accent:0xFF9AA4AE,13));
-        tile.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        SmartIconView icon=new SmartIconView(activity,glyph,Color.WHITE,
+                enabled?accent:0xFF9AA4AE);
+        tile.addView(icon,new LinearLayout.LayoutParams(dp(43),dp(43)));
         TextView title=new TextView(activity);
         title.setText(label);
         title.setTextColor(enabled?NAVY:0xFF89939E);
@@ -691,6 +846,75 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderProfile() {
+    private void addWeeklySalesTrend(JSONArray invoices) {
+        Calendar base=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));
+        String[] labels=new String[7];
+        double[] totals=new double[7];
+        Map<String,Integer> indexByDate=new HashMap<>();
+        SimpleDateFormat dayLabel=new SimpleDateFormat("EEE",Locale.ENGLISH);
+        dayLabel.setTimeZone(TimeZone.getTimeZone("Asia/Karachi"));
+        for(int i=0;i<7;i++){
+            Calendar day=(Calendar)base.clone();
+            day.add(Calendar.DAY_OF_YEAR,i-6);
+            String key=dateFormat().format(day.getTime());
+            labels[i]=dayLabel.format(day.getTime());
+            indexByDate.put(key,i);
+        }
+        for(int i=0;i<invoices.length();i++){
+            JSONObject invoice=invoices.optJSONObject(i);
+            if(invoice==null)continue;
+            Integer index=indexByDate.get(dateOf(invoice,"invoices"));
+            if(index!=null){
+                double amount=invoice.optDouble("total");
+                if(Double.isFinite(amount)&&amount>0)totals[index]+=amount;
+            }
+        }
+
+        cardTitle("Sales trend · last 7 days");
+        LinearLayout card=new LinearLayout(activity);
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(13),dp(10),dp(13),dp(8));
+        card.setBackground(outlined(Color.WHITE,16,0xFFE2E8EF));
+        card.setElevation(dp(2));
+
+        LinearLayout heading=new LinearLayout(activity);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        SmartIconView trendIcon=new SmartIconView(activity,"chart",0xFF8A6732,0xFFFFF6E6);
+        heading.addView(trendIcon,new LinearLayout.LayoutParams(dp(29),dp(29)));
+        TextView title=new TextView(activity);
+        title.setText("Daily invoice sales");
+        title.setTextColor(NAVY);
+        title.setTextSize(11);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);
+        titleLp.leftMargin=dp(8);
+        heading.addView(title,titleLp);
+        TextView currency=new TextView(activity);
+        currency.setText("PKR");
+        currency.setTextColor(0xFF866631);
+        currency.setTextSize(9);
+        currency.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        heading.addView(currency);
+        card.addView(heading);
+
+        TextView caption=new TextView(activity);
+        caption.setText(store.pendingCount()>0
+                ?"Cached invoice snapshot · includes entries awaiting Official sync"
+                :"Cached invoice snapshot · dates use Asia/Karachi");
+        caption.setTextColor(MUTED);
+        caption.setTextSize(9);
+        LinearLayout.LayoutParams captionLp=new LinearLayout.LayoutParams(-1,-2);
+        captionLp.topMargin=dp(4);
+        card.addView(caption,captionLp);
+
+        SalesTrendView chart=new SalesTrendView(activity,labels,totals);
+        card.addView(chart,new LinearLayout.LayoutParams(-1,dp(126)));
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+        cardLp.bottomMargin=dp(5);
+        body.addView(card,cardLp);
+    }
+
+
         JSONObject profile=currentStaffProfile();
         heading("My profile","Your signed-in PRIME TRADE account and assigned access.");
 
@@ -816,16 +1040,14 @@ public class NativeWorkspaceView extends LinearLayout {
         item.setGravity(Gravity.CENTER);
         item.setPadding(dp(3),dp(3),dp(3),dp(2));
         item.setTag(page);
-        TextView icon=new TextView(activity);
-        icon.setText(glyph);
-        icon.setTextSize(19);
-        icon.setGravity(Gravity.CENTER);
+        String iconName="dashboard".equals(page)?"home":"notifications".equals(page)?"bell":"settings";
+        SmartIconView icon=new SmartIconView(activity,iconName,0xFFC5D3E4,Color.TRANSPARENT);
         TextView title=new TextView(activity);
         title.setText(label);
         title.setTextSize(9);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        item.addView(icon,new LinearLayout.LayoutParams(-1,dp(25)));
+        item.addView(icon,new LinearLayout.LayoutParams(dp(25),dp(25)));
         item.addView(title,new LinearLayout.LayoutParams(-1,dp(18)));
         item.setOnClickListener(v->render(page));
         return item;
@@ -845,6 +1067,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 for(int j=0;j<item.getChildCount();j++){
                     View part=item.getChildAt(j);
                     if(part instanceof TextView)((TextView)part).setTextColor(color);
+                    if(part instanceof SmartIconView)((SmartIconView)part).setTint(color);
                 }
             }
         }
@@ -2003,16 +2226,15 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout row=new LinearLayout(activity);
             for(int j=i;j<Math.min(i+2,metrics.length);j++){
                 LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
-                card.setPadding(dp(12),dp(11),dp(10),dp(12));
-                card.setBackground(outlined(Color.WHITE,15,0xFFE8DCC3));card.setElevation(dp(2));
+                card.setPadding(dp(13),dp(12),dp(11),dp(13));
+                card.setBackground(outlined(Color.WHITE,16,0xFFE3E8EE));card.setElevation(dp(2));
                 LinearLayout top=new LinearLayout(activity);top.setGravity(Gravity.CENTER_VERTICAL);
                 TextView label=new TextView(activity);label.setText(metrics[j][0]);label.setTextColor(0xFF788694);label.setTextSize(9);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
                 top.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-                TextView icon=new TextView(activity);icon.setText(metricIcon(metrics[j][0]));icon.setTextColor(0xFF866631);icon.setTextSize(13);icon.setGravity(Gravity.CENTER);
-                icon.setBackground(outlined(0xFFFAF3E5,26,0xFFEAD8B3));
-                top.addView(icon,new LinearLayout.LayoutParams(dp(28),dp(28)));
+                SmartIconView icon=new SmartIconView(activity,metricIcon(metrics[j][0]),0xFF8B6934,0xFFFAF3E5);
+                top.addView(icon,new LinearLayout.LayoutParams(dp(31),dp(31)));
                 card.addView(top);
-                TextView value=new TextView(activity);value.setText(metrics[j][1]);value.setTextColor(NAVY);value.setTextSize(17);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                TextView value=new TextView(activity);value.setText(metrics[j][1]);value.setTextColor(0xFF102A48);value.setTextSize(17);value.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
                 LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,-2);vlp.topMargin=dp(9);card.addView(value,vlp);
                 LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);if(j>i)clp.leftMargin=dp(8);row.addView(card,clp);
             }
@@ -2022,14 +2244,15 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private String metricIcon(String label) {
         String v=String.valueOf(label).toLowerCase(java.util.Locale.ROOT);
-        if(v.contains("sales")||v.contains("profit"))return "↗";
-        if(v.contains("receiv")||v.contains("due"))return "◷";
-        if(v.contains("order")||v.contains("invoice"))return "▤";
-        if(v.contains("stock")||v.contains("product"))return "▦";
-        if(v.contains("customer"))return "♙";
-        if(v.contains("payment")||v.contains("receipt"))return "◉";
-        if(v.contains("expense"))return "−";
-        return "◆";
+        if(v.contains("sales")||v.contains("profit"))return "chart";
+        if(v.contains("receiv")||v.contains("due"))return "payment";
+        if(v.contains("order")||v.contains("invoice"))return "memo";
+        if(v.contains("stock")||v.contains("product"))return "product";
+        if(v.contains("customer"))return "customer";
+        if(v.contains("payment")||v.contains("receipt"))return "payment";
+        if(v.contains("expense"))return "expense";
+        if(v.contains("sync"))return "sync";
+        return "report";
     }
 
     private void addListRow(String title,String subtitle,String state) {
