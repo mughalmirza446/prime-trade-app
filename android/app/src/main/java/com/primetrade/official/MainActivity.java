@@ -142,12 +142,12 @@ public class MainActivity extends FragmentActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
         root.setFilterTouchesWhenObscured(true);
-        root.addView(header(),new LinearLayout.LayoutParams(-1,dp(70)));
-
+        // The visible Android UI is rendered by NativeWorkspaceView / NativeSignInView.
+        // Keep a detached progress indicator only for the hidden 1x1 auth SDK bridge.
         ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgressTintList(ColorStateList.valueOf(GOLD));
-        root.addView(progress,new LinearLayout.LayoutParams(-1,dp(2)));
+        progress.setVisibility(View.GONE);
 
         appFrame=new FrameLayout(this);
         web=new WebView(this);
@@ -167,7 +167,8 @@ public class MainActivity extends FragmentActivity {
 
         nativeWorkspace=new NativeWorkspaceView(this,offlineStore,
                 ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative(),
-                customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest,this::pickFinancialDocument);
+                customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest,
+                this::pickFinancialDocument,this::toggleAppLock);
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
@@ -183,9 +184,9 @@ public class MainActivity extends FragmentActivity {
         lockOverlay.setVisibility(View.GONE);
         appFrame.addView(lockOverlay,new FrameLayout.LayoutParams(-1,-1));
 
+        // Do not wrap the native app in a second legacy header/footer.
+        // NativeWorkspaceView owns the one true app bar and bottom navigation.
         root.addView(appFrame,new LinearLayout.LayoutParams(-1,0,1));
-        bottomNavView=bottomNav();
-        root.addView(bottomNavView,new LinearLayout.LayoutParams(-1,dp(70)));
         setContentView(root);
         uiReady=true;
 
@@ -706,7 +707,6 @@ public class MainActivity extends FragmentActivity {
         nativeMode=true;
         if(web!=null)web.setVisibility(View.GONE);
         if(nativeSignIn!=null)nativeSignIn.setVisibility(View.GONE);
-        if(bottomNavView!=null)bottomNavView.setVisibility(View.VISIBLE);
         startNativePresenceHeartbeat();
         if(offline!=null)offline.setVisibility(View.GONE);
         if(nativeWorkspace!=null){
@@ -1049,9 +1049,11 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void updateLockButton(){
-        if(lockButton==null)return;
-        lockButton.setText("🔐 LOCK ON");
-        lockButton.setBackground(round(0x335CB08A,12));
+        if(lockButton!=null){
+            lockButton.setText("🔐 LOCK ON");
+            lockButton.setBackground(round(0x335CB08A,12));
+        }
+        if(nativeWorkspace!=null)nativeWorkspace.setAppLockEnabled(lockEnabled);
     }
 
     private void engageLock(boolean autoPrompt){
