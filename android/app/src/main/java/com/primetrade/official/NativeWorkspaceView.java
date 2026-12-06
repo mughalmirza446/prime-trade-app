@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -86,6 +87,7 @@ public class NativeWorkspaceView extends LinearLayout {
                                LedgerAction ledgerAction, RemoteAction remoteAction) {
         super(activity);
         this.activity=activity;
+        applyPreferredDirection();
         this.store=store;
         this.syncAction=syncAction;
         this.retryAction=retryAction;
@@ -1179,8 +1181,65 @@ public class NativeWorkspaceView extends LinearLayout {
         new AlertDialog.Builder(activity).setTitle(supplier.optString("name","Supplier")+" · Supplier ledger").setView(scroll).setPositiveButton("Close",null).show();
     }
 
+    private void applyPreferredDirection() {
+        SharedPreferences prefs=activity.getSharedPreferences("pt_global_preferences",Context.MODE_PRIVATE);
+        String language=prefs.getString("language","en");
+        int direction=("ur".equals(language)||"ar".equals(language))
+                ?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR;
+        activity.getWindow().getDecorView().setLayoutDirection(direction);
+    }
+
     private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
+
+        cardTitle("Global language & regional preferences");
+        SharedPreferences globalPrefs=activity.getSharedPreferences("pt_global_preferences",Context.MODE_PRIVATE);
+        String[] languageLabels={"English (LTR)","Urdu / اردو (RTL)","Arabic / العربية (RTL)","Punjabi (LTR)"};
+        String[] languageCodes={"en","ur","ar","pa"};
+        String currentLanguage=globalPrefs.getString("language","en");
+        int languageIndex=0;
+        for(int i=0;i<languageCodes.length;i++)if(languageCodes[i].equals(currentLanguage))languageIndex=i;
+        addListRow("Interface language & layout",
+                "Choose the preferred writing direction for this phone. The saved preference is device-local; verified full translations for every module are still being rolled out.",
+                languageLabels[languageIndex]);
+        Spinner languageSpinner=new Spinner(activity);
+        ArrayAdapter<String> languageAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,languageLabels);
+        languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        languageSpinner.setAdapter(languageAdapter);
+        languageSpinner.setSelection(languageIndex);
+        LinearLayout.LayoutParams languageLp=new LinearLayout.LayoutParams(-1,dp(48));
+        languageLp.bottomMargin=dp(8);
+        body.addView(languageSpinner,languageLp);
+
+        String[] timeZones={"Asia/Karachi","Asia/Dubai","Asia/Riyadh","Europe/London","Europe/Berlin","America/New_York","Asia/Singapore","Asia/Tokyo","Australia/Sydney","UTC"};
+        String currentZone=globalPrefs.getString("time_zone","Asia/Karachi");
+        int zoneIndex=0;
+        for(int i=0;i<timeZones.length;i++)if(timeZones[i].equals(currentZone))zoneIndex=i;
+        addListRow("Preferred display time zone",
+                "Saved on this phone for the regional display profile. Financial posting dates, due-date rules and the Official business calendar continue to use Asia/Karachi.",
+                currentZone);
+        Spinner zoneSpinner=new Spinner(activity);
+        ArrayAdapter<String> zoneAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,timeZones);
+        zoneAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        zoneSpinner.setAdapter(zoneAdapter);
+        zoneSpinner.setSelection(zoneIndex);
+        LinearLayout.LayoutParams zoneLp=new LinearLayout.LayoutParams(-1,dp(48));
+        zoneLp.bottomMargin=dp(8);
+        body.addView(zoneSpinner,zoneLp);
+
+        addListRow("Official accounting currency",
+                "PKR is the active workspace ledger currency. Multi-currency invoices and exchange-rate conversion must be enabled in Official before this can change.",
+                "PKR · LOCKED TO OFFICIAL");
+        Button saveGlobal=primaryButton("Save language & regional preferences");
+        saveGlobal.setOnClickListener(v->{
+            String selectedLanguage=languageCodes[Math.max(0,Math.min(languageCodes.length-1,languageSpinner.getSelectedItemPosition()))];
+            String selectedZone=timeZones[Math.max(0,Math.min(timeZones.length-1,zoneSpinner.getSelectedItemPosition()))];
+            globalPrefs.edit().putString("language",selectedLanguage).putString("time_zone",selectedZone).apply();
+            applyPreferredDirection();
+            Toast.makeText(activity,"Regional preferences saved on this phone.",Toast.LENGTH_LONG).show();
+            render("settings");
+        });
+        body.addView(saveGlobal);
 
         int integrityCount=store.integrityIssueCount();
         addListRow("Local data integrity",
