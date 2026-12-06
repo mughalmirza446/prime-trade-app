@@ -2,7 +2,7 @@
 
 **Product:** PRIME TRADE Official Android  
 **Current package:** com.primetrade.official  
-**Current build baseline:** versionName 1.2.5, versionCode 26, minSdk 24, targetSdk 36  
+**Current build baseline:** versionName 1.2.6, versionCode 27, minSdk 24, targetSdk 36  
 **Companion system:** PRIME TRADE Official Web App + private PRIME TRADE Owner Control
 
 ## 1. Product promise
