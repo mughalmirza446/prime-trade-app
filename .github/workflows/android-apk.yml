@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - android-apk-build
+      - android-v1.2.7-dashboard-upgrade
     paths:
       - 'android/**'
       - '.github/workflows/android-apk.yml'
