@@ -2,7 +2,7 @@
 
 **Product:** PRIME TRADE Official Android  
 **Current package:** com.primetrade.official  
-**Current build baseline:** versionName 1.2.2, versionCode 23, minSdk 24, targetSdk 36  
+**Current build baseline:** versionName 1.2.3, versionCode 24, minSdk 24, targetSdk 36  
 **Companion system:** PRIME TRADE Official Web App + private PRIME TRADE Owner Control
 
 ## 1. Product promise
@@ -46,6 +46,15 @@ The module menu must show only business modules assigned to the signed-in employ
 | Settings | App security, device privacy, language, diagnostics, app version and sign-out safeguards |
 
 A staff member must see only their permitted modules and data. Owner permissions, employee presence controls, role assignments and permanent-deletion controls stay in Owner Control.
+
+### Device-local global preferences (added in build 24)
+- App Settings now contains a Global language & regional preferences panel.
+- The user can save English, Urdu, Arabic or Punjabi as a device-local language/layout preference; Urdu and Arabic select right-to-left layout direction.
+- The user can save a preferred display time-zone profile from a curated list.
+- The current module copy is not yet fully translated. The UI must not claim full localization until all screens, accessible labels, validation messages, PDFs and notifications have verified language packs.
+- These preferences are stored locally on the device and are not sent to Official or Owner Control.
+- Accounting currency remains PKR from Official. The mobile client cannot independently change the ledger currency, exchange rate, tax region or posting calendar.
+- Transaction dates, due dates and financial periods continue using the Official business calendar, Asia/Karachi, until a controlled regional migration is implemented and reconciled.
 
 ## 4. Business rules and transaction safety
 
