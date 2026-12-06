@@ -160,6 +160,7 @@ public class NativeWorkspaceView extends LinearLayout {
         alerts.setContentDescription("Notifications");
         appBar.addView(alerts,new LinearLayout.LayoutParams(dp(42),dp(42)));
         alerts.setOnClickListener(v->render("notifications"));
+        appBar.setVisibility(View.GONE); // MainActivity provides the single shared native app header.
         addView(appBar,new LinearLayout.LayoutParams(-1,dp(62)));
 
         LinearLayout statusCard=new LinearLayout(activity);
@@ -214,6 +215,7 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("⚙","Settings","settings"),new LinearLayout.LayoutParams(0,dp(54),1));
+        bottomNav.setVisibility(View.GONE); // Use MainActivity's shared bottom navigation to avoid duplicate bars.
         addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(66)));
         render("dashboard");
     }
