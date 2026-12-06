@@ -2,7 +2,7 @@
 
 **Scope:** PRIME TRADE Official Web App, private Owner Control System, and native Android application.  
 **Document status:** Engineering blueprint; it does not represent a security certification, multi-region deployment, or production capacity guarantee.  
-**Current mobile baseline:** 1.2.5 / versionCode 26 / package `com.primetrade.official`.
+**Current mobile baseline:** 1.2.6 / versionCode 27 / package `com.primetrade.official`.
 
 ## 1. Product boundary
 
