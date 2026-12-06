@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug application ID: `com.primetrade.official.debug`
-- Current source version: `1.2.5` (versionCode 26)
+- Current source version: `1.2.6` (versionCode 27)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -108,3 +108,16 @@ Play Store upload key یا user keystore password کو public Git repository م�
 ## 9. Important data-safety rule
 
 Customer, invoice, payment, product, stock or supplier records manually delete نہ کریں تاکہ test clean ہو سکے۔ Official records server of record ہیں۔ Offline queue clear کرنے، app data clear کرنے یا uninstall کرنے سے پہلے confirm کریں کہ تمام queued entries Official server پر acknowledged ہیں۔
+
+
+## 10. Financial evidence and PUS Tax — source baseline 1.2.6 / build 27
+
+- Every new customer cash memo receives the Official workspace's fixed **PUS Tax** amount. The current Owner default is PKR 1.00; only the Owner may change the amount or disable it. The Official server recalculates the tax and total, so an employee or mobile client cannot remove or override the configured PUS Tax.
+- Up to eight additional tax/levy rows may be added separately. Tax is included in the invoice balance and invoice receipt/PDF/email calculations.
+- Cash payments may be recorded without a slip. Every non-cash customer payment requires an original bank/wallet proof before server save. The initial amount received on a cash memo follows the same rule.
+- Every supplier purchase requires the original supplier bill/invoice attachment. If an initial supplier payment is non-cash, it requires a separate bank/wallet receipt. Later non-cash supplier payments also require a receipt.
+- Non-cash expense entries require the original payment receipt. Cash expenses do not require proof.
+- Financial files are stored in private Official storage; only attachment metadata is mirrored into Owner Control. Signed short-lived URLs are used for authorised viewing. Supported uploads: PDF, JPEG, PNG and WebP up to 6 MB.
+- These mobile flows require connectivity for secure upload and server confirmation. Do not show an online payment or supplier purchase as saved offline if Official has not confirmed it.
+- Historical records are retained. Existing legacy entries without attachments are labelled as legacy/no file; they are not retroactively fabricated or blocked.
+
