@@ -327,35 +327,39 @@ public class NativeWorkspaceView extends LinearLayout {
         if(displayName.trim().isEmpty())displayName="PRIME TRADE Member";
         String staffCode=profile.optString("staff_code",
                 profile.optString("employee_code",profile.optString("application_code","")));
+        boolean internetAvailable=androidOnline();
+        int pending=store.pendingCount(),failed=store.failedCount();
 
-        // Welcome panel and live connectivity state, styled after the approved mobile reference.
-        LinearLayout welcome=new LinearLayout(activity);
-        welcome.setOrientation(HORIZONTAL);
-        welcome.setGravity(Gravity.CENTER_VERTICAL);
-        welcome.setPadding(dp(14),dp(13),dp(14),dp(13));
-        welcome.setBackground(gradient(0xFF08265F,0xFF14529A,18,0x55D9B36D));
-        welcome.setElevation(dp(3));
+        // Executive welcome surface: one clear identity, workspace state and business date.
+        LinearLayout hero=new LinearLayout(activity);
+        hero.setOrientation(HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(15),dp(16),dp(14),dp(16));
+        hero.setBackground(gradient(0xFF091D32,0xFF17475A,19,0x55D9B36D));
+        hero.setElevation(dp(3));
 
         TextView avatar=new TextView(activity);
-        String[] names=displayName.trim().split("\\s+");
-        String initials=names.length>1
-                ? names[0].substring(0,1)+names[names.length-1].substring(0,1)
-                : displayName.substring(0,1);
+        String[] nameParts=displayName.trim().split("\\s+");
+        String initials=nameParts.length>1
+                ?nameParts[0].substring(0,1)+nameParts[nameParts.length-1].substring(0,1)
+                :displayName.substring(0,1);
         avatar.setText(initials.toUpperCase(Locale.ROOT));
-        avatar.setTextColor(0xFF08265F);
+        avatar.setTextColor(0xFF0B1F34);
         avatar.setTextSize(17);
         avatar.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         avatar.setGravity(Gravity.CENTER);
         avatar.setBackground(outlined(0xFFFFE6A8,40,0xFFFFF1C9));
-        welcome.addView(avatar,new LinearLayout.LayoutParams(dp(54),dp(54)));
+        hero.addView(avatar,new LinearLayout.LayoutParams(dp(52),dp(52)));
 
         LinearLayout identity=new LinearLayout(activity);
         identity.setOrientation(VERTICAL);
-        identity.setPadding(dp(11),0,dp(4),0);
-        TextView greeting=new TextView(activity);
-        greeting.setText("Welcome back!");
-        greeting.setTextColor(0xFFD9E7FA);
-        greeting.setTextSize(10);
+        identity.setPadding(dp(11),0,dp(5),0);
+        TextView kicker=new TextView(activity);
+        kicker.setText("PRIME TRADE  ·  BUSINESS COMMAND CENTRE");
+        kicker.setTextColor(0xFFE7C98E);
+        kicker.setTextSize(7);
+        kicker.setLetterSpacing(.09f);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         TextView name=new TextView(activity);
         name.setText(displayName);
         name.setTextColor(Color.WHITE);
@@ -363,108 +367,73 @@ public class NativeWorkspaceView extends LinearLayout {
         name.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
         name.setMaxLines(1);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        TextView code=new TextView(activity);
-        code.setText(staffCode.isEmpty()?"PRIME TRADE account":"("+staffCode+")");
-        code.setTextColor(0xFFE7D09B);
-        code.setTextSize(9);
-        identity.addView(greeting);
+        TextView account=new TextView(activity);
+        account.setText(staffCode.isEmpty()?"Official business workspace":"PT ID  ·  "+staffCode);
+        account.setTextColor(0xFFC5D4DE);
+        account.setTextSize(9);
+        identity.addView(kicker);
         identity.addView(name);
-        identity.addView(code);
-        welcome.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        identity.addView(account);
+        hero.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
 
-        boolean internetAvailable=androidOnline();
-        TextView state=new TextView(activity);
-        state.setText(internetAvailable?"● Connected":"● Offline");
-        state.setTextColor(Color.WHITE);
-        state.setTextSize(9);
-        state.setGravity(Gravity.CENTER);
-        state.setPadding(dp(8),dp(6),dp(8),dp(6));
-        state.setBackground(round(internetAvailable?0xFF16864A:0xFF8A6330,30));
-        welcome.addView(state,new LinearLayout.LayoutParams(-2,dp(30)));
-        body.addView(welcome);
+        TextView connection=new TextView(activity);
+        connection.setText(internetAvailable?"● ONLINE":"● OFFLINE");
+        connection.setTextColor(Color.WHITE);
+        connection.setTextSize(8);
+        connection.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        connection.setGravity(Gravity.CENTER);
+        connection.setPadding(dp(8),dp(7),dp(8),dp(7));
+        connection.setBackground(round(internetAvailable?0xFF187A5B:0xFF8A6330,30));
+        hero.addView(connection,new LinearLayout.LayoutParams(-2,dp(29)));
+        LinearLayout.LayoutParams heroLp=new LinearLayout.LayoutParams(-1,-2);
+        heroLp.bottomMargin=dp(7);
+        body.addView(hero,heroLp);
 
-        TextView sectionLabel=new TextView(activity);
-        sectionLabel.setText("YOUR BUSINESS AT A GLANCE");
-        sectionLabel.setTextColor(0xFF9A783A);
-        sectionLabel.setTextSize(9);
-        sectionLabel.setLetterSpacing(.12f);
-        sectionLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        LinearLayout.LayoutParams sectionLp=new LinearLayout.LayoutParams(-1,-2);
-        sectionLp.topMargin=dp(17);
-        sectionLp.bottomMargin=dp(8);
-        body.addView(sectionLabel,sectionLp);
+        TextView businessDate=new TextView(activity);
+        businessDate.setText("BUSINESS DATE  ·  "+today()+"  ·  PKT");
+        businessDate.setTextColor(0xFF8B7650);
+        businessDate.setTextSize(8);
+        businessDate.setLetterSpacing(.09f);
+        businessDate.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams dateLp=new LinearLayout.LayoutParams(-1,-2);
+        dateLp.bottomMargin=dp(9);
+        body.addView(businessDate,dateLp);
 
-        String[][] labels={
-                {"Dashboard","Customers","Products & Stock"},
-                {"Warehouse","Invoices","Payments"},
-                {"Expenses","Reports","Profile"}
-        };
-        String[][] glyphs={
-                {"▥","♙","▣"},
-                {"⌂","▤","₹"},
-                {"−","▦","⚙"}
-        };
-        String[][] pages={
-                {"dashboard","customers","products"},
-                {"warehouse","invoices","payments"},
-                {"expenses","reports","profile"}
-        };
-        String[][] modules={
-                {"","customers","products"},
-                {"warehouse","cash_memos","payments"},
-                {"expenses","reports",""}
-        };
-        int[] iconColors={0xFF1768D2,0xFF2875E8,0xFFF0A51B,0xFF159B70,0xFF2368D7,
-                0xFF159A69,0xFFE05B4D,0xFF2477B8,0xFF52657D};
-
-        LinearLayout grid=new LinearLayout(activity);
-        grid.setOrientation(VERTICAL);
-        for(int rowIndex=0;rowIndex<labels.length;rowIndex++){
-            LinearLayout row=new LinearLayout(activity);
-            for(int col=0;col<labels[rowIndex].length;col++){
-                final String page=pages[rowIndex][col];
-                String module=modules[rowIndex][col];
-                boolean enabled=module.isEmpty()||allowed(module);
-
-                LinearLayout tile=new LinearLayout(activity);
-                tile.setOrientation(VERTICAL);
-                tile.setGravity(Gravity.CENTER);
-                tile.setPadding(dp(4),dp(8),dp(4),dp(7));
-                tile.setBackground(outlined(Color.WHITE,15,0xFFDCE5F1));
-                tile.setElevation(dp(1));
-
-                TextView icon=new TextView(activity);
-                icon.setText(glyphs[rowIndex][col]);
-                icon.setTextColor(Color.WHITE);
-                icon.setTextSize(21);
-                icon.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-                icon.setGravity(Gravity.CENTER);
-                icon.setBackground(round(iconColors[rowIndex*3+col],12));
-                LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(39),dp(39));
-                tile.addView(icon,iconLp);
-
-                TextView label=new TextView(activity);
-                label.setText(labels[rowIndex][col]);
-                label.setTextColor(NAVY);
-                label.setTextSize(10);
-                label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-                label.setGravity(Gravity.CENTER);
-                label.setMaxLines(2);
-                LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(-1,-2);
-                labelLp.topMargin=dp(7);
-                tile.addView(label,labelLp);
-                tile.setAlpha(enabled?1f:.46f);
-                tile.setOnClickListener(v->render(page));
-
-                LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,dp(99),1);
-                if(col>0)tileLp.leftMargin=dp(7);
-                row.addView(tile,tileLp);
-            }
-            LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
-            rowLp.bottomMargin=dp(7);
-            grid.addView(row,rowLp);
+        // Permission-aware shortcuts use the same native actions as each business module.
+        List<String[]> quickActions=new ArrayList<>();
+        List<Runnable> quickCallbacks=new ArrayList<>();
+        if(allowed("cash_memos")){
+            quickActions.add(new String[]{"New cash memo","＋"});
+            quickCallbacks.add(this::addInvoice);
         }
-        body.addView(grid);
+        if(allowed("payments")){
+            quickActions.add(new String[]{"Record payment","₹"});
+            quickCallbacks.add(this::addPayment);
+        }
+        if(allowed("products")){
+            quickActions.add(new String[]{"Add product","▣"});
+            quickCallbacks.add(this::addProduct);
+        }
+        if(allowed("expenses")){
+            quickActions.add(new String[]{"Add expense","−"});
+            quickCallbacks.add(this::addExpense);
+        }
+        if(!quickActions.isEmpty()){
+            cardTitle("Quick actions");
+            for(int i=0;i<quickActions.size();i+=2){
+                LinearLayout row=new LinearLayout(activity);
+                row.setOrientation(HORIZONTAL);
+                addDashboardAction(row,quickActions.get(i)[1],quickActions.get(i)[0],
+                        quickCallbacks.get(i),i==0);
+                if(i+1<quickActions.size()){
+                    addDashboardAction(row,quickActions.get(i+1)[1],quickActions.get(i+1)[0],
+                            quickCallbacks.get(i+1),false);
+                }
+                LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
+                rowLp.bottomMargin=dp(7);
+                body.addView(row,rowLp);
+            }
+        }
 
         JSONArray invoices=sortedNewestFirst(store.rows("invoices"),"invoices");
         JSONArray customers=sortedNewestFirst(store.rows("customers"),"customers");
@@ -472,14 +441,16 @@ public class NativeWorkspaceView extends LinearLayout {
         JSONArray payments=sortedNewestFirst(store.rows("payments"),"payments");
         JSONArray expenses=sortedNewestFirst(store.rows("expenses"),"expenses");
         String day=today();
-        double salesToday=0,receivables=0;
+        double salesToday=0,receiptsToday=0,expensesToday=0,invoiceBalancesDue=0;
         int ordersToday=0,stockAlerts=0;
         for(int i=0;i<invoices.length();i++){
             JSONObject invoice=invoices.optJSONObject(i);
             if(invoice==null)continue;
-            double total=invoice.optDouble("total"),paid=invoice.optDouble("paid_amount");
-            receivables+=Math.max(0,total-paid);
-            if(day.equals(dateOf(invoice,"invoices"))){salesToday+=total;ordersToday++;}
+            invoiceBalancesDue+=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount"));
+            if(day.equals(dateOf(invoice,"invoices"))){
+                salesToday+=invoice.optDouble("total");
+                ordersToday++;
+            }
         }
         for(int i=0;i<products.length();i++){
             JSONObject product=products.optJSONObject(i);
@@ -487,38 +458,244 @@ public class NativeWorkspaceView extends LinearLayout {
             double threshold=product.optDouble("reorder_level");
             if(threshold>0&&availableStock(product)<=threshold)stockAlerts++;
         }
+        receiptsToday=sumInRange(payments,"amount","payments",day,day);
+        expensesToday=sumInRange(expenses,"amount","expenses",day,day);
 
+        cardTitle(allowed("reports")?"Business performance":"Your workspace overview");
+        List<String[]> metricRows=new ArrayList<>();
         if(allowed("reports")){
-            cardTitle("Business summary");
-            metricGrid(new String[][]{
-                    {"Sales today",money(salesToday)},
-                    {"Receivables",money(receivables)},
-                    {"Orders today",String.valueOf(ordersToday)},
-                    {"Stock alerts",String.valueOf(stockAlerts)}
-            });
+            if(allowed("cash_memos")){
+                metricRows.add(new String[]{"Sales today",money(salesToday)});
+                metricRows.add(new String[]{"Invoice balance due",money(invoiceBalancesDue)});
+                metricRows.add(new String[]{"Orders today",String.valueOf(ordersToday)});
+            }
+            if(allowed("payments"))metricRows.add(new String[]{"Received today",money(receiptsToday)});
+            if(allowed("expenses"))metricRows.add(new String[]{"Expenses today",money(expensesToday)});
+            if(allowed("products")||allowed("warehouse"))metricRows.add(new String[]{"Low-stock alerts",String.valueOf(stockAlerts)});
         }else{
-            cardTitle("Workspace overview");
-            metricGrid(new String[][]{
-                    {"Customers",String.valueOf(customers.length())},
-                    {"Products",String.valueOf(products.length())},
-                    {"Orders today",String.valueOf(ordersToday)},
-                    {"Pending sync",String.valueOf(store.pendingCount())}
-            });
+            if(allowed("customers"))metricRows.add(new String[]{"Customers",String.valueOf(customers.length())});
+            if(allowed("products"))metricRows.add(new String[]{"Products",String.valueOf(products.length())});
+            if(allowed("cash_memos"))metricRows.add(new String[]{"Saved invoices",String.valueOf(invoices.length())});
+            if(allowed("warehouse"))metricRows.add(new String[]{"Low-stock alerts",String.valueOf(stockAlerts)});
+            metricRows.add(new String[]{"Pending sync",pending<0?"Unknown":String.valueOf(pending)});
+            if(failed>0)metricRows.add(new String[]{"Needs attention",String.valueOf(failed)});
+        }
+        if(metricRows.isEmpty())metricRows.add(new String[]{"Pending sync",pending<0?"Unknown":String.valueOf(pending)});
+        metricGrid(metricRows.toArray(new String[0][]));
+
+        if(allowed("reports")&&allowed("cash_memos"))renderDashboardSalesTrend(invoices);
+
+        // The home grid now exposes every assigned module, including Suppliers and Sync.
+        cardTitle("All business modules");
+        String[][] modules={
+                {"Customers","♙","Customer book","customers","customers","0xFF2875E8"},
+                {"Products & Stock","▣","Catalogue and pricing","products","products","0xFFF0A51B"},
+                {"Warehouse","⌂","Stock in / out","warehouse","warehouse","0xFF159B70"},
+                {"Cash Memos","▤","Sales and invoices","invoices","cash_memos","0xFF2368D7"},
+                {"Payments","₹","Money received","payments","payments","0xFF159A69"},
+                {"Expenses","−","Business spending","expenses","expenses","0xFFE05B4D"},
+                {"Suppliers","⌂","Purchases and payables","suppliers","warehouse","0xFF4F718D"},
+                {"Reports","▦","Business performance","reports","reports","0xFF8C6DB1"},
+                {"My Profile","◉","Account and access","profile","","0xFF52657D"},
+                {"Notifications & Sync","🔔","Alerts and offline queue","notifications","","0xFFB47B3C"},
+                {"App Settings","⚙","Security and preferences","settings","","0xFF367E83"}
+        };
+        LinearLayout moduleGrid=new LinearLayout(activity);
+        moduleGrid.setOrientation(VERTICAL);
+        List<String[]> visibleModules=new ArrayList<>();
+        for(String[] module:modules){
+            if(module[4].isEmpty()||allowed(module[4]))visibleModules.add(module);
+        }
+        for(int i=0;i<visibleModules.size();i+=3){
+            LinearLayout row=new LinearLayout(activity);
+            row.setOrientation(HORIZONTAL);
+            for(int j=i;j<Math.min(i+3,visibleModules.size());j++){
+                String[] module=visibleModules.get(j);
+                int color;
+                try{color=(int)Long.parseLong(module[5].substring(2),16)|0xFF000000;}catch(Exception e){color=0xFF2875E8;}
+                View tile=dashboardModuleTile(module[0],module[1],module[2],module[3],color);
+                LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,dp(94),1);
+                if(j>i)tileLp.leftMargin=dp(7);
+                row.addView(tile,tileLp);
+            }
+            LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
+            rowLp.bottomMargin=dp(7);
+            moduleGrid.addView(row,rowLp);
+        }
+        body.addView(moduleGrid);
+
+        if(allowed("cash_memos")){
+            cardTitle("Recent invoices");
+            addRecentRows(latestRows(invoices,4),"invoices","invoice_no","customer_name","total");
+        }
+        if(allowed("payments")){
+            cardTitle("Recent payments");
+            addRecentRows(latestRows(payments,4),"payments","customer_name","method","amount");
+        }
+        if(allowed("expenses")){
+            cardTitle("Recent expenses");
+            addRecentRows(latestRows(expenses,3),"expenses","title","category","amount");
         }
 
-        cardTitle("Recent invoices");
-        addRecentRows(latestRows(invoices,4),"invoices","invoice_no","customer_name","total");
-        cardTitle("Recent payments");
-        addRecentRows(latestRows(payments,4),"payments","customer_name","method","amount");
-
-        TextView queueNote=new TextView(activity);
-        queueNote.setText("Offline queue: "+store.pendingCount()+" record(s) waiting to sync. Unsent entries remain encrypted on this phone until Official accepts them.");
-        queueNote.setTextColor(MUTED);
-        queueNote.setTextSize(10);
-        queueNote.setLineSpacing(dp(2),1f);
+        cardTitle("Offline & sync health");
+        String queueLabel=pending<0?"Queue status unavailable":pending+" record(s) waiting for Official confirmation";
+        String queueState=failed>0?failed+" failed / quarantined record(s) need review"
+                :pending>0?"PENDING SYNC":"No pending entries on this device";
+        addListRow("Encrypted on-device outbox",queueLabel+" · "+queueState,failed>0?"REVIEW REQUIRED":pending>0?"PENDING SYNC":"UP TO DATE");
+        addListRow("Connection & last sync",
+                (internetAvailable?"Validated internet available":"Offline · cached records only")+" · "+store.latestSyncLabel(),
+                internetAvailable?"ONLINE":"OFFLINE");
+        LinearLayout syncActions=new LinearLayout(activity);
+        syncActions.setOrientation(HORIZONTAL);
+        addDashboardAction(syncActions,"↻","Sync now",syncAction::run,true);
+        addDashboardAction(syncActions,"!","Retry failed",retryAction::run,false);
+        LinearLayout.LayoutParams syncLp=new LinearLayout.LayoutParams(-1,-2);
+        syncLp.topMargin=dp(2);
+        body.addView(syncActions,syncLp);
+        TextView note=new TextView(activity);
+        note.setText("Offline entries remain encrypted on this phone and are marked pending until PRIME TRADE Official confirms them. Do not clear app data while a local queue is waiting.");
+        note.setTextColor(MUTED);
+        note.setTextSize(9);
+        note.setLineSpacing(dp(2),1f);
         LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
-        noteLp.topMargin=dp(10);
-        body.addView(queueNote,noteLp);
+        noteLp.topMargin=dp(5);
+        body.addView(note,noteLp);
+    }
+
+    private void addDashboardAction(LinearLayout row,String glyph,String label,Runnable action,boolean featured){
+        Button button=featured?primaryButton(glyph+"  "+label):actionButton(glyph+"  "+label);
+        button.setTextSize(10);
+        button.setMinHeight(dp(44));
+        button.setAllCaps(false);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1);
+        if(row.getChildCount()>0)lp.leftMargin=dp(7);
+        row.addView(button,lp);
+        button.setOnClickListener(v->action.run());
+    }
+
+    private View dashboardModuleTile(String title,String glyph,String subtitle,String page,int accent){
+        LinearLayout tile=new LinearLayout(activity);
+        tile.setOrientation(VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(5),dp(8),dp(5),dp(7));
+        tile.setBackground(outlined(Color.WHITE,15,0xFFDCE5EF));
+        tile.setElevation(dp(1));
+        TextView icon=new TextView(activity);
+        icon.setText(glyph);
+        icon.setTextColor(Color.WHITE);
+        icon.setTextSize(20);
+        icon.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(gradient(accent,accent,12,0x338EA7C5));
+        tile.addView(icon,new LinearLayout.LayoutParams(dp(39),dp(39)));
+        TextView label=new TextView(activity);
+        label.setText(title);
+        label.setTextColor(NAVY);
+        label.setTextSize(9);
+        label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(2);
+        LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(-1,-2);
+        labelLp.topMargin=dp(6);
+        tile.addView(label,labelLp);
+        TextView detail=new TextView(activity);
+        detail.setText(subtitle);
+        detail.setTextColor(MUTED);
+        detail.setTextSize(7);
+        detail.setGravity(Gravity.CENTER);
+        detail.setMaxLines(1);
+        detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);
+        detailLp.topMargin=dp(2);
+        tile.addView(detail,detailLp);
+        tile.setContentDescription(title+" · "+subtitle);
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        tile.setOnClickListener(v->render(page));
+        return tile;
+    }
+
+    private void renderDashboardSalesTrend(JSONArray invoices){
+        Map<String,Double> monthly=new HashMap<>();
+        for(int i=0;i<invoices.length();i++){
+            JSONObject invoice=invoices.optJSONObject(i);
+            if(invoice==null)continue;
+            String date=dateOf(invoice,"invoices");
+            if(date.length()>=7){
+                String key=date.substring(0,7);
+                monthly.put(key,monthly.getOrDefault(key,0d)+invoice.optDouble("total"));
+            }
+        }
+        Calendar current=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));
+        current.set(Calendar.DAY_OF_MONTH,1);
+        String[] labels=new String[6],keys=new String[6];
+        double[] values=new double[6];
+        double max=0;
+        SimpleDateFormat keyFormat=new SimpleDateFormat("yyyy-MM",Locale.US);
+        keyFormat.setTimeZone(TimeZone.getTimeZone("Asia/Karachi"));
+        SimpleDateFormat labelFormat=new SimpleDateFormat("MMM",Locale.US);
+        labelFormat.setTimeZone(TimeZone.getTimeZone("Asia/Karachi"));
+        for(int i=0;i<6;i++){
+            Calendar month=(Calendar)current.clone();
+            month.add(Calendar.MONTH,i-5);
+            keys[i]=keyFormat.format(month.getTime());
+            labels[i]=labelFormat.format(month.getTime());
+            values[i]=monthly.getOrDefault(keys[i],0d);
+            max=Math.max(max,values[i]);
+        }
+        cardTitle("Six-month sales trend");
+        LinearLayout chart=new LinearLayout(activity);
+        chart.setOrientation(VERTICAL);
+        chart.setPadding(dp(12),dp(11),dp(12),dp(11));
+        chart.setBackground(outlined(Color.WHITE,15,0xFFE3E8EF));
+        if(max<=0){
+            TextView noData=new TextView(activity);
+            noData.setText("Sales trend will appear when invoice records are available.");
+            noData.setTextColor(MUTED);
+            noData.setTextSize(10);
+            noData.setGravity(Gravity.CENTER);
+            noData.setPadding(dp(8),dp(16),dp(8),dp(16));
+            chart.addView(noData);
+        }else{
+            for(int i=0;i<6;i++){
+                LinearLayout line=new LinearLayout(activity);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                TextView month=new TextView(activity);
+                month.setText(labels[i]);
+                month.setTextColor(MUTED);
+                month.setTextSize(9);
+                month.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                line.addView(month,new LinearLayout.LayoutParams(dp(38),-2));
+                ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+                bar.setMax(1000);
+                bar.setProgress((int)Math.round(values[i]/max*1000));
+                bar.setProgressTintList(ColorStateList.valueOf(GOLD));
+                bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xFFE9EEF3));
+                bar.setContentDescription(labels[i]+" sales "+money(values[i]));
+                LinearLayout.LayoutParams barLp=new LinearLayout.LayoutParams(0,dp(9),1);
+                barLp.leftMargin=dp(5);
+                line.addView(bar,barLp);
+                TextView amount=new TextView(activity);
+                amount.setText(money(values[i]));
+                amount.setTextColor(NAVY);
+                amount.setTextSize(8);
+                amount.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams amountLp=new LinearLayout.LayoutParams(dp(86),-2);
+                amountLp.leftMargin=dp(7);
+                line.addView(amount,amountLp);
+                LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(-1,-2);
+                lineLp.bottomMargin=dp(9);
+                chart.addView(line,lineLp);
+            }
+            TextView caption=new TextView(activity);
+            caption.setText("Saved invoice totals only · PKR · no forecast or estimated figures");
+            caption.setTextColor(MUTED);
+            caption.setTextSize(8);
+            chart.addView(caption);
+        }
+        LinearLayout.LayoutParams chartLp=new LinearLayout.LayoutParams(-1,-2);
+        chartLp.bottomMargin=dp(3);
+        body.addView(chart,chartLp);
     }
 
     private void renderProfile() {
@@ -2321,7 +2498,7 @@ public class NativeWorkspaceView extends LinearLayout {
         TextView taxHelp=new TextView(activity);taxHelp.setText("Enter your applicable Fuel Tax, GST or another charge. Percentage is calculated after discount; fixed tax is a PKR amount. No tax rate is pre-filled.");taxHelp.setTextColor(MUTED);taxHelp.setTextSize(9);box.addView(taxHelp);
         EditText discount=field(box,"Total discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
         TextView pusTaxInfo=new TextView(activity);
-        pusTaxInfo.setText(pusTaxEnabled?"PUS Tax · Owner setting: "+money(pusTaxAmount)+" (fixed)":"PUS Tax · Disabled by Owner");
+        pusTaxInfo.setText(pusTaxEnabled?"POS Tax · Owner setting: "+money(pusTaxAmount)+" (fixed)":"POS Tax · Disabled by Owner");
         pusTaxInfo.setTextColor(MUTED);pusTaxInfo.setTextSize(10);box.addView(pusTaxInfo);
         EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
         EditText paidMethod=field(box,"Payment method for amount received",InputType.TYPE_CLASS_TEXT);paidMethod.setText("Cash");
@@ -2384,7 +2561,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 taxTotal=Math.round((taxTotal+taxAmount)*100.0)/100.0;
             }
             if(pusTaxEnabled){
-                JSONObject pusLine=new JSONObject();jsonPut(pusLine,"tax_name","PUS Tax");jsonPut(pusLine,"calculation_method","fixed");
+                JSONObject pusLine=new JSONObject();jsonPut(pusLine,"tax_name","POS Tax");jsonPut(pusLine,"calculation_method","fixed");
                 jsonPut(pusLine,"rate_value",pusTaxAmount);jsonPut(pusLine,"taxable_amount",taxableBase);jsonPut(pusLine,"tax_amount",pusTaxAmount);
                 taxArray.put(pusLine);taxTotal=Math.round((taxTotal+pusTaxAmount)*100.0)/100.0;
             }
