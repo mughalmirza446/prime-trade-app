@@ -6,6 +6,8 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -65,6 +67,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -77,6 +80,7 @@ public class MainActivity extends FragmentActivity {
     private static final String PREFS="prime_trade_secure_settings";
     private static final String PREF_BIOMETRIC_LOCK="biometric_app_lock";
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
+    private static final int FINANCIAL_DOCUMENT_REQUEST=4302;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -96,6 +100,8 @@ public class MainActivity extends FragmentActivity {
     private boolean nativeMode=false;
     private String nativeSection="dashboard";
     private boolean syncObserverReady=false;
+    private NativeWorkspaceView.DocumentUploadCallback pendingFinancialDocumentCallback;
+    private String pendingFinancialDocumentType="";
     private long backgroundedAtElapsed=0L;
 
     @Override public void onCreate(Bundle state) {
@@ -161,7 +167,7 @@ public class MainActivity extends FragmentActivity {
 
         nativeWorkspace=new NativeWorkspaceView(this,offlineStore,
                 ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative(),
-                customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest);
+                customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest,this::pickFinancialDocument);
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
@@ -791,6 +797,84 @@ public class MainActivity extends FragmentActivity {
         }).start();
     }
 
+
+    private void pickFinancialDocument(String documentType,NativeWorkspaceView.DocumentUploadCallback callback){
+        if(callback==null)return;
+        if(!internet()){callback.complete(0,"Connect to the internet to upload the original financial document.");return;}
+        if(pendingFinancialDocumentCallback!=null){callback.complete(0,"Another document picker is already open. Finish it first.");return;}
+        pendingFinancialDocumentType=documentType==null?"":documentType;
+        pendingFinancialDocumentCallback=callback;
+        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/pdf","image/jpeg","image/png","image/webp"});
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try{startActivityForResult(picker,FINANCIAL_DOCUMENT_REQUEST);}
+        catch(Exception error){
+            pendingFinancialDocumentCallback=null;pendingFinancialDocumentType="";
+            callback.complete(0,"Android could not open the document picker: "+(error.getMessage()==null?"unknown error":error.getMessage()));
+        }
+    }
+
+    private void uploadPickedFinancialDocument(Uri uri,String documentType,NativeWorkspaceView.DocumentUploadCallback callback){
+        JSONObject credentials=AuthVault.read(this);
+        if(credentials==null){callback.complete(0,"Please sign in again before uploading a financial document.");return;}
+        new Thread(()->{
+            HttpURLConnection connection=null;
+            try{
+                String fileName="financial-document";
+                try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+                    if(cursor!=null&&cursor.moveToFirst()){
+                        int index=cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                        if(index>=0){String candidate=cursor.getString(index);if(candidate!=null&&!candidate.trim().isEmpty())fileName=candidate.trim();}
+                    }
+                }catch(Exception ignored){}
+                fileName=fileName.replace("\\","_").replace("\"","_").replace("\r","_").replace("\n","_");
+                byte[] fileBytes;
+                try(InputStream input=getContentResolver().openInputStream(uri);ByteArrayOutputStream output=new ByteArrayOutputStream()){
+                    if(input==null)throw new IllegalStateException("Android could not read the selected file.");
+                    byte[] chunk=new byte[8192];int read;long total=0;
+                    while((read=input.read(chunk))!=-1){
+                        total+=read;if(total>6L*1024L*1024L)throw new IllegalArgumentException("Financial documents must be 6 MB or smaller.");
+                        output.write(chunk,0,read);
+                    }
+                    fileBytes=output.toByteArray();
+                }
+                if(fileBytes.length==0)throw new IllegalArgumentException("The selected document is empty.");
+                String mime=getContentResolver().getType(uri);
+                if(mime==null||mime.trim().isEmpty())mime="application/octet-stream";
+                String boundary="----PrimeTrade"+UUID.randomUUID().toString().replace("-","");
+                ByteArrayOutputStream multipart=new ByteArrayOutputStream();
+                multipart.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"document_type\"\r\n\r\n"+documentType+"\r\n").getBytes(StandardCharsets.UTF_8));
+                multipart.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\""+fileName+"\"\r\nContent-Type: "+mime+"\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                multipart.write(fileBytes);
+                multipart.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
+                byte[] requestBody=multipart.toByteArray();
+                connection=OfficialHttp.open(new URL(URL+"api/financial-documents").toString());
+                connection.setRequestMethod("POST");connection.setConnectTimeout(20000);connection.setReadTimeout(30000);
+                connection.setUseCaches(false);connection.setDoOutput(true);
+                connection.setRequestProperty("Accept","application/json");
+                connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
+                connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
+                connection.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+                connection.setFixedLengthStreamingMode(requestBody.length);
+                try(OutputStream output=connection.getOutputStream()){output.write(requestBody);}
+                int code=connection.getResponseCode();
+                String responseBody=OfficialHttp.readBody(connection,OfficialHttp.MAX_API_RESPONSE_BYTES);
+                if(code<200||code>=300)throw new IllegalStateException(OfficialHttp.safeErrorMessage(responseBody,code));
+                JSONObject response=OfficialHttp.parseJson(responseBody);
+                JSONObject document=response.optJSONObject("document");
+                long id=document==null?0:document.optLong("id",0);
+                if(id<=0)throw new IllegalStateException("Official upload returned no valid financial document reference.");
+                long result=id;
+                runOnUiThread(()->callback.complete(result,null));
+            }catch(Exception error){
+                String message=error.getMessage()==null?"The financial document could not be uploaded.":error.getMessage();
+                runOnUiThread(()->callback.complete(0,message));
+            }finally{if(connection!=null)connection.disconnect();}
+        }).start();
+    }
+
     private void nativeApiRequest(String path,String method,JSONObject body,NativeWorkspaceView.RemoteCallback callback){
         JSONObject credentials=AuthVault.read(this);
         if(credentials==null){callback.complete(null,"Please sign in again to use supplier management.");return;}
@@ -1008,6 +1092,15 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==FINANCIAL_DOCUMENT_REQUEST){
+            NativeWorkspaceView.DocumentUploadCallback callback=pendingFinancialDocumentCallback;
+            String type=pendingFinancialDocumentType;
+            pendingFinancialDocumentCallback=null;pendingFinancialDocumentType="";
+            if(callback==null)return;
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null){callback.complete(0,"Document selection was cancelled. Choose the original receipt / supplier bill to continue.");return;}
+            uploadPickedFinancialDocument(data.getData(),type,callback);
+            return;
+        }
         if(requestCode==DEVICE_CREDENTIAL_REQUEST){
             credentialFallbackInFlight=false;
             if(resultCode==RESULT_OK)completeAuthentication();
