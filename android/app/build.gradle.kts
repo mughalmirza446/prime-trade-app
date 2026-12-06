@@ -17,8 +17,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Includes the PUS Tax and mandatory financial-proof native flows.
-        versionCode = 28
-        versionName = "1.2.7"
+        versionCode = 29
+        versionName = "1.2.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
