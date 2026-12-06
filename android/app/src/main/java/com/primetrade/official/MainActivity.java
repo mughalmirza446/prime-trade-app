@@ -270,7 +270,7 @@ public class MainActivity extends FragmentActivity {
         refresh.setTextSize(22);
         refresh.setGravity(Gravity.CENTER);
         refresh.setBackground(round(GOLD,13));
-        refresh.setOnClickListener(v->reload());
+        refresh.setOnClickListener(v->{if(nativeMode)syncNow();else reload();});
         LinearLayout.LayoutParams refreshLp=new LinearLayout.LayoutParams(dp(40),dp(40));
         refreshLp.leftMargin=dp(7);
         row.addView(refresh,refreshLp);

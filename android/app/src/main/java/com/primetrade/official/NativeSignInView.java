@@ -24,7 +24,7 @@ public final class NativeSignInView extends ScrollView {
         void changeEmail();
     }
 
-    private static final int NAVY=0xFF082A67, GOLD=0xFFE6B43F, MUTED=0xFF71829A, BG=0xFFF2F6FD;
+    private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, MUTED=0xFF748494, BG=0xFFF4F6F8;
     private final Listener listener;
     private final EditText email, code, displayName, phone;
     private final TextView title, subtitle, status, pendingNote;
@@ -162,10 +162,11 @@ public final class NativeSignInView extends ScrollView {
         primary=new Button(context);
         primary.setAllCaps(false);
         primary.setText("Send secure code");
-        primary.setTextColor(Color.WHITE);
+        primary.setTextColor(NAVY);
         primary.setTextSize(14);
         primary.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        primary.setBackground(round(NAVY,13));
+        primary.setBackground(round(GOLD,13));
+        primary.setElevation(dp(2));
         LinearLayout.LayoutParams primaryLp=new LinearLayout.LayoutParams(-1,dp(50));
         primaryLp.topMargin=dp(18);
         card.addView(primary,primaryLp);
@@ -175,7 +176,9 @@ public final class NativeSignInView extends ScrollView {
         secondary.setText("Use a different email");
         secondary.setTextSize(12);
         secondary.setTextColor(NAVY);
-        secondary.setBackground(round(0xFFEAF0F4,12));
+        GradientDrawable secondaryBackground=round(0xFFF7F9FB,12);
+        secondaryBackground.setStroke(dp(1),0xFFDDE5EC);
+        secondary.setBackground(secondaryBackground);
         LinearLayout.LayoutParams secondaryLp=new LinearLayout.LayoutParams(-1,dp(44));
         secondaryLp.topMargin=dp(8);
         card.addView(secondary,secondaryLp);
@@ -339,7 +342,7 @@ public final class NativeSignInView extends ScrollView {
     private void label(LinearLayout parent,String value) {
         TextView label=new TextView(getContext());
         label.setText(value);
-        label.setTextColor(0xFF637987);
+        label.setTextColor(0xFF647789);
         label.setTextSize(9);
         label.setLetterSpacing(.1f);
         label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
@@ -351,19 +354,19 @@ public final class NativeSignInView extends ScrollView {
 
     private void styleField(EditText field) {
         field.setTextColor(NAVY);
-        field.setHintTextColor(0xFF9BA9B2);
+        field.setHintTextColor(0xFF8996A3);
         field.setPadding(dp(13),0,dp(13),0);
         field.setBackground(round(Color.WHITE,12));
         if(android.os.Build.VERSION.SDK_INT>=21){
             GradientDrawable bg=round(Color.WHITE,12);
-            bg.setStroke(dp(1),0xFFDCE4EA);
+            bg.setStroke(dp(1),0xFFDCE4EC);
             field.setBackground(bg);
         }
     }
 
     private GradientDrawable panel(){
         GradientDrawable bg=round(Color.WHITE,20);
-        bg.setStroke(dp(1),0xFFE3E9EE);
+        bg.setStroke(dp(1),0xFFE1E7ED);
         return bg;
     }
 

@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - android-apk-build
+      - android-v1.2.7-dashboard-upgrade
     paths:
       - 'android/**'
       - '.github/workflows/android-apk.yml'
@@ -199,6 +200,14 @@ jobs:
           sha256sum "$DEBUG_APK" "$RELEASE_APK"
           ls -lh "$DEBUG_APK" "$RELEASE_APK"
 
+
+      - name: Upload unsigned release APK for signing with the Owner's existing upload key
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: PRIME_TRADE_Official_Release_Unsigned_APK
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload installable APK artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
