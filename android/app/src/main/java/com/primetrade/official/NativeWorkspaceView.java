@@ -71,6 +71,8 @@ public class NativeWorkspaceView extends LinearLayout {
     private final RemoteAction remoteAction;
     private final DocumentUploadAction documentUploadAction;
     private final TextView status;
+    private TextView lockControl;
+    private final Runnable appLockAction;
     private boolean pusTaxEnabled=true;
     private double pusTaxAmount=1.0;
     private final LinearLayout body;
@@ -90,7 +92,8 @@ public class NativeWorkspaceView extends LinearLayout {
 
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
                                Runnable retryAction, Runnable onlineAction, Runnable signOutAction,
-                               LedgerAction ledgerAction, RemoteAction remoteAction, DocumentUploadAction documentUploadAction) {
+                               LedgerAction ledgerAction, RemoteAction remoteAction, DocumentUploadAction documentUploadAction,
+                               Runnable appLockAction) {
         super(activity);
         this.activity=activity;
         applyPreferredDirection();
@@ -102,6 +105,7 @@ public class NativeWorkspaceView extends LinearLayout {
         this.ledgerAction=ledgerAction;
         this.remoteAction=remoteAction;
         this.documentUploadAction=documentUploadAction;
+        this.appLockAction=appLockAction;
         SharedPreferences workspacePrefs=activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE);
         this.pusTaxEnabled=workspacePrefs.getBoolean("pus_tax_enabled",true);
         this.pusTaxAmount=Math.max(0,workspacePrefs.getFloat("pus_tax_amount",1.0f));
@@ -158,6 +162,21 @@ public class NativeWorkspaceView extends LinearLayout {
         alerts.setContentDescription("Notifications");
         appBar.addView(alerts,new LinearLayout.LayoutParams(dp(42),dp(42)));
         alerts.setOnClickListener(v->render("notifications"));
+
+        lockControl=new TextView(activity);
+        lockControl.setText("🔒");
+        lockControl.setTextColor(0xFFFFE4A8);
+        lockControl.setTextSize(20);
+        lockControl.setGravity(Gravity.CENTER);
+        lockControl.setContentDescription("Lock PRIME TRADE app");
+        lockControl.setBackground(outlined(0x1AFFFFFF,12,0x55D9B36D));
+        LinearLayout.LayoutParams lockLp=new LinearLayout.LayoutParams(dp(40),dp(40));
+        lockLp.leftMargin=dp(5);
+        appBar.addView(lockControl,lockLp);
+        lockControl.setOnClickListener(v->{
+            if(this.appLockAction!=null)this.appLockAction.run();
+        });
+
         addView(appBar,new LinearLayout.LayoutParams(-1,dp(62)));
 
         LinearLayout statusCard=new LinearLayout(activity);
@@ -207,13 +226,20 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav=new LinearLayout(activity);
         bottomNav.setOrientation(HORIZONTAL);
         bottomNav.setGravity(Gravity.CENTER);
-        bottomNav.setPadding(dp(7),dp(5),dp(7),dp(5));
-        bottomNav.setBackground(outlined(Color.WHITE,0,0xFFE0E7F0));
+        bottomNav.setPadding(dp(8),dp(5),dp(8),dp(5));
+        bottomNav.setBackground(gradient(0xFF061F55,0xFF0C4387,16,0xFF274768));
+        bottomNav.setElevation(dp(8));
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("⚙","Settings","settings"),new LinearLayout.LayoutParams(0,dp(54),1));
         addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(66)));
         render("dashboard");
+    }
+
+    public void setAppLockEnabled(boolean enabled) {
+        if(lockControl==null)return;
+        lockControl.setText(enabled?"🔒":"🔓");
+        lockControl.setContentDescription(enabled?"Lock PRIME TRADE app":"App lock is disabled");
     }
 
     public void render(String nextSection) {
@@ -668,8 +694,8 @@ public class NativeWorkspaceView extends LinearLayout {
             View child=bottomNav.getChildAt(i);
             String page=String.valueOf(child.getTag());
             boolean selected=page.equals(section);
-            int color=selected?0xFF1456C2:0xFF738196;
-            child.setBackground(selected?round(0xFFEAF1FC,12):round(Color.TRANSPARENT,12));
+            int color=selected?0xFFFFD98D:0xFFC5D3E4;
+            child.setBackground(selected?round(0xFF24496F,12):round(Color.TRANSPARENT,12));
             if(child instanceof LinearLayout){
                 LinearLayout item=(LinearLayout)child;
                 for(int j=0;j<item.getChildCount();j++){
