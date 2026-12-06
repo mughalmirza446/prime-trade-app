@@ -845,7 +845,6 @@ public class NativeWorkspaceView extends LinearLayout {
         return tile;
     }
 
-    private void renderProfile() {
     private void addWeeklySalesTrend(JSONArray invoices) {
         Calendar base=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));
         String[] labels=new String[7];
@@ -913,6 +912,9 @@ public class NativeWorkspaceView extends LinearLayout {
         cardLp.bottomMargin=dp(5);
         body.addView(card,cardLp);
     }
+
+
+    private void renderProfile() {
 
 
         JSONObject profile=currentStaffProfile();
