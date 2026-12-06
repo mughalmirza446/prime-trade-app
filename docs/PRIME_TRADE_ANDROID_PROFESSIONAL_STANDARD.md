@@ -2,7 +2,7 @@
 
 **Product:** PRIME TRADE Official Android  
 **Current package:** com.primetrade.official  
-**Current build baseline:** versionName 1.2.4, versionCode 25, minSdk 24, targetSdk 36  
+**Current build baseline:** versionName 1.2.5, versionCode 26, minSdk 24, targetSdk 36  
 **Companion system:** PRIME TRADE Official Web App + private PRIME TRADE Owner Control
 
 ## 1. Product promise
@@ -55,6 +55,14 @@ A staff member must see only their permitted modules and data. Owner permissions
 - These preferences are stored locally on the device and are not sent to Official or Owner Control.
 - Accounting currency remains PKR from Official. The mobile client cannot independently change the ledger currency, exchange rate, tax region or posting calendar.
 - Transaction dates, due dates and financial periods continue using the Official business calendar, Asia/Karachi, until a controlled regional migration is implemented and reconciled.
+
+
+### Tax and supplier raw-material mobile workflows (added in build 26)
+- Native cash memos accept up to eight configurable percentage or fixed PKR tax / levy lines (for example, Fuel Tax or GST). Values are calculated after discount and placed in the encrypted offline outbox; Official remains authoritative and recalculates the final saved invoice on sync.
+- Native supplier purchase bills can add new/reused Raw Material products with an explicit unit (kg, liter, piece, bag, carton or pack).
+- Supplier bill tax can be entered on mobile; tax is included in the supplier payable total. A separate checkbox includes the tax in inventory cost only when the Owner marks it as non-recoverable.
+- Expense categories include Raw Material and Fuel / Energy. Supplier bills must not be re-entered as a second expense.
+- Supplier purchase operations still require an online server validation. Cash memo drafts remain provisional until Official acknowledges the sync.
 
 ## 4. Business rules and transaction safety
 
