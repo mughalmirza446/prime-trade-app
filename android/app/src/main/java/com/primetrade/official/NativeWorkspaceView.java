@@ -1518,6 +1518,7 @@ public class NativeWorkspaceView extends LinearLayout {
         jsonPut(wrapper,"invoice",copyObject(row));
         JSONArray items=row.optJSONArray("items");
         jsonPut(wrapper,"items",items==null?new JSONArray():items);
+        JSONArray taxLines=row.optJSONArray("tax_lines");jsonPut(wrapper,"tax_lines",taxLines==null?new JSONArray():taxLines);
         JSONObject customer=new JSONObject();
         jsonPut(customer,"name",row.optString("customer_name","Customer"));
         jsonPut(wrapper,"customer",customer);
@@ -1528,6 +1529,7 @@ public class NativeWorkspaceView extends LinearLayout {
         JSONObject invoice=data==null?null:data.optJSONObject("invoice");
         if(invoice==null){Toast.makeText(activity,"Invoice details are unavailable in this saved snapshot.",Toast.LENGTH_LONG).show();return;}
         final JSONArray items=data.optJSONArray("items")==null?new JSONArray():data.optJSONArray("items");
+        final JSONArray taxLines=data.optJSONArray("tax_lines")==null?new JSONArray():data.optJSONArray("tax_lines");
         final JSONObject customer=data.optJSONObject("customer")==null?new JSONObject():data.optJSONObject("customer");
         ScrollView scroll=new ScrollView(activity);
         LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
@@ -1561,10 +1563,22 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         double subtotal=invoice.optDouble("subtotal",invoice.optDouble("total")+invoice.optDouble("discount"));
         double discount=invoice.optDouble("discount");
+        double taxTotal=invoice.optDouble("tax_amount");
+        if(taxLines.length()>0){
+            cardTitleInto(content,"Taxes & levies");
+            double calculatedTaxTotal=0;
+            for(int i=0;i<taxLines.length();i++){
+                JSONObject tax=taxLines.optJSONObject(i);if(tax==null)continue;
+                double taxAmount=tax.optDouble("tax_amount");calculatedTaxTotal+=taxAmount;
+                addInvoiceSummaryRow(content,tax.optString("tax_name","Tax / levy"),money(taxAmount));
+            }
+            if(calculatedTaxTotal>0)taxTotal=calculatedTaxTotal;
+        }
         double total=invoice.optDouble("total"),paid=invoice.optDouble("paid_amount");
         cardTitleInto(content,"Payment summary");
         addInvoiceSummaryRow(content,"Subtotal",money(subtotal));
         addInvoiceSummaryRow(content,"Discount",money(discount));
+        if(taxTotal>0)addInvoiceSummaryRow(content,"Total taxes / levies",money(taxTotal));
         addInvoiceSummaryRow(content,"Invoice total",money(total));
         addInvoiceSummaryRow(content,"Received",money(paid));
         addInvoiceSummaryRow(content,"Remaining balance",money(Math.max(0,total-paid)));
@@ -1583,7 +1597,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         final boolean officialConfirmed=!provisional&&warningText==null;
         Button pdf=primaryButton("Share invoice PDF");
-        pdf.setOnClickListener(v->exportInvoicePdf(invoice,items,customer,provisional,officialConfirmed));
+        pdf.setOnClickListener(v->exportInvoicePdf(invoice,items,taxLines,customer,provisional,officialConfirmed));
         LinearLayout.LayoutParams pdfLp=new LinearLayout.LayoutParams(-1,dp(48));
         pdfLp.topMargin=dp(12);content.addView(pdf,pdfLp);
         new AlertDialog.Builder(activity)
@@ -1657,7 +1671,7 @@ public class NativeWorkspaceView extends LinearLayout {
         return y;
     }
 
-    private void exportInvoicePdf(JSONObject invoice,JSONArray items,JSONObject customer,boolean provisional,boolean officialConfirmed) {
+    private void exportInvoicePdf(JSONObject invoice,JSONArray items,JSONArray taxLines,JSONObject customer,boolean provisional,boolean officialConfirmed) {
         PdfDocument document=new PdfDocument();
         try{
             File directory=new File(activity.getCacheDir(),"reports");
@@ -1697,6 +1711,12 @@ public class NativeWorkspaceView extends LinearLayout {
             canvas.drawLine(330,y,555,y,paint);y+=22;paint.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText("Subtotal: PKR "+String.format(Locale.US,"%,.2f",subtotal),555,y,paint);y+=18;
             canvas.drawText("Discount: PKR "+String.format(Locale.US,"%,.2f",discount),555,y,paint);y+=18;
+            for(int i=0;i<taxLines.length();i++){
+                JSONObject tax=taxLines.optJSONObject(i);if(tax==null)continue;
+                if(y>755){paint.setTextAlign(Paint.Align.LEFT);document.finishPage(page);pageNumber++;page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);paint.setTextAlign(Paint.Align.RIGHT);}
+                String taxLabel=tax.optString("tax_name","Tax / levy");if(taxLabel.length()>34)taxLabel=taxLabel.substring(0,31)+"...";
+                canvas.drawText(taxLabel+": PKR "+String.format(Locale.US,"%,.2f",tax.optDouble("tax_amount")),555,y,paint);y+=17;
+            }
             paint.setTextSize(12);canvas.drawText("TOTAL: PKR "+String.format(Locale.US,"%,.2f",total),555,y,paint);y+=21;
             paint.setTextSize(10);canvas.drawText("Received: PKR "+String.format(Locale.US,"%,.2f",paid),555,y,paint);y+=18;
             canvas.drawText("Balance due: PKR "+String.format(Locale.US,"%,.2f",Math.max(0,total-paid)),555,y,paint);y+=28;
@@ -2109,6 +2129,25 @@ public class NativeWorkspaceView extends LinearLayout {
         });
     }
 
+    private static final class InvoiceTaxInput {
+        final LinearLayout card;final EditText name,value;final Spinner method;
+        InvoiceTaxInput(LinearLayout card,EditText name,Spinner method,EditText value){this.card=card;this.name=name;this.method=method;this.value=value;}
+    }
+
+    private void addInvoiceTaxLine(LinearLayout host,List<InvoiceTaxInput> lines){
+        if(lines.size()>=8){Toast.makeText(activity,"A cash memo can contain up to 8 taxes / levies.",Toast.LENGTH_LONG).show();return;}
+        LinearLayout card=formBox();
+        TextView label=new TextView(activity);label.setText("TAX / LEVY "+(lines.size()+1));label.setTextColor(NAVY);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);label.setTextSize(9);card.addView(label);
+        EditText name=field(card,"Tax name (e.g. Fuel Tax / GST)",InputType.TYPE_CLASS_TEXT);
+        Spinner method=new Spinner(activity);method.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"Percentage (%)","Fixed PKR amount"}));card.addView(method,new LinearLayout.LayoutParams(-1,dp(42)));
+        EditText value=field(card,"Tax value",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        Button remove=actionButton("Remove tax / levy");
+        InvoiceTaxInput input=new InvoiceTaxInput(card,name,method,value);
+        remove.setOnClickListener(v->{lines.remove(input);host.removeView(card);for(int i=0;i<lines.size();i++){View first=lines.get(i).card.getChildAt(0);if(first instanceof TextView)((TextView)first).setText("TAX / LEVY "+(i+1));}});
+        card.addView(remove,new LinearLayout.LayoutParams(-1,dp(36)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);host.addView(card,lp);lines.add(input);
+    }
+
     private void addInvoiceLine(LinearLayout host,List<JSONObject> products,List<InvoiceLineInput> lines){
         if(lines.size()>=100){
             Toast.makeText(activity,"An invoice can contain up to 100 items.",Toast.LENGTH_LONG).show();
@@ -2164,6 +2203,13 @@ public class NativeWorkspaceView extends LinearLayout {
         Button addItem=actionButton("＋  Add another item");
         box.addView(addItem,new LinearLayout.LayoutParams(-1,dp(44)));
         addItem.setOnClickListener(v->addInvoiceLine(lineHost,products,lines));
+        TextView taxHeading=new TextView(activity);taxHeading.setText("TAXES & LEVIES");taxHeading.setTextColor(NAVY);taxHeading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);taxHeading.setTextSize(11);
+        LinearLayout.LayoutParams taxHeadingLp=new LinearLayout.LayoutParams(-1,-2);taxHeadingLp.topMargin=dp(12);taxHeadingLp.bottomMargin=dp(5);box.addView(taxHeading,taxHeadingLp);
+        LinearLayout taxHost=new LinearLayout(activity);taxHost.setOrientation(VERTICAL);box.addView(taxHost);
+        List<InvoiceTaxInput> taxInputs=new ArrayList<>();
+        Button addTax=actionButton("＋  Add tax / levy");box.addView(addTax,new LinearLayout.LayoutParams(-1,dp(42)));
+        addTax.setOnClickListener(v->addInvoiceTaxLine(taxHost,taxInputs));
+        TextView taxHelp=new TextView(activity);taxHelp.setText("Enter your applicable Fuel Tax, GST or another charge. Percentage is calculated after discount; fixed tax is a PKR amount. No tax rate is pre-filled.");taxHelp.setTextColor(MUTED);taxHelp.setTextSize(9);box.addView(taxHelp);
         EditText discount=field(box,"Total discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
         EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
         EditText dueDate=field(box,"Due date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);dueDate.setText(dateAfterDays(7));
@@ -2200,14 +2246,26 @@ public class NativeWorkspaceView extends LinearLayout {
                 subtotal=Math.round((subtotal+lineTotal)*100.0)/100.0;
                 jsonAdd(items,line);
             }
-            double d=decimal(discount),received=decimal(paid),total=Math.max(0,subtotal-d);
-            if(items.length()==0||total<=0||d>subtotal||received>total)throw new IllegalArgumentException("Check the invoice subtotal, discount and amount received.");
+            double d=decimal(discount),taxableBase=Math.max(0,Math.round((subtotal-d)*100.0)/100.0),taxTotal=0;
+            JSONArray taxArray=new JSONArray();
+            for(InvoiceTaxInput taxInput:taxInputs){
+                String taxLabel=text(taxInput.name),valueText=text(taxInput.value);
+                if(taxLabel.isEmpty()&&valueText.isEmpty())continue;
+                if(taxLabel.isEmpty()||valueText.isEmpty())throw new IllegalArgumentException("Each tax / levy needs both a name and a value.");
+                double rate=decimal(taxInput.value);String taxMode=taxInput.method.getSelectedItemPosition()==0?"percent":"fixed";
+                if(rate<0||(taxMode.equals("percent")&&rate>100))throw new IllegalArgumentException("Tax must be non-negative and a percentage cannot exceed 100.");
+                double taxAmount=Math.round((taxMode.equals("percent")?taxableBase*rate/100.0:rate)*100.0)/100.0;
+                JSONObject taxLine=new JSONObject();jsonPut(taxLine,"tax_name",taxLabel);jsonPut(taxLine,"calculation_method",taxMode);jsonPut(taxLine,"rate_value",rate);jsonPut(taxLine,"taxable_amount",taxableBase);jsonPut(taxLine,"tax_amount",taxAmount);taxArray.put(taxLine);
+                taxTotal=Math.round((taxTotal+taxAmount)*100.0)/100.0;
+            }
+            double received=decimal(paid),total=Math.round((taxableBase+taxTotal)*100.0)/100.0;
+            if(items.length()==0||total<=0||d>subtotal||received>total)throw new IllegalArgumentException("Check the invoice subtotal, discount, taxes and amount received.");
             if(received>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Save this cash memo as unpaid instead.");
             String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
             String businessDate=today(),due=dateOrToday(text(dueDate));
-            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",customerName);jsonPut(body,"invoice_date",businessDate);jsonPut(body,"due_date",due);jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"paid_amount",received);jsonPut(body,"notes",text(note).isEmpty()?"Created in PRIME TRADE native Android app":text(note));
+            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",customerName);jsonPut(body,"invoice_date",businessDate);jsonPut(body,"due_date",due);jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"tax_lines",taxArray);jsonPut(body,"tax_amount",taxTotal);jsonPut(body,"paid_amount",received);jsonPut(body,"notes",text(note).isEmpty()?"Created in PRIME TRADE native Android app":text(note));
             long id=store.nextLocalId();JSONObject row=new JSONObject();
-            jsonPut(row,"id",id);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",customerName);jsonPut(row,"invoice_date",businessDate);jsonPut(row,"due_date",due);jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"total",total);jsonPut(row,"paid_amount",received);jsonPut(row,"status",received>=total?"paid":received>0?"partial":"unpaid");
+            jsonPut(row,"id",id);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",customerName);jsonPut(row,"invoice_date",businessDate);jsonPut(row,"due_date",due);jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"tax_amount",taxTotal);jsonPut(row,"tax_lines",taxArray);jsonPut(row,"total",total);jsonPut(row,"paid_amount",received);jsonPut(row,"status",received>=total?"paid":received>0?"partial":"unpaid");
             enqueue("invoices","invoices",row,body,String.valueOf(id));
             Toast.makeText(activity,"Multi-item cash memo saved on this phone. Final stock and invoice checks run when it syncs.",Toast.LENGTH_LONG).show();
             render("invoices");
