@@ -2,7 +2,7 @@
 
 **Scope:** PRIME TRADE Official Web App, private Owner Control System, and native Android application.  
 **Document status:** Engineering blueprint; it does not represent a security certification, multi-region deployment, or production capacity guarantee.  
-**Current mobile baseline:** 1.2.3 / versionCode 24 / package `com.primetrade.official`.
+**Current mobile baseline:** 1.2.5 / versionCode 26 / package `com.primetrade.official`.
 
 ## 1. Product boundary
 
@@ -161,6 +161,11 @@ Do not infer capacity from a small live dataset. Establish target service levels
 - Owner Control has a dedicated Global Standards tab that documents its private role and connection to Official.
 - Android settings add device-local language/layout and time-zone preference controls. The current source does not claim every screen is translated.
 - PKR and Asia/Karachi remain the ledger and business-date defaults.
+
+### Mobile workflow alignment
+- Android cash memos now collect configurable tax / levy lines and preserve the breakdown in the encrypted offline outbox, subject to Official server revalidation.
+- Android supplier purchase bills support Raw Material item creation, unit selection, supplier tax entry and explicit non-recoverable tax capitalization.
+- Native Expenses includes Raw Material and Fuel / Energy categories.
 
 ### Not yet implemented — do not claim as live
 - Workspace-level, server-synced regional configuration.
