@@ -19,6 +19,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ImageView;
@@ -999,7 +1000,9 @@ public class NativeWorkspaceView extends LinearLayout {
             String amount=supplierFinanceAccess()?money(bill.optDouble("total")):"Financial details restricted";
             String paid=supplierFinanceAccess()?" · Paid "+money(bill.optDouble("paid_amount")):"";
             String label=bill.optString("bill_no","Purchase bill");
-            String detail=bill.optString("supplier_name","Supplier")+" · "+bill.optString("bill_date","")+" · "+amount+paid;
+            JSONArray items=bill.optJSONArray("items");StringBuilder itemSummary=new StringBuilder();
+            if(items!=null)for(int k=0;k<items.length();k++){JSONObject item=items.optJSONObject(k);if(item==null)continue;if(itemSummary.length()>0)itemSummary.append(" · ");itemSummary.append(item.optString("product_name","Item")).append(" ").append(number(item.optDouble("quantity"))).append(" ").append(item.optString("unit","piece"));if(supplierFinanceAccess())itemSummary.append(" @ ").append(money(item.optDouble("unit_cost")));}
+            String detail=bill.optString("supplier_name","Supplier")+" · "+bill.optString("bill_date","")+" · "+amount+paid+(itemSummary.length()>0?" · "+itemSummary:"");
             addListRowTo(target,label,detail,bill.optString("status",""),
                     searchIndex(label,detail,bill.optString("supplier_name",""),bill.optString("bill_date","")));
         }
@@ -1049,6 +1052,10 @@ public class NativeWorkspaceView extends LinearLayout {
         Button more=actionButton("＋  Add another purchase item");form.addView(more,new LinearLayout.LayoutParams(-1,dp(43)));
         more.setOnClickListener(v->addSupplierPurchaseLine(linesHost,products,productNames,lines));
         EditText discount=field(form,"Purchase discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
+        EditText taxName=field(form,"Supplier tax / levy name (e.g. Fuel Tax / GST)",InputType.TYPE_CLASS_TEXT);
+        Spinner taxMethod=new Spinner(activity);taxMethod.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"Percentage (%)","Fixed PKR amount"}));form.addView(taxMethod,new LinearLayout.LayoutParams(-1,dp(44)));
+        EditText taxValue=field(form,"Tax value (leave 0 when not applicable)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);taxValue.setText("0");
+        CheckBox taxInStockCost=new CheckBox(activity);taxInStockCost.setText("Include tax in inventory cost (non-recoverable tax only)");taxInStockCost.setTextColor(NAVY);taxInStockCost.setTextSize(10);form.addView(taxInStockCost);
         EditText paid=field(form,"Initial payment (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
         EditText paymentDate=field(form,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);paymentDate.setText(today());
         EditText method=field(form,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
@@ -1067,17 +1074,22 @@ public class NativeWorkspaceView extends LinearLayout {
                 }else{
                     String custom=text(line.customName);if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a product.");
                     jsonPut(item,"product_name",custom);
+                    jsonPut(item,"create_raw_material",line.createRawMaterial.isChecked());
+                    if(line.createRawMaterial.isChecked())jsonPut(item,"unit",String.valueOf(line.unit.getSelectedItem()));
                 }
                 jsonPut(item,"quantity",q);jsonPut(item,"unit_cost",cost);itemArray.put(item);
             }
-            JSONObject request=new JSONObject();jsonPut(request,"action","purchase");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));jsonPut(request,"bill_no",text(billNo));jsonPut(request,"bill_date",dateOrToday(text(billDate)));jsonPut(request,"due_date",text(dueDate).isEmpty()?JSONObject.NULL:dateOrToday(text(dueDate)));jsonPut(request,"items",itemArray);jsonPut(request,"discount",decimal(discount));jsonPut(request,"paid_amount",initial);jsonPut(request,"payment_date",dateOrToday(text(paymentDate)));jsonPut(request,"method",text(method));jsonPut(request,"notes",text(notes));
+            String taxLabel=text(taxName);double taxRate=decimal(taxValue);String taxMode=taxMethod.getSelectedItemPosition()==0?"percent":"fixed";
+            if(taxRate<0||(taxMode.equals("percent")&&taxRate>100))throw new IllegalArgumentException("Supplier tax must be non-negative and a percentage cannot exceed 100.");
+            if(taxRate>0&&taxLabel.isEmpty())throw new IllegalArgumentException("Enter a name for the supplier tax / levy.");
+            JSONObject request=new JSONObject();jsonPut(request,"action","purchase");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));jsonPut(request,"bill_no",text(billNo));jsonPut(request,"bill_date",dateOrToday(text(billDate)));jsonPut(request,"due_date",text(dueDate).isEmpty()?JSONObject.NULL:dateOrToday(text(dueDate)));jsonPut(request,"items",itemArray);jsonPut(request,"discount",decimal(discount));jsonPut(request,"tax_name",taxLabel);jsonPut(request,"tax_method",taxMode);jsonPut(request,"tax_rate",taxRate);jsonPut(request,"tax_in_stock_cost",taxInStockCost.isChecked());jsonPut(request,"paid_amount",initial);jsonPut(request,"payment_date",dateOrToday(text(paymentDate)));jsonPut(request,"method",text(method));jsonPut(request,"notes",text(notes));
             requestSupplierOperation("Save supplier purchase","/api/suppliers",request);
         });
     }
 
     private static final class SupplierLineInput {
-        final LinearLayout card;final Spinner product;final EditText customName,quantity,cost;
-        SupplierLineInput(LinearLayout card,Spinner product,EditText customName,EditText quantity,EditText cost){this.card=card;this.product=product;this.customName=customName;this.quantity=quantity;this.cost=cost;}
+        final LinearLayout card;final Spinner product,unit;final CheckBox createRawMaterial;final EditText customName,quantity,cost;
+        SupplierLineInput(LinearLayout card,Spinner product,Spinner unit,CheckBox createRawMaterial,EditText customName,EditText quantity,EditText cost){this.card=card;this.product=product;this.unit=unit;this.createRawMaterial=createRawMaterial;this.customName=customName;this.quantity=quantity;this.cost=cost;}
     }
 
     private void addSupplierPurchaseLine(LinearLayout host,List<JSONObject> products,List<String> labels,List<SupplierLineInput> lines){
@@ -1085,9 +1097,23 @@ public class NativeWorkspaceView extends LinearLayout {
         TextView heading=new TextView(activity);heading.setText("PURCHASE ITEM "+(lines.size()+1));heading.setTextColor(NAVY);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setTextSize(9);card.addView(heading);
         Spinner picker=new Spinner(activity);picker.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));card.addView(picker,new LinearLayout.LayoutParams(-1,dp(44)));
         EditText custom=field(card,"Custom item name (if not in catalogue)",InputType.TYPE_CLASS_TEXT);
+        CheckBox createRaw=new CheckBox(activity);createRaw.setText("Create / reuse this item as a Raw Material stock product");createRaw.setTextColor(NAVY);createRaw.setTextSize(10);card.addView(createRaw);
+        String[] units={"kg","liter","piece","bag","carton","pack"};
+        Spinner unit=new Spinner(activity);unit.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,units));unit.setEnabled(false);card.addView(unit,new LinearLayout.LayoutParams(-1,dp(42)));
         EditText quantity=field(card,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText cost=field(card,"Unit purchase cost (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        SupplierLineInput input=new SupplierLineInput(card,picker,custom,quantity,cost);
+        SupplierLineInput input=new SupplierLineInput(card,picker,unit,createRaw,custom,quantity,cost);
+        picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                if(position>0&&position<=products.size()){
+                    JSONObject selected=products.get(position-1);custom.setText(selected.optString("name",""));custom.setEnabled(false);
+                    createRaw.setChecked(false);createRaw.setEnabled(false);unit.setEnabled(false);
+                    String savedUnit=selected.optString("unit","piece");for(int i=0;i<units.length;i++)if(units[i].equalsIgnoreCase(savedUnit))unit.setSelection(i);
+                }else{custom.setEnabled(true);createRaw.setEnabled(true);unit.setEnabled(createRaw.isChecked());}
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        createRaw.setOnCheckedChangeListener((button,checked)->unit.setEnabled(checked&&picker.getSelectedItemPosition()==0));
         Button remove=actionButton("Remove item");
         remove.setOnClickListener(v->{if(lines.size()<=1){Toast.makeText(activity,"A purchase bill needs at least one item.",Toast.LENGTH_SHORT).show();return;}lines.remove(input);host.removeView(card);});
         card.addView(remove,new LinearLayout.LayoutParams(-1,dp(38)));
@@ -2004,13 +2030,14 @@ public class NativeWorkspaceView extends LinearLayout {
         if(!allowed("expenses")){Toast.makeText(activity,"Your Owner has not enabled Expenses access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText title=field(box,"Expense title *",InputType.TYPE_CLASS_TEXT);
-        EditText category=field(box,"Category",InputType.TYPE_CLASS_TEXT);category.setText("General");
+        TextView categoryLabel=new TextView(activity);categoryLabel.setText("EXPENSE CATEGORY");categoryLabel.setTextColor(MUTED);categoryLabel.setTextSize(9);categoryLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);box.addView(categoryLabel);
+        Spinner category=new Spinner(activity);category.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"General","Raw Material","Fuel / Energy","Transport","Utilities","Rent","Salary","Packaging","Marketing","Other"}));box.addView(category,new LinearLayout.LayoutParams(-1,dp(44)));
         EditText amount=field(box,"Amount (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText date=field(box,"Date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
         EditText note=field(box,"Note",InputType.TYPE_CLASS_TEXT);
         showForm("Add expense",box,"Save offline",()->{
             String t=text(title);double a=decimal(amount);if(t.isEmpty()||a<=0)throw new IllegalArgumentException("Expense title and amount are required.");
-            JSONObject body=new JSONObject();jsonPut(body,"title",t);jsonPut(body,"category",text(category));jsonPut(body,"amount",a);jsonPut(body,"expense_date",dateOrToday(text(date)));jsonPut(body,"note",text(note));
+            JSONObject body=new JSONObject();jsonPut(body,"title",t);jsonPut(body,"category",String.valueOf(category.getSelectedItem()));jsonPut(body,"amount",a);jsonPut(body,"expense_date",dateOrToday(text(date)));jsonPut(body,"note",text(note));
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
             enqueue("expenses","expenses",row,body,String.valueOf(id));Toast.makeText(activity,"Expense saved offline.",Toast.LENGTH_LONG).show();render(section);
         });
