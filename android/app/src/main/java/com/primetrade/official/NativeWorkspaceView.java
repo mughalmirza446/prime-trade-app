@@ -102,6 +102,9 @@ public class NativeWorkspaceView extends LinearLayout {
         this.ledgerAction=ledgerAction;
         this.remoteAction=remoteAction;
         this.documentUploadAction=documentUploadAction;
+        SharedPreferences workspacePrefs=activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE);
+        this.pusTaxEnabled=workspacePrefs.getBoolean("pus_tax_enabled",true);
+        this.pusTaxAmount=Math.max(0,workspacePrefs.getFloat("pus_tax_amount",1.0f));
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
         setPadding(0,0,0,0);
