@@ -399,7 +399,7 @@ public class MainActivity extends FragmentActivity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.2.8");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.2.9");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         installSecureWebBridge();
