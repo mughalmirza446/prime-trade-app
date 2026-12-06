@@ -190,3 +190,15 @@ Google Play requires new apps and app updates to target Android 16 (API 36) or h
 - [ ] Signed AAB and signing identity are verified before Play Store rollout.
 
 **Working principle:** Data accuracy and permission enforcement take priority over adding more visual features. Every feature must be testable, recoverable and clear about whether its data is local or confirmed by PRIME TRADE Official.
+
+
+## 14. Financial proof and Owner-controlled cash-memo tax
+
+- Cash memos include a server-calculated, fixed PUS Tax configured by the workspace Owner. The current default is PKR 1.00; the Owner can change or disable it. Client-provided PUS Tax values are not trusted.
+- Cash payments may be posted without evidence; all non-cash customer payments must have an uploaded original bank/wallet receipt before the transaction commits.
+- The amount received while creating a cash memo is subject to the same online-payment receipt rule.
+- Supplier purchase bills require an attached original source invoice. A non-cash supplier payment—whether paid at purchase time or later—requires its own payment receipt, separate from the supplier's bill.
+- Non-cash expenses require original receipt evidence; cash expenses do not.
+- Evidence is stored in private Official file storage, validated by file signature, bounded to PDF/JPEG/PNG/WebP and 6 MB, linked to the business record and retained in the Owner archive as metadata. Original storage keys must never be exposed to client or Owner archive APIs.
+- Legacy entries are not backfilled with fake proof. New proof requirements are enforced by the Official backend, not only the user interface.
+
