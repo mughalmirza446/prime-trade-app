@@ -114,7 +114,7 @@ public class NativeWorkspaceView extends LinearLayout {
         appBar.setOrientation(HORIZONTAL);
         appBar.setGravity(Gravity.CENTER_VERTICAL);
         appBar.setPadding(dp(13),dp(8),dp(13),dp(8));
-        appBar.setBackground(gradient(0xFF061F55,0xFF0C4387,0,0));
+        appBar.setBackground(gradient(0xFF081B2D,0xFF174757,0,0x55D9B36D));
         appBar.setElevation(dp(4));
 
         TextView menu=new TextView(activity);
@@ -164,7 +164,7 @@ public class NativeWorkspaceView extends LinearLayout {
         statusCard.setOrientation(HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
         statusCard.setPadding(dp(12),dp(6),dp(8),dp(6));
-        statusCard.setBackground(gradient(0xFF0A2D68,0xFF174D8B,13,0x334E88D2));
+        statusCard.setBackground(gradient(0xFF12344A,0xFF1B5960,13,0x55D9B36D));
         LinearLayout.LayoutParams statusCardLp=new LinearLayout.LayoutParams(-1,-2);
         statusCardLp.setMargins(dp(12),dp(9),dp(12),dp(2));
         statusCard.setElevation(dp(2));
@@ -2035,24 +2035,56 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void metricGrid(String[][] metrics) {
+        if(metrics==null||metrics.length==0)return;
         for(int i=0;i<metrics.length;i+=2){
             LinearLayout row=new LinearLayout(activity);
+            row.setOrientation(HORIZONTAL);
             for(int j=i;j<Math.min(i+2,metrics.length);j++){
-                LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
-                card.setPadding(dp(12),dp(11),dp(10),dp(12));
-                card.setBackground(outlined(Color.WHITE,15,0xFFE8DCC3));card.setElevation(dp(2));
-                LinearLayout top=new LinearLayout(activity);top.setGravity(Gravity.CENTER_VERTICAL);
-                TextView label=new TextView(activity);label.setText(metrics[j][0]);label.setTextColor(0xFF788694);label.setTextSize(9);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                LinearLayout card=new LinearLayout(activity);
+                card.setOrientation(VERTICAL);
+                card.setPadding(dp(12),dp(11),dp(11),dp(12));
+                card.setBackground(gradient(Color.WHITE,0xFFF7F9FC,15,0xFFE0E7EE));
+                card.setElevation(dp(2));
+                View accent=new View(activity);
+                accent.setBackground(gradient(0xFFD9B36D,0xFF42A6A7,3,0));
+                card.addView(accent,new LinearLayout.LayoutParams(-1,dp(3)));
+                LinearLayout top=new LinearLayout(activity);
+                top.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams topLp=new LinearLayout.LayoutParams(-1,-2);
+                topLp.topMargin=dp(8);
+                card.addView(top,topLp);
+                TextView label=new TextView(activity);
+                label.setText(metrics[j][0]);
+                label.setTextColor(0xFF718092);
+                label.setTextSize(9);
+                label.setMaxLines(2);
+                label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
                 top.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-                TextView icon=new TextView(activity);icon.setText(metricIcon(metrics[j][0]));icon.setTextColor(0xFF866631);icon.setTextSize(13);icon.setGravity(Gravity.CENTER);
+                TextView icon=new TextView(activity);
+                icon.setText(metricIcon(metrics[j][0]));
+                icon.setTextColor(0xFF876936);
+                icon.setTextSize(13);
+                icon.setGravity(Gravity.CENTER);
                 icon.setBackground(outlined(0xFFFAF3E5,26,0xFFEAD8B3));
-                top.addView(icon,new LinearLayout.LayoutParams(dp(28),dp(28)));
-                card.addView(top);
-                TextView value=new TextView(activity);value.setText(metrics[j][1]);value.setTextColor(NAVY);value.setTextSize(17);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-                LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,-2);vlp.topMargin=dp(9);card.addView(value,vlp);
-                LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);if(j>i)clp.leftMargin=dp(8);row.addView(card,clp);
+                top.addView(icon,new LinearLayout.LayoutParams(dp(29),dp(29)));
+                TextView value=new TextView(activity);
+                value.setText(metrics[j][1]);
+                value.setTextColor(NAVY);
+                value.setTextSize(16);
+                value.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+                value.setMaxLines(2);
+                value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams valueLp=new LinearLayout.LayoutParams(-1,-2);
+                valueLp.topMargin=dp(9);
+                card.addView(value,valueLp);
+                card.setContentDescription(metrics[j][0]+" · "+metrics[j][1]);
+                LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);
+                if(j>i)clp.leftMargin=dp(8);
+                row.addView(card,clp);
             }
-            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);rlp.bottomMargin=dp(9);body.addView(row,rlp);
+            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);
+            rlp.bottomMargin=dp(9);
+            body.addView(row,rlp);
         }
     }
 
