@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug application ID: `com.primetrade.official.debug`
-- Current source version: `1.2.4` (versionCode 25)
+- Current source version: `1.2.5` (versionCode 26)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
