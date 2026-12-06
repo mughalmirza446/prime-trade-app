@@ -2,6 +2,7 @@ package com.primetrade.official;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.content.pm.PackageInfo;
 import android.os.Build;
@@ -22,6 +23,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.Spinner;
