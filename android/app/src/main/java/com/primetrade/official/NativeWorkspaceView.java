@@ -58,6 +58,8 @@ public class NativeWorkspaceView extends LinearLayout {
     public interface LedgerAction { void open(long customerId); }
     public interface RemoteCallback { void complete(JSONObject data,String error); }
     public interface RemoteAction { void request(String path,String method,JSONObject body,RemoteCallback callback); }
+    public interface DocumentUploadCallback { void complete(long documentId,String error); }
+    public interface DocumentUploadAction { void upload(String documentType,DocumentUploadCallback callback); }
     private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
     private final FragmentActivity activity;
     private final OfflineStore store;
@@ -67,7 +69,10 @@ public class NativeWorkspaceView extends LinearLayout {
     private final Runnable signOutAction;
     private final LedgerAction ledgerAction;
     private final RemoteAction remoteAction;
+    private final DocumentUploadAction documentUploadAction;
     private final TextView status;
+    private boolean pusTaxEnabled=true;
+    private double pusTaxAmount=1.0;
     private final LinearLayout body;
     private final LinearLayout bottomNav;
     private String section="dashboard";
@@ -85,7 +90,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
                                Runnable retryAction, Runnable onlineAction, Runnable signOutAction,
-                               LedgerAction ledgerAction, RemoteAction remoteAction) {
+                               LedgerAction ledgerAction, RemoteAction remoteAction, DocumentUploadAction documentUploadAction) {
         super(activity);
         this.activity=activity;
         applyPreferredDirection();
@@ -96,6 +101,7 @@ public class NativeWorkspaceView extends LinearLayout {
         this.signOutAction=signOutAction;
         this.ledgerAction=ledgerAction;
         this.remoteAction=remoteAction;
+        this.documentUploadAction=documentUploadAction;
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
         setPadding(0,0,0,0);
@@ -1046,6 +1052,17 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText billNo=field(form,"Supplier bill / invoice number *",InputType.TYPE_CLASS_TEXT);
         EditText billDate=field(form,"Bill date (YYYY-MM-DD) *",InputType.TYPE_CLASS_DATETIME);billDate.setText(today());
         EditText dueDate=field(form,"Due date (YYYY-MM-DD, optional)",InputType.TYPE_CLASS_DATETIME);
+        final long[] billDocumentId={0};
+        TextView billProofStatus=new TextView(activity);billProofStatus.setText("Supplier original bill / invoice is required.");billProofStatus.setTextColor(MUTED);billProofStatus.setTextSize(9);form.addView(billProofStatus);
+        Button attachBill=actionButton("Attach original supplier bill / invoice");
+        form.addView(attachBill,new LinearLayout.LayoutParams(-1,dp(42)));
+        attachBill.setOnClickListener(v->{
+            if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to upload the supplier bill.",Toast.LENGTH_LONG).show();return;}
+            documentUploadAction.upload("supplier_bill",(documentId,error)->{
+                if(error!=null&&!error.isEmpty()){Toast.makeText(activity,error,Toast.LENGTH_LONG).show();return;}
+                billDocumentId[0]=documentId;billProofStatus.setText("Supplier bill uploaded securely · reference "+documentId);billProofStatus.setTextColor(0xFF18734A);
+            });
+        });
         cardTitleForForm(form,"PURCHASE ITEMS");
         LinearLayout linesHost=new LinearLayout(activity);linesHost.setOrientation(VERTICAL);form.addView(linesHost);
         List<SupplierLineInput> lines=new ArrayList<>();addSupplierPurchaseLine(linesHost,products,productNames,lines);
@@ -1062,6 +1079,7 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText notes=field(form,"Purchase note",InputType.TYPE_CLASS_TEXT);
         showForm("Record supplier purchase bill",form,"Save purchase",()->{
             if(!androidOnline())throw new IllegalStateException("Internet is required to validate and save this supplier purchase.");
+            if(billDocumentId[0]<=0)throw new IllegalArgumentException("Upload the original supplier bill / invoice before saving this purchase.");
             if(lines.isEmpty())throw new IllegalArgumentException("Add at least one purchase item.");
             double initial=decimal(paid);if(initial>0&&!supplierFinanceAccess())throw new IllegalArgumentException("Payments permission is required for an initial supplier payment.");
             JSONArray itemArray=new JSONArray();
@@ -1082,7 +1100,7 @@ public class NativeWorkspaceView extends LinearLayout {
             String taxLabel=text(taxName);double taxRate=decimal(taxValue);String taxMode=taxMethod.getSelectedItemPosition()==0?"percent":"fixed";
             if(taxRate<0||(taxMode.equals("percent")&&taxRate>100))throw new IllegalArgumentException("Supplier tax must be non-negative and a percentage cannot exceed 100.");
             if(taxRate>0&&taxLabel.isEmpty())throw new IllegalArgumentException("Enter a name for the supplier tax / levy.");
-            JSONObject request=new JSONObject();jsonPut(request,"action","purchase");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));jsonPut(request,"bill_no",text(billNo));jsonPut(request,"bill_date",dateOrToday(text(billDate)));jsonPut(request,"due_date",text(dueDate).isEmpty()?JSONObject.NULL:dateOrToday(text(dueDate)));jsonPut(request,"items",itemArray);jsonPut(request,"discount",decimal(discount));jsonPut(request,"tax_name",taxLabel);jsonPut(request,"tax_method",taxMode);jsonPut(request,"tax_rate",taxRate);jsonPut(request,"tax_in_stock_cost",taxInStockCost.isChecked());jsonPut(request,"paid_amount",initial);jsonPut(request,"payment_date",dateOrToday(text(paymentDate)));jsonPut(request,"method",text(method));jsonPut(request,"notes",text(notes));
+            JSONObject request=new JSONObject();jsonPut(request,"action","purchase");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));jsonPut(request,"bill_no",text(billNo));jsonPut(request,"bill_date",dateOrToday(text(billDate)));jsonPut(request,"due_date",text(dueDate).isEmpty()?JSONObject.NULL:dateOrToday(text(dueDate)));jsonPut(request,"items",itemArray);jsonPut(request,"discount",decimal(discount));jsonPut(request,"tax_name",taxLabel);jsonPut(request,"tax_method",taxMode);jsonPut(request,"tax_rate",taxRate);jsonPut(request,"tax_in_stock_cost",taxInStockCost.isChecked());jsonPut(request,"paid_amount",initial);jsonPut(request,"payment_date",dateOrToday(text(paymentDate)));jsonPut(request,"method",text(method));jsonPut(request,"notes",text(notes));jsonPut(request,"document_id",billDocumentId[0]);
             requestSupplierOperation("Save supplier purchase","/api/suppliers",request);
         });
     }
@@ -2097,8 +2115,19 @@ public class NativeWorkspaceView extends LinearLayout {
         box.addView(invoicePicker,new LinearLayout.LayoutParams(-1,dp(48)));
         EditText customer=field(box,"Customer / account name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText amount=field(box,"Amount received (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText method=field(box,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        EditText method=field(box,"Payment method (Cash / Bank transfer / JazzCash / EasyPaisa)",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
         EditText date=field(box,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
+        final long[] proofId={0};
+        TextView proofStatus=new TextView(activity);proofStatus.setText("Cash does not need a slip. Online methods require a bank / wallet receipt.");proofStatus.setTextColor(MUTED);proofStatus.setTextSize(9);box.addView(proofStatus);
+        Button attachProof=actionButton("Attach bank / wallet payment slip");
+        box.addView(attachProof,new LinearLayout.LayoutParams(-1,dp(42)));
+        attachProof.setOnClickListener(v->{
+            if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to upload the online payment slip.",Toast.LENGTH_LONG).show();return;}
+            documentUploadAction.upload("customer_payment_proof",(documentId,error)->{
+                if(error!=null&&!error.isEmpty()){Toast.makeText(activity,error,Toast.LENGTH_LONG).show();return;}
+                proofId[0]=documentId;proofStatus.setText("Payment slip uploaded securely · reference "+documentId);proofStatus.setTextColor(0xFF18734A);
+            });
+        });
         invoicePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
                 if(position>0&&position<=unpaid.size()){
@@ -2113,7 +2142,10 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Record customer payment",box,"Save offline",()->{
             String name=text(customer);double a=decimal(amount);
             if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
-            JSONObject body=new JSONObject();jsonPut(body,"customer_name",name);jsonPut(body,"amount",a);jsonPut(body,"method",text(method));jsonPut(body,"payment_date",dateOrToday(text(date)));
+            String paymentMethod=text(method).trim().isEmpty()?"Cash":text(method).trim();
+            boolean onlinePayment=!paymentMethod.equalsIgnoreCase("cash");
+            if(onlinePayment&&(!androidOnline()||proofId[0]<=0))throw new IllegalArgumentException("Every non-cash payment needs its original bank / wallet slip uploaded before saving.");
+            JSONObject body=new JSONObject();jsonPut(body,"customer_name",name);jsonPut(body,"amount",a);jsonPut(body,"method",paymentMethod);jsonPut(body,"payment_date",dateOrToday(text(date)));if(onlinePayment)jsonPut(body,"document_id",proofId[0]);
             JSONObject linked=null;int selected=invoicePicker.getSelectedItemPosition();
             if(selected>0&&selected<=unpaid.size()){
                 linked=unpaid.get(selected-1);
@@ -2122,9 +2154,17 @@ public class NativeWorkspaceView extends LinearLayout {
                 jsonPut(body,"invoice_no",linked.optString("invoice_no"));
                 jsonPut(body,"customer_name",linked.optString("customer_name",name));
             }
+            if(onlinePayment){
+                remoteAction.request("/api/data?type=payments","POST",body,(response,error)->{
+                    if(error!=null&&!error.isEmpty()){Toast.makeText(activity,"Payment was not saved: "+error,Toast.LENGTH_LONG).show();return;}
+                    Toast.makeText(activity,"Online payment and proof saved in PRIME TRADE Official.",Toast.LENGTH_LONG).show();
+                    syncAction.run();render(section);
+                });
+                return;
+            }
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
             enqueue("payments","payments",row,body,String.valueOf(id));
-            Toast.makeText(activity,linked==null?"Payment saved offline as an account payment.":"Payment saved offline against "+linked.optString("invoice_no")+".",Toast.LENGTH_LONG).show();
+            Toast.makeText(activity,linked==null?"Cash payment saved offline as an account payment.":"Cash payment saved offline against "+linked.optString("invoice_no")+".",Toast.LENGTH_LONG).show();
             render(section);
         });
     }
@@ -2189,6 +2229,22 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addInvoice() {
+        if(!androidOnline()){buildInvoiceForm();return;}
+        remoteAction.request("/api/workspace-settings","GET",null,(data,error)->{
+            if(data!=null){
+                JSONObject settings=data.optJSONObject("settings");
+                if(settings!=null){
+                    pusTaxEnabled=settings.optBoolean("pus_tax_enabled",true);
+                    pusTaxAmount=Math.max(0,Math.round(settings.optDouble("pus_tax_amount",1.0)*100.0)/100.0);
+                    activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE).edit()
+                            .putBoolean("pus_tax_enabled",pusTaxEnabled).putFloat("pus_tax_amount",(float)pusTaxAmount).apply();
+                }
+            }
+            buildInvoiceForm();
+        });
+    }
+
+    private void buildInvoiceForm() {
         if(!allowed("cash_memos")){Toast.makeText(activity,"Your Owner has not enabled Cash Memos access.",Toast.LENGTH_LONG).show();return;}
         JSONArray cachedProducts=store.rows("products");
         List<JSONObject> products=new ArrayList<>();
@@ -2211,7 +2267,23 @@ public class NativeWorkspaceView extends LinearLayout {
         addTax.setOnClickListener(v->addInvoiceTaxLine(taxHost,taxInputs));
         TextView taxHelp=new TextView(activity);taxHelp.setText("Enter your applicable Fuel Tax, GST or another charge. Percentage is calculated after discount; fixed tax is a PKR amount. No tax rate is pre-filled.");taxHelp.setTextColor(MUTED);taxHelp.setTextSize(9);box.addView(taxHelp);
         EditText discount=field(box,"Total discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
+        TextView pusTaxInfo=new TextView(activity);
+        pusTaxInfo.setText(pusTaxEnabled?"PUS Tax · Owner setting: "+money(pusTaxAmount)+" (fixed)":"PUS Tax · Disabled by Owner");
+        pusTaxInfo.setTextColor(MUTED);pusTaxInfo.setTextSize(10);box.addView(pusTaxInfo);
         EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
+        EditText paidMethod=field(box,"Payment method for amount received",InputType.TYPE_CLASS_TEXT);paidMethod.setText("Cash");
+        final long[] initialProofId={0};
+        TextView initialProofStatus=new TextView(activity);initialProofStatus.setText("No bank / wallet slip attached.");initialProofStatus.setTextColor(MUTED);initialProofStatus.setTextSize(9);box.addView(initialProofStatus);
+        Button attachInitialProof=actionButton("Attach bank / wallet payment slip");
+        box.addView(attachInitialProof,new LinearLayout.LayoutParams(-1,dp(42)));
+        attachInitialProof.setOnClickListener(v->{
+            if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to upload the bank / wallet slip.",Toast.LENGTH_LONG).show();return;}
+            documentUploadAction.upload("customer_payment_proof",(documentId,error)->{
+                if(error!=null&&!error.isEmpty()){Toast.makeText(activity,error,Toast.LENGTH_LONG).show();return;}
+                initialProofId[0]=documentId;initialProofStatus.setText("Payment slip uploaded securely · reference "+documentId);
+                initialProofStatus.setTextColor(0xFF18734A);
+            });
+        });
         EditText dueDate=field(box,"Due date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);dueDate.setText(dateAfterDays(7));
         EditText note=field(box,"Invoice note (optional)",InputType.TYPE_CLASS_TEXT);
         showForm("Create multi-item cash memo",box,"Save on phone",()->{
@@ -2258,14 +2330,29 @@ public class NativeWorkspaceView extends LinearLayout {
                 JSONObject taxLine=new JSONObject();jsonPut(taxLine,"tax_name",taxLabel);jsonPut(taxLine,"calculation_method",taxMode);jsonPut(taxLine,"rate_value",rate);jsonPut(taxLine,"taxable_amount",taxableBase);jsonPut(taxLine,"tax_amount",taxAmount);taxArray.put(taxLine);
                 taxTotal=Math.round((taxTotal+taxAmount)*100.0)/100.0;
             }
+            if(pusTaxEnabled){
+                JSONObject pusLine=new JSONObject();jsonPut(pusLine,"tax_name","PUS Tax");jsonPut(pusLine,"calculation_method","fixed");
+                jsonPut(pusLine,"rate_value",pusTaxAmount);jsonPut(pusLine,"taxable_amount",taxableBase);jsonPut(pusLine,"tax_amount",pusTaxAmount);
+                taxArray.put(pusLine);taxTotal=Math.round((taxTotal+pusTaxAmount)*100.0)/100.0;
+            }
             double received=decimal(paid),total=Math.round((taxableBase+taxTotal)*100.0)/100.0;
+            boolean initialOnline=received>0&&!text(paidMethod).trim().equalsIgnoreCase("cash");
             if(items.length()==0||total<=0||d>subtotal||received>total)throw new IllegalArgumentException("Check the invoice subtotal, discount, taxes and amount received.");
+            if(initialOnline&&(!androidOnline()||initialProofId[0]<=0))throw new IllegalArgumentException("Upload the original bank / wallet slip before saving a non-cash amount received.");
             if(received>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Save this cash memo as unpaid instead.");
             String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
             String businessDate=today(),due=dateOrToday(text(dueDate));
-            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",customerName);jsonPut(body,"invoice_date",businessDate);jsonPut(body,"due_date",due);jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"tax_lines",taxArray);jsonPut(body,"tax_amount",taxTotal);jsonPut(body,"paid_amount",received);jsonPut(body,"notes",text(note).isEmpty()?"Created in PRIME TRADE native Android app":text(note));
+            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",customerName);jsonPut(body,"invoice_date",businessDate);jsonPut(body,"due_date",due);jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"tax_lines",taxArray);jsonPut(body,"tax_amount",taxTotal);jsonPut(body,"paid_amount",received);jsonPut(body,"initial_payment_method",text(paidMethod).isEmpty()?"Cash":text(paidMethod));if(initialOnline)jsonPut(body,"initial_payment_document_id",initialProofId[0]);jsonPut(body,"notes",text(note).isEmpty()?"Created in PRIME TRADE native Android app":text(note));
             long id=store.nextLocalId();JSONObject row=new JSONObject();
             jsonPut(row,"id",id);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",customerName);jsonPut(row,"invoice_date",businessDate);jsonPut(row,"due_date",due);jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"tax_amount",taxTotal);jsonPut(row,"tax_lines",taxArray);jsonPut(row,"total",total);jsonPut(row,"paid_amount",received);jsonPut(row,"status",received>=total?"paid":received>0?"partial":"unpaid");
+            if(initialOnline){
+                remoteAction.request("/api/data?type=invoices","POST",body,(response,error)->{
+                    if(error!=null&&!error.isEmpty()){Toast.makeText(activity,"Cash memo was not saved: "+error,Toast.LENGTH_LONG).show();return;}
+                    Toast.makeText(activity,"Cash memo and online payment proof saved in PRIME TRADE Official.",Toast.LENGTH_LONG).show();
+                    syncAction.run();render("invoices");
+                });
+                return;
+            }
             enqueue("invoices","invoices",row,body,String.valueOf(id));
             Toast.makeText(activity,"Multi-item cash memo saved on this phone. Final stock and invoice checks run when it syncs.",Toast.LENGTH_LONG).show();
             render("invoices");
