@@ -307,7 +307,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 handler.postDelayed(this, Math.max(420, tickMillis));
                 return;
             }
-            handler.postDelayed(this, tickMillis);
+            handler.postDelayed(this, tickMillisForLevel());
         }
     };
 
@@ -361,6 +361,25 @@ public final class PrimeSnakeGameView extends LinearLayout {
         bestText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         bestBlock.addView(bestText);
         stats.addView(bestBlock, new LayoutParams(0, -2, 1));
+
+        Spinner speed = new Spinner(context);
+        String[] speedOptions = {"Easy", "Normal", "Fast"};
+        speed.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, speedOptions));
+        speed.setSelection(1);
+        speed.setContentDescription("Prime Snake starting speed");
+        speed.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                baseTickMillis = position == 0 ? 225 : position == 2 ? 132 : 175;
+                if (running) {
+                    handler.removeCallbacks(gameTick);
+                    handler.postDelayed(gameTick, tickMillisForLevel());
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        LayoutParams speedLp = new LayoutParams(dp(92), dp(42));
+        speedLp.leftMargin = dp(4);
+        stats.addView(speed, speedLp);
 
         levelProgress = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
         levelProgress.setMax(FOOD_PER_LEVEL);
@@ -586,7 +605,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         if (runSaved) return;
         runSaved = true;
         long elapsed = runStartedAt > 0 ? Math.max(0, (System.currentTimeMillis() - runStartedAt) / 1000) : 0;
-        boolean newRecord = currentRunNewRecord && engine.score() >= bestScore;
+        boolean newRecord = currentRunNewRecord && engine.score() > runStartBestScore;
         try {
             JSONArray old = new JSONArray(preferences.getString(HISTORY_KEY, "[]"));
             ArrayList<JSONObject> rows = new ArrayList<>();
