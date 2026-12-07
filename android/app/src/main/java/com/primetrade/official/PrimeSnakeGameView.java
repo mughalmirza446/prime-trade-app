@@ -314,7 +314,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 stateText.setText("LEVEL " + engine.level() + " UNLOCKED  ·  GET READY");
                 recordNotice.setText("LEVEL UP! Difficulty increased. Keep your total score going.");
                 recordNotice.setVisibility(View.VISIBLE);
-                handler.postDelayed(this, Math.max(420, tickMillis));
+                handler.postDelayed(this, Math.max(420, tickMillisForLevel()));
                 return;
             }
             handler.postDelayed(this, tickMillisForLevel());
