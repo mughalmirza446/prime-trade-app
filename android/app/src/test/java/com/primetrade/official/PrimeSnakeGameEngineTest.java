@@ -26,8 +26,11 @@ public final class PrimeSnakeGameEngineTest {
 
     @Test
     public void hittingBoardEdgeEndsTheGame() {
+        Random fixedFoodPosition = new Random(11) {
+            @Override public int nextInt(int bound) { return 0; }
+        };
         PrimeSnakeGameView.GameEngine game =
-                new PrimeSnakeGameView.GameEngine(8, 8, new Random(11));
+                new PrimeSnakeGameView.GameEngine(8, 8, fixedFoodPosition);
 
         int moves = 0;
         while (!game.isGameOver() && moves < 32) {
