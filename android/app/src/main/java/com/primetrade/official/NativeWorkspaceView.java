@@ -1328,22 +1328,21 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void showModuleMenu() {
-        // Only show business modules assigned to the signed-in employee.
-        // The backend remains the authority for every online operation.
+        // Grouped navigation keeps the same modules and permission gates, but presents them in a clear order.
         String[][] modules={
-                {"Dashboard","dashboard","","home","Your business overview"},
-                {"Customers","customers","customers","customer","Customer accounts & ledgers"},
-                {"Products & Stock","products","products","product","Catalogue, SKUs & barcodes"},
-                {"Warehouse","warehouse","warehouse","warehouse","Stock in, out & movements"},
-                {"Invoices / Cash Memos","invoices","cash_memos","memo","Create and review sales bills"},
-                {"Payments","payments","payments","payment","Receipts and balances"},
-                {"Expenses","expenses","expenses","expense","Record business expenses"},
-                {"Reports","reports","reports","report","Sales, cash and stock reports"},
-                {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts"},
-                {"My Profile","profile","","profile","Personal details & profile photo"},
-                {"App Settings","settings","","settings","Security and app preferences"},
-                {"Notifications & Sync","notifications","","bell","Offline queue and sync status"},
-                {"Prime Snake","game","","game","A quick offline mobile game"}
+                {"Dashboard","dashboard","","home","Your business overview","OVERVIEW"},
+                {"Customers","customers","customers","customer","Customer accounts & ledgers","SALES & FINANCE"},
+                {"Invoices / Cash Memos","invoices","cash_memos","memo","Create and review sales bills","SALES & FINANCE"},
+                {"Payments","payments","payments","payment","Receipts and balances","SALES & FINANCE"},
+                {"Expenses","expenses","expenses","expense","Record business expenses","SALES & FINANCE"},
+                {"Reports","reports","reports","report","Sales, cash and stock reports","SALES & FINANCE"},
+                {"Products & Stock","products","products","product","Catalogue, SKUs & barcodes","INVENTORY & SUPPLY"},
+                {"Warehouse","warehouse","warehouse","warehouse","Stock in, out & movements","INVENTORY & SUPPLY"},
+                {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts","INVENTORY & SUPPLY"},
+                {"My Profile","profile","","profile","Personal details & profile photo","YOUR WORKSPACE"},
+                {"App Settings","settings","","settings","Security and app preferences","YOUR WORKSPACE"},
+                {"Notifications & Sync","notifications","","bell","Offline queue and sync status","YOUR WORKSPACE"},
+                {"Prime Snake","game","","game","A quick offline mobile game","YOUR WORKSPACE"}
         };
         List<String[]> visible=new ArrayList<>();
         for(String[] module:modules){
@@ -1352,13 +1351,13 @@ public class NativeWorkspaceView extends LinearLayout {
 
         LinearLayout shell=new LinearLayout(activity);
         shell.setOrientation(VERTICAL);
-        shell.setBackground(round(Color.WHITE,20));
+        shell.setBackground(outlined(Color.WHITE,20,0xFFE2E8E9));
         shell.setPadding(dp(12),dp(12),dp(12),dp(10));
 
         LinearLayout hero=new LinearLayout(activity);
         hero.setOrientation(VERTICAL);
         hero.setPadding(dp(15),dp(14),dp(15),dp(13));
-        hero.setBackground(gradient(0xFF08265F,0xFF14529A,17,0x55D9B36D));
+        hero.setBackground(gradient(0xFF173744,0xFF28515A,17,0x55CBA568));
         TextView kicker=new TextView(activity);
         kicker.setText("PRIME TRADE  ·  YOUR WORKSPACE");
         kicker.setTextColor(0xFFFFE4AC);
@@ -1373,8 +1372,8 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);
         titleLp.topMargin=dp(5);
         TextView subtitle=new TextView(activity);
-        subtitle.setText(visible.size()+" sections available for your account · secure native mobile workspace");
-        subtitle.setTextColor(0xFFD9E7FA);
+        subtitle.setText(visible.size()+" sections available for your account · grouped for easier navigation");
+        subtitle.setTextColor(0xFFD9E7E5);
         subtitle.setTextSize(9);
         LinearLayout.LayoutParams subLp=new LinearLayout.LayoutParams(-1,-2);
         subLp.topMargin=dp(3);
@@ -1387,24 +1386,46 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout grid=new LinearLayout(activity);
         grid.setOrientation(VERTICAL);
         LinearLayout.LayoutParams gridLp=new LinearLayout.LayoutParams(-1,-2);
-        gridLp.topMargin=dp(12);
-        for(int i=0;i<visible.size();i+=2){
-            LinearLayout row=new LinearLayout(activity);
-            row.setOrientation(HORIZONTAL);
-            String[] first=visible.get(i);
-            row.addView(moduleTile(first,dialog),new LinearLayout.LayoutParams(0,dp(112),1));
-            if(i+1<visible.size()){
-                View gap=new View(activity);
-                row.addView(gap,new LinearLayout.LayoutParams(dp(9),1));
-                row.addView(moduleTile(visible.get(i+1),dialog),new LinearLayout.LayoutParams(0,dp(112),1));
-            }else{
-                View spacer=new View(activity);
-                row.addView(spacer,new LinearLayout.LayoutParams(0,dp(112),1));
+        gridLp.topMargin=dp(6);
+
+        int groupStart=0;
+        while(groupStart<visible.size()){
+            String groupName=visible.get(groupStart)[5];
+            int groupEnd=groupStart;
+            while(groupEnd<visible.size()&&groupName.equals(visible.get(groupEnd)[5]))groupEnd++;
+
+            TextView groupHeading=new TextView(activity);
+            groupHeading.setText(groupName);
+            groupHeading.setTextColor(0xFF8B7048);
+            groupHeading.setTextSize(8);
+            groupHeading.setLetterSpacing(.14f);
+            groupHeading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            LinearLayout.LayoutParams headingLp=new LinearLayout.LayoutParams(-1,-2);
+            headingLp.topMargin=dp(groupStart==0?8:15);
+            headingLp.bottomMargin=dp(7);
+            headingLp.leftMargin=dp(2);
+            grid.addView(groupHeading,headingLp);
+
+            for(int i=groupStart;i<groupEnd;i+=2){
+                LinearLayout row=new LinearLayout(activity);
+                row.setOrientation(HORIZONTAL);
+                String[] first=visible.get(i);
+                row.addView(moduleTile(first,dialog),new LinearLayout.LayoutParams(0,dp(108),1));
+                if(i+1<groupEnd){
+                    View gap=new View(activity);
+                    row.addView(gap,new LinearLayout.LayoutParams(dp(9),1));
+                    row.addView(moduleTile(visible.get(i+1),dialog),new LinearLayout.LayoutParams(0,dp(108),1));
+                }else{
+                    View spacer=new View(activity);
+                    row.addView(spacer,new LinearLayout.LayoutParams(0,dp(108),1));
+                }
+                LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
+                rowLp.bottomMargin=dp(7);
+                grid.addView(row,rowLp);
             }
-            LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
-            rowLp.bottomMargin=dp(8);
-            grid.addView(row,rowLp);
+            groupStart=groupEnd;
         }
+
         ScrollView scroll=new ScrollView(activity);
         scroll.setFillViewport(false);
         scroll.setClipToPadding(false);
