@@ -1026,7 +1026,9 @@ public class NativeWorkspaceView extends LinearLayout {
                     return;
                 }
                 jsonPut(profile,"avatar_url",url);
-                saveProfileCache(profile);
+                JSONObject cachedResponse=new JSONObject();
+                jsonPut(cachedResponse,"profile",profile);
+                saveProfileCache(cachedResponse);
                 Toast.makeText(activity,"Profile photo updated successfully.",Toast.LENGTH_LONG).show();
                 render("profile");
             });
