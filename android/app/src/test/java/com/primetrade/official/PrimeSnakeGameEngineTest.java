@@ -76,4 +76,98 @@ public final class PrimeSnakeGameEngineTest {
         assertFalse(game.isGameOver());
         assertEquals(PrimeSnakeGameView.Direction.RIGHT, game.direction());
     }
+    @Test
+    public void threeFoodsAdvanceTheStageWithoutResettingTotalScore() {
+        PrimeSnakeGameView.GameEngine game =
+                new PrimeSnakeGameView.GameEngine(18, 18, new Random(31));
+
+        for (int i = 0; i < 3; i++) {
+            game.placeFoodForTest(game.headX() + 1, game.headY());
+            game.step();
+        }
+
+        assertEquals(3, game.score());
+        assertEquals(2, game.level());
+        assertEquals(0, game.foodsThisLevel());
+        assertTrue(game.consumeLevelAdvanced());
+        assertFalse(game.consumeLevelAdvanced());
+    }
+
+    @Test
+    public void levelSpeedIncreasesGraduallyAndHasASafeMinimum() {
+        int levelOne = PrimeSnakeGameView.tickMillisForLevel(1, 175);
+        int levelTen = PrimeSnakeGameView.tickMillisForLevel(10, 175);
+        int levelTwenty = PrimeSnakeGameView.tickMillisForLevel(20, 175);
+
+        assertEquals(175, levelOne);
+        assertTrue(levelTen < levelOne);
+        assertTrue(levelTwenty < levelTen);
+        assertEquals(76, PrimeSnakeGameView.tickMillisForLevel(99, 175));
+    }
+
+    @Test
+    public void twentiethLevelFinishesWithVictory() {
+        PrimeSnakeGameView.GameEngine game =
+                new PrimeSnakeGameView.GameEngine(18, 18, new Random(37));
+
+        // Keep the test deterministic while exercising the same stage transition rules.
+        for (int stage = 1; stage < 20; stage++) {
+            for (int food = 0; food < 3; food++) {
+                // Reposition the head direction safely through open cells before placing food.
+                PrimeSnakeGameView.Direction[] route = {
+                        PrimeSnakeGameView.Direction.RIGHT,
+                        PrimeSnakeGameView.Direction.DOWN,
+                        PrimeSnakeGameView.Direction.LEFT,
+                        PrimeSnakeGameView.Direction.UP
+                };
+                boolean eaten = false;
+                for (PrimeSnakeGameView.Direction direction : route) {
+                    game.turn(direction);
+                    int nextX = game.headX() + (direction == PrimeSnakeGameView.Direction.RIGHT ? 1 :
+                            direction == PrimeSnakeGameView.Direction.LEFT ? -1 : 0);
+                    int nextY = game.headY() + (direction == PrimeSnakeGameView.Direction.DOWN ? 1 :
+                            direction == PrimeSnakeGameView.Direction.UP ? -1 : 0);
+                    try {
+                        game.placeFoodForTest(nextX, nextY);
+                        game.step();
+                        eaten = game.score() > (stage - 1) * 3 + food;
+                        if (eaten) break;
+                    } catch (IllegalArgumentException ignored) {
+                        // Try a different open direction for the deterministic test route.
+                    }
+                }
+                assertTrue("Test route should find an open next cell.", eaten);
+            }
+            if (stage < 19) game.consumeLevelAdvanced();
+        }
+        assertEquals(20, game.level());
+        assertFalse(game.isGameOver());
+        for (int food = 0; food < 3 && !game.isGameOver(); food++) {
+            boolean eaten = false;
+            PrimeSnakeGameView.Direction[] route = {
+                    PrimeSnakeGameView.Direction.RIGHT,
+                    PrimeSnakeGameView.Direction.DOWN,
+                    PrimeSnakeGameView.Direction.LEFT,
+                    PrimeSnakeGameView.Direction.UP
+            };
+            for (PrimeSnakeGameView.Direction direction : route) {
+                game.turn(direction);
+                int nextX = game.headX() + (direction == PrimeSnakeGameView.Direction.RIGHT ? 1 :
+                        direction == PrimeSnakeGameView.Direction.LEFT ? -1 : 0);
+                int nextY = game.headY() + (direction == PrimeSnakeGameView.Direction.DOWN ? 1 :
+                        direction == PrimeSnakeGameView.Direction.UP ? -1 : 0);
+                try {
+                    game.placeFoodForTest(nextX, nextY);
+                    game.step();
+                    eaten = game.isGameOver() || game.score() > 57 + food;
+                    if (eaten) break;
+                } catch (IllegalArgumentException ignored) { }
+            }
+            if (!eaten && !game.isGameOver()) fail("Final level test route could not reach food.");
+        }
+        assertTrue(game.isGameOver());
+        assertTrue(game.isVictory());
+        assertEquals(60, game.score());
+    }
+
 }
