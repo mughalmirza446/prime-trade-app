@@ -17,13 +17,13 @@ android {
         minSdk = 24
         targetSdk = 36
         // Includes the Owner-controlled POS Tax and mandatory financial-proof native flows.
-        versionCode = 34
-        versionName = "1.4.2"
+        versionCode = 35
+        versionName = "1.4.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".v142"
+            applicationIdSuffix = ".v143"
             versionNameSuffix = "-test"
         }
         release {

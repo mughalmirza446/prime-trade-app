@@ -170,7 +170,7 @@ For the next major engineering phase, split the large activity/view classes into
 
 ## 12. Release and Play Store readiness
 
-Current baseline: minSdk 24, targetSdk 36, version 1.4.2 / versionCode 34. The recent CI build verifies the debug APK, compiles a release APK and runs Android lint, unit/emulator tests, dependency scanning, MobSF analysis and ClamAV scanning.
+Current baseline: minSdk 24, targetSdk 36, version 1.4.3 / versionCode 35. The recent CI build verifies the debug APK, compiles a release APK and runs Android lint, unit/emulator tests, dependency scanning, MobSF analysis and ClamAV scanning.
 
 Still required for a public Play Store release:
 1. Create and securely store the production upload keystore; keep passwords in protected CI secrets.

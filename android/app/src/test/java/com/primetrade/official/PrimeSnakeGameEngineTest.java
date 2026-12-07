@@ -43,6 +43,27 @@ public final class PrimeSnakeGameEngineTest {
     }
 
     @Test
+    public void acceptsOnlyOneTurnBeforeTheNextMovementTick() {
+        PrimeSnakeGameView.GameEngine game =
+                new PrimeSnakeGameView.GameEngine(18, 18, new Random(23));
+
+        game.turn(PrimeSnakeGameView.Direction.UP);
+        game.turn(PrimeSnakeGameView.Direction.DOWN);
+        game.turn(PrimeSnakeGameView.Direction.LEFT);
+        game.step();
+
+        assertEquals(PrimeSnakeGameView.Direction.UP, game.direction());
+        assertEquals(9, game.headX());
+        assertEquals(8, game.headY());
+
+        game.turn(PrimeSnakeGameView.Direction.LEFT);
+        game.step();
+        assertEquals(PrimeSnakeGameView.Direction.LEFT, game.direction());
+        assertEquals(8, game.headX());
+        assertEquals(8, game.headY());
+    }
+
+    @Test
     public void resetStartsANewRoundWithZeroScoreAndFourSegments() {
         PrimeSnakeGameView.GameEngine game =
                 new PrimeSnakeGameView.GameEngine(18, 18, new Random(19));

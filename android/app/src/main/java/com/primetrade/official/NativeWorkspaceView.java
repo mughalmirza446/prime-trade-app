@@ -97,7 +97,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final TextView status;
     private SmartIconView lockControl;
     private final Runnable appLockAction;
-    // Legacy Official API and SharedPreferences keys remain "pus_tax_*" for compatibility; the product label is POS Tax.
+    // POS Tax is the canonical setting; legacy aliases are read only for older installations.
     private boolean posTaxEnabled=true;
     private double posTaxAmount=1.0;
     private final LinearLayout body;
@@ -321,8 +321,8 @@ public class NativeWorkspaceView extends LinearLayout {
         this.profilePhotoAction=profilePhotoAction;
         this.appLockAction=appLockAction;
         SharedPreferences workspacePrefs=activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE);
-        this.posTaxEnabled=workspacePrefs.getBoolean("pus_tax_enabled",true);
-        this.posTaxAmount=Math.max(0,workspacePrefs.getFloat("pus_tax_amount",1.0f));
+        this.posTaxEnabled=workspacePrefs.getBoolean("pos_tax_enabled",workspacePrefs.getBoolean("pus_tax_enabled",true));
+        this.posTaxAmount=Math.max(0,workspacePrefs.getFloat("pos_tax_amount",workspacePrefs.getFloat("pus_tax_amount",1.0f)));
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
         setPadding(0,0,0,0);
@@ -3533,10 +3533,10 @@ public class NativeWorkspaceView extends LinearLayout {
             if(data!=null){
                 JSONObject settings=data.optJSONObject("settings");
                 if(settings!=null){
-                    posTaxEnabled=settings.optBoolean("pus_tax_enabled",true);
-                    posTaxAmount=Math.max(0,Math.round(settings.optDouble("pus_tax_amount",1.0)*100.0)/100.0);
+                    posTaxEnabled=settings.optBoolean("pos_tax_enabled",settings.optBoolean("pus_tax_enabled",true));
+                    posTaxAmount=Math.max(0,Math.round(settings.optDouble("pos_tax_amount",settings.optDouble("pus_tax_amount",1.0))*100.0)/100.0);
                     activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE).edit()
-                            .putBoolean("pus_tax_enabled",posTaxEnabled).putFloat("pus_tax_amount",(float)posTaxAmount).apply();
+                            .putBoolean("pos_tax_enabled",posTaxEnabled).putFloat("pos_tax_amount",(float)posTaxAmount).apply();
                 }
             }
             buildInvoiceForm();

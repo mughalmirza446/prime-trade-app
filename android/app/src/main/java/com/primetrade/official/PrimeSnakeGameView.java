@@ -51,6 +51,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         private Cell food;
         private Direction direction = Direction.RIGHT;
         private Direction nextDirection = Direction.RIGHT;
+        private boolean turnQueued;
         private int score;
         private boolean gameOver;
 
@@ -72,25 +73,31 @@ public final class PrimeSnakeGameView extends LinearLayout {
             snake.add(new Cell(x - 3, y));
             direction = Direction.RIGHT;
             nextDirection = Direction.RIGHT;
+            turnQueued = false;
             score = 0;
             gameOver = false;
             spawnFood();
         }
 
         void turn(Direction wanted) {
-            if (wanted == null || gameOver) return;
-            Direction current = direction;
+            // Accept at most one direction change between movement ticks. This prevents
+            // rapid D-pad taps from queuing a 180-degree turn into the snake's body.
+            if (wanted == null || gameOver || turnQueued || wanted == direction) return;
             boolean reverse =
-                    (current == Direction.UP && wanted == Direction.DOWN) ||
-                    (current == Direction.DOWN && wanted == Direction.UP) ||
-                    (current == Direction.LEFT && wanted == Direction.RIGHT) ||
-                    (current == Direction.RIGHT && wanted == Direction.LEFT);
-            if (!reverse) nextDirection = wanted;
+                    (direction == Direction.UP && wanted == Direction.DOWN) ||
+                    (direction == Direction.DOWN && wanted == Direction.UP) ||
+                    (direction == Direction.LEFT && wanted == Direction.RIGHT) ||
+                    (direction == Direction.RIGHT && wanted == Direction.LEFT);
+            if (!reverse) {
+                nextDirection = wanted;
+                turnQueued = true;
+            }
         }
 
         boolean step() {
             if (gameOver) return true;
             direction = nextDirection;
+            turnQueued = false;
             Cell head = snake.get(0);
             int x = head.x;
             int y = head.y;
@@ -313,7 +320,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        LayoutParams rowLp = new LayoutParams(-2, dp(54));
+        LayoutParams rowLp = new LayoutParams(-2, dp(58));
         rowLp.bottomMargin = dp(5);
         host.addView(row, rowLp);
         addPadCell(context, row, left, 0);
@@ -325,7 +332,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         View cell;
         if (spec == null) {
             cell = new View(context);
-            cell.setLayoutParams(new LayoutParams(dp(64), dp(54)));
+            cell.setLayoutParams(new LayoutParams(dp(70), dp(58)));
         } else {
             boolean centerKey = "Pause or resume".equals(spec[1]);
             TextView key = action(context, spec[0], centerKey ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
@@ -339,7 +346,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             else if ("Move left".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.LEFT));
             else if ("Move right".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.RIGHT));
             else if (centerKey) key.setOnClickListener(v -> togglePause());
-            key.setLayoutParams(new LayoutParams(dp(58), dp(54)));
+            key.setLayoutParams(new LayoutParams(dp(64), dp(58)));
             cell = key;
         }
         LinearLayout.LayoutParams lp = (LayoutParams) cell.getLayoutParams();
@@ -349,6 +356,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
     }
 
     private void changeDirection(Direction direction) {
+        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
         engine.turn(direction);
         boardView.invalidate();
     }

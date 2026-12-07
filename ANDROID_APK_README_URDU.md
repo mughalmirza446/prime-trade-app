@@ -5,8 +5,8 @@
 ## 1. Current build information
 
 - Application ID: `com.primetrade.official`
-- Debug test application ID: `com.primetrade.official.v142`
-- Current source version: `1.4.2` (versionCode 34; debug build label: `1.4.2-test`)
+- Debug test application ID: `com.primetrade.official.v143`
+- Current source version: `1.4.3` (versionCode 35; debug build label: `1.4.3-test`)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -24,6 +24,8 @@
 - Supplier accounts، purchase bills، supplier payments اور supplier ledger
 - Business Reports، date range، permission-aware CSV summary
 - Notifications/Sync status، failed queue actions، profile، security settings، safe diagnostics اور Prime Snake offline mini-game
+
+Prime Snake Dashboard کے **Play** button اور More menu دونوں سے کھلتا ہے۔ اس میں swipe steering، بڑا on-screen D-pad، centre pause key، Start/Pause/Restart، تین speed levels اور device-local best score ہے۔ Game مکمل offline ہے، کوئی ads/network call یا نئی Android permission استعمال نہیں کرتا۔
 
 Role-based navigation signed-in employee کی saved permissions کے مطابق business modules دکھاتی ہے۔ Official backend ہر online operation پر اپنی permission check بھی کرتا ہے؛ app-side menu filtering کو server security کا متبادل نہیں سمجھنا چاہیے۔
 
