@@ -102,6 +102,12 @@ public class NativeWorkspaceView extends LinearLayout {
     private String section="dashboard";
     private String reportFrom="";
     private String reportTo="";
+    private String recordFilterFrom="";
+    private String recordFilterTo="";
+    private String recordFilterState="All records";
+    private String invoiceFilterFrom="";
+    private String invoiceFilterTo="";
+    private String invoiceFilterState="All statuses";
     private boolean profileRefreshRequested=false;
 
     private static final class InvoiceLineInput {
@@ -1460,50 +1466,158 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout r=(LinearLayout)root.getChildAt(row);
         r.getChildAt(col).setOnClickListener(v->click.run());
     }
-
     private void renderCustomers() {
-        heading("Customer book","Saved customers and their account statements. Ledger details are loaded from the secure Official workspace.");
+        heading("Customer book","Search customer contacts, open a customer profile and view the full account ledger when your role permits it.");
         Button add=primaryButton("＋  Add customer");
         add.setOnClickListener(v->addCustomer());
         body.addView(add);
         cardTitle("Customer accounts");
-        LinearLayout results=searchableResults("Search customer name, phone or email");
+        LinearLayout results=searchableResults("Search customer name, phone, email or address");
         JSONArray rows=sortedNewestFirst(store.rows("customers"),"customers");
+        int visibleCount=0;
         for(int i=0;i<rows.length();i++){
             JSONObject customer=rows.optJSONObject(i);if(customer==null)continue;
+            visibleCount++;
             LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
             card.setTag(searchIndex(customer.optString("name",""),customer.optString("phone",""),customer.optString("email",""),customer.optString("address","")));
             card.setPadding(dp(12),dp(11),dp(12),dp(10));
             card.setBackground(outlined(Color.WHITE,13,0xFFE6E4DF));card.setElevation(dp(1));
             TextView name=new TextView(activity);name.setText(customer.optString("name","Customer"));name.setTextColor(NAVY);name.setTextSize(13);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(name);
-            TextView detail=new TextView(activity);detail.setText(customer.optString("phone","No phone")+(customer.optString("email","").isEmpty()?"":" · "+customer.optString("email"))+"\nOpening balance: "+money(customer.optDouble("opening_balance")));detail.setTextColor(MUTED);detail.setTextSize(10);
+            String contact=customer.optString("phone","No phone");
+            if(!customer.optString("email","").isEmpty())contact+=" · "+customer.optString("email");
+            if(allowed("payments"))contact+="\nOpening balance: "+money(customer.optDouble("opening_balance"));
+            TextView detail=new TextView(activity);detail.setText(contact);detail.setTextColor(MUTED);detail.setTextSize(10);
             LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);detailLp.topMargin=dp(4);card.addView(detail,detailLp);
             if(allowed("payments")){
                 long customerId=customer.optLong("id");
                 if(customerId>0){
                     Button ledger=smallButton("View complete customer ledger");
-                    ledger.setOnClickListener(v->ledgerAction.open(customerId));
+                    ledger.setOnClickListener(v->{if(!androidOnline())Toast.makeText(activity,"Connect to the internet to load the full customer ledger.",Toast.LENGTH_LONG).show();else ledgerAction.open(customerId);});
                     LinearLayout.LayoutParams buttonLp=new LinearLayout.LayoutParams(-1,dp(40));buttonLp.topMargin=dp(8);card.addView(ledger,buttonLp);
                 }else{
                     TextView pendingLedger=new TextView(activity);pendingLedger.setText("Full ledger is available after this offline customer syncs.");pendingLedger.setTextColor(MUTED);pendingLedger.setTextSize(9);
                     LinearLayout.LayoutParams pendingLp=new LinearLayout.LayoutParams(-1,-2);pendingLp.topMargin=dp(7);card.addView(pendingLedger,pendingLp);
                 }
             }else{
-                TextView restricted=new TextView(activity);restricted.setText("Payments permission is needed to view financial ledger details.");restricted.setTextColor(MUTED);restricted.setTextSize(9);
+                TextView restricted=new TextView(activity);restricted.setText("Financial balance hidden · Payments permission required.");restricted.setTextColor(MUTED);restricted.setTextSize(9);
                 LinearLayout.LayoutParams restrictedLp=new LinearLayout.LayoutParams(-1,-2);restrictedLp.topMargin=dp(7);card.addView(restricted,restrictedLp);
             }
+            card.setContentDescription("Open customer profile for "+customer.optString("name","Customer"));
+            card.setOnClickListener(v->showCustomerDetail(customer));
             LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(8);results.addView(card,cardLp);
         }
-        if(rows.length()==0)empty("No customer records are cached yet. Connect once to load the customer book.");
+        if(visibleCount==0)addListRowTo(results,"No customer records yet","Connect once to load the customer book or add a customer while offline.","","no-customer-records");
+    }
+    private void showCustomerDetail(JSONObject customer) {
+        if(customer==null)return;
+        LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
+        content.setPadding(dp(14),dp(8),dp(14),dp(12));
+        String[] labels={"Phone","Email","Address"};
+        String[] keys={"phone","email","address"};
+        for(int i=0;i<labels.length;i++){
+            String value=customer.optString(keys[i],"");
+            if(value.isEmpty())value="Not provided";
+            addInvoiceSummaryRow(content,labels[i],value);
+        }
+        if(allowed("payments"))addInvoiceSummaryRow(content,"Opening balance",money(customer.optDouble("opening_balance")));
+        if(customer.optBoolean("local_pending")||customer.optLong("id")<0){
+            addInvoiceSummaryRow(content,"Record status","Saved on this phone · waiting for Official confirmation");
+        }else addInvoiceSummaryRow(content,"Record status","Cached workspace customer record");
+        String phone=customer.optString("phone","").trim();
+        if(!phone.isEmpty()){
+            Button call=actionButton("Call customer");
+            call.setOnClickListener(v->{try{activity.startActivity(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",phone,null)));}catch(Exception error){Toast.makeText(activity,"Phone dialler is not available on this device.",Toast.LENGTH_LONG).show();}});
+            content.addView(call,new LinearLayout.LayoutParams(-1,dp(42)));
+        }
+        String email=customer.optString("email","").trim();
+        if(!email.isEmpty()){
+            Button mail=actionButton("Email customer");
+            mail.setOnClickListener(v->{try{activity.startActivity(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null)));}catch(Exception error){Toast.makeText(activity,"No email app is available on this device.",Toast.LENGTH_LONG).show();}});
+            LinearLayout.LayoutParams mailLp=new LinearLayout.LayoutParams(-1,dp(42));mailLp.topMargin=dp(6);content.addView(mail,mailLp);
+        }
+        long id=customer.optLong("id");
+        if(allowed("payments")&&id>0){
+            Button ledger=primaryButton("View complete customer ledger");
+            ledger.setOnClickListener(v->{if(!androidOnline())Toast.makeText(activity,"Connect to the internet to load the customer ledger.",Toast.LENGTH_LONG).show();else ledgerAction.open(id);});
+            LinearLayout.LayoutParams ledgerLp=new LinearLayout.LayoutParams(-1,dp(44));ledgerLp.topMargin=dp(8);content.addView(ledger,ledgerLp);
+        }
+        ScrollView scroll=new ScrollView(activity);scroll.addView(content);
+        new AlertDialog.Builder(activity).setTitle(customer.optString("name","Customer details")).setView(scroll).setPositiveButton("Close",null).show();
+    }
+
+    private void showCustomerDetail(JSONObject customer) {
+        if(customer==null)return;
+        LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
+        content.setPadding(dp(14),dp(8),dp(14),dp(12));
+        String[] labels={"Phone","Email","Address"};
+        String[] keys={"phone","email","address"};
+        for(int i=0;i<labels.length;i++){
+            String value=customer.optString(keys[i],"");
+            if(value.isEmpty())value="Not provided";
+            addInvoiceSummaryRow(content,labels[i],value);
+        }
+        if(allowed("payments"))addInvoiceSummaryRow(content,"Opening balance",money(customer.optDouble("opening_balance")));
+        if(customer.optBoolean("local_pending")||customer.optLong("id")<0){
+            addInvoiceSummaryRow(content,"Record status","Saved on this phone · waiting for Official confirmation");
+        }else addInvoiceSummaryRow(content,"Record status","Cached workspace customer record");
+        String phone=customer.optString("phone","").trim();
+        if(!phone.isEmpty()){
+            Button call=actionButton("Call customer");
+            call.setOnClickListener(v->{try{activity.startActivity(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",phone,null)));}catch(Exception error){Toast.makeText(activity,"Phone dialler is not available on this device.",Toast.LENGTH_LONG).show();}});
+            content.addView(call,new LinearLayout.LayoutParams(-1,dp(42)));
+        }
+        String email=customer.optString("email","").trim();
+        if(!email.isEmpty()){
+            Button mail=actionButton("Email customer");
+            mail.setOnClickListener(v->{try{activity.startActivity(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null)));}catch(Exception error){Toast.makeText(activity,"No email app is available on this device.",Toast.LENGTH_LONG).show();}});
+            LinearLayout.LayoutParams mailLp=new LinearLayout.LayoutParams(-1,dp(42));mailLp.topMargin=dp(6);content.addView(mail,mailLp);
+        }
+        long id=customer.optLong("id");
+        if(allowed("payments")&&id>0){
+            Button ledger=primaryButton("View complete customer ledger");
+            ledger.setOnClickListener(v->{if(!androidOnline())Toast.makeText(activity,"Connect to the internet to load the customer ledger.",Toast.LENGTH_LONG).show();else ledgerAction.open(id);});
+            LinearLayout.LayoutParams ledgerLp=new LinearLayout.LayoutParams(-1,dp(44));ledgerLp.topMargin=dp(8);content.addView(ledger,ledgerLp);
+        }
+        ScrollView scroll=new ScrollView(activity);scroll.addView(content);
+        new AlertDialog.Builder(activity).setTitle(customer.optString("name","Customer details")).setView(scroll).setPositiveButton("Close",null).show();
     }
 
     private void renderInvoices() {
-        heading("Sales & cash memos","Open any cash memo to review its items, payment status and secure PDF.");
+        heading("Sales & cash memos","Search bills, filter by payment status or date, then open a cash memo for its item breakdown and PDF.");
         Button add=primaryButton("＋  Create new cash memo");add.setOnClickListener(v->addInvoice());
         body.addView(add);
-        cardTitle("Invoices");
-        LinearLayout results=searchableResults("Search invoice number or customer");
-        renderInvoiceRows(results,sortedNewestFirst(store.rows("invoices"),"invoices"));
+        LinearLayout filterBox=formBox();
+        Spinner state=new Spinner(activity);
+        String[] states={"All statuses","Unpaid","Partially paid","Paid","Pending sync"};
+        state.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,states));
+        for(int i=0;i<states.length;i++)if(states[i].equals(invoiceFilterState))state.setSelection(i);
+        filterBox.addView(state,new LinearLayout.LayoutParams(-1,dp(44)));
+        EditText from=field(filterBox,"From date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);from.setText(invoiceFilterFrom);
+        EditText to=field(filterBox,"To date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);to.setText(invoiceFilterTo);
+        Button apply=primaryButton("Apply cash memo filters");
+        filterBox.addView(apply);
+        body.addView(filterBox);
+        apply.setOnClickListener(v->{
+            String start=text(from),end=text(to);
+            if(!validOptionalDateRange(start,end))return;
+            invoiceFilterFrom=start;invoiceFilterTo=end;invoiceFilterState=String.valueOf(state.getSelectedItem());
+            render("invoices");
+        });
+        JSONArray source=sortedNewestFirst(store.rows("invoices"),"invoices");
+        JSONArray filtered=new JSONArray();
+        for(int i=0;i<source.length();i++){
+            JSONObject invoice=source.optJSONObject(i);if(invoice==null)continue;
+            if(!withinDateRange(invoice,"invoices",invoiceFilterFrom,invoiceFilterTo))continue;
+            double total=invoice.optDouble("total"),paid=invoice.optDouble("paid_amount");
+            double balance=Math.max(0,total-paid);
+            boolean pending=invoice.optBoolean("local_pending")||invoice.optLong("id")<0;
+            String status=pending?"Pending sync":balance<=0.009?"Paid":paid>0?"Partially paid":"Unpaid";
+            if(!"All statuses".equals(invoiceFilterState)&&!invoiceFilterState.equals(status))continue;
+            filtered.put(invoice);
+        }
+        cardTitle("Cash memos · "+filtered.length());
+        LinearLayout results=searchableResults("Search invoice number, customer or date");
+        renderInvoiceRows(results,filtered);
     }
     private void renderProducts() {
         heading("Products & stock","Catalogue and stock snapshot stored on this phone.");
@@ -1537,23 +1651,117 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("Recent movements");
         addRecentRows(sortedNewestFirst(store.rows("stock"),"stock"),"stock","product_name","movement_type","quantity");
     }
-
     private void renderList(String type,String title,String first,String second,Runnable add) {
-        heading(title,"Records are kept on the phone until a connection is available.");
+        heading(title,"Search each record, filter by date and sync status, then open a record to review its saved details.");
         Button button=primaryButton("＋  Add new");button.setOnClickListener(v->add.run());body.addView(button);
+        LinearLayout filterBox=formBox();
+        Spinner state=new Spinner(activity);
+        String[] states={"All records","Waiting to sync","Needs attention","Synced / confirmed"};
+        state.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,states));
+        for(int i=0;i<states.length;i++)if(states[i].equals(recordFilterState))state.setSelection(i);
+        filterBox.addView(state,new LinearLayout.LayoutParams(-1,dp(44)));
+        EditText from=field(filterBox,"From date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);from.setText(recordFilterFrom);
+        EditText to=field(filterBox,"To date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);to.setText(recordFilterTo);
+        Button apply=primaryButton("Apply record filters");filterBox.addView(apply);body.addView(filterBox);
+        apply.setOnClickListener(v->{
+            String start=text(from),end=text(to);
+            if(!validOptionalDateRange(start,end))return;
+            recordFilterFrom=start;recordFilterTo=end;recordFilterState=String.valueOf(state.getSelectedItem());
+            render(section);
+        });
         cardTitle("Saved "+title.toLowerCase());
         LinearLayout results=searchableResults("Search "+title.toLowerCase()+" records");
         JSONArray rows=sortedNewestFirst(store.rows(type),type);
+        int shown=0;
         for(int i=0;i<rows.length();i++){
-            JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+            JSONObject row=rows.optJSONObject(i);if(row==null||!matchesRecordFilters(row,type))continue;
             String value=row.optString(second,"");
             if("amount".equals(second))value=money(row.optDouble(second));
             String label=row.optString(first,"Record");
             String subtitle=value+" · "+dateOf(row,type);
-            addListRowTo(results,label,subtitle,pendingLabel(row),
-                    searchIndex(label,subtitle,row.optString("id",""),row.optString("reference",""),row.optString("category","")));
+            LinearLayout card=addListRowTo(results,label,subtitle,pendingLabel(row),
+                    searchIndex(label,subtitle,row.optString("id",""),row.optString("reference",""),row.optString("category",""),row.optString("invoice_no",""),row.optString("method","")));
+            card.setContentDescription("Open "+title.toLowerCase()+" record "+label+" "+subtitle);
+            card.setOnClickListener(v->showTransactionDetail(type,row));
+            shown++;
         }
-        if(rows.length()==0)empty("No "+title.toLowerCase()+" cached yet. Connect once to load records.");
+        if(shown==0)addListRowTo(results,"No matching "+title.toLowerCase()+" records","Change the date or sync-status filters, or connect once to load more records.","","no-matching-records");
+    }
+
+    private boolean validOptionalDateRange(String from,String to) {
+        if(!from.isEmpty()&&!isIsoDate(from)){
+            Toast.makeText(activity,"Enter the From date as a real date in YYYY-MM-DD format.",Toast.LENGTH_LONG).show();return false;
+        }
+        if(!to.isEmpty()&&!isIsoDate(to)){
+            Toast.makeText(activity,"Enter the To date as a real date in YYYY-MM-DD format.",Toast.LENGTH_LONG).show();return false;
+        }
+        if(!from.isEmpty()&&!to.isEmpty()&&from.compareTo(to)>0){
+            Toast.makeText(activity,"From date cannot be after To date.",Toast.LENGTH_LONG).show();return false;
+        }
+        return true;
+    }
+
+    private boolean withinDateRange(JSONObject row,String type,String from,String to) {
+        if((from==null||from.isEmpty())&&(to==null||to.isEmpty()))return true;
+        String date=dateOf(row,type);
+        if(!isIsoDate(date))return false;
+        return (from==null||from.isEmpty()||date.compareTo(from)>=0)
+                &&(to==null||to.isEmpty()||date.compareTo(to)<=0);
+    }
+
+    private boolean matchesRecordFilters(JSONObject row,String type) {
+        if(!withinDateRange(row,type,recordFilterFrom,recordFilterTo))return false;
+        String error=row.optString("sync_error",row.optString("last_sync_error","")).trim();
+        String syncStatus=row.optString("sync_status",row.optString("local_sync_status","")).toLowerCase(Locale.ROOT);
+        boolean pending=row.optBoolean("local_pending")||row.optLong("id")<0||syncStatus.contains("pending");
+        boolean attention=!error.isEmpty()||syncStatus.contains("reject")||syncStatus.contains("conflict")||syncStatus.contains("failed");
+        switch(recordFilterState){
+            case "Waiting to sync":return pending&&!attention;
+            case "Needs attention":return attention;
+            case "Synced / confirmed":return !pending&&!attention;
+            default:return true;
+        }
+    }
+
+    private void showTransactionDetail(String type,JSONObject row) {
+        if(row==null)return;
+        LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
+        content.setPadding(dp(13),dp(7),dp(13),dp(12));
+        if("payments".equals(type)){
+            addInvoiceSummaryRow(content,"Amount received",money(row.optDouble("amount")));
+            addInvoiceSummaryRow(content,"Customer",row.optString("customer_name","Not recorded"));
+            addInvoiceSummaryRow(content,"Payment method",row.optString("method",row.optString("payment_method","Not recorded")));
+            addInvoiceSummaryRow(content,"Payment date",dateOf(row,"payments"));
+            String invoiceNo=row.optString("invoice_no","");
+            addInvoiceSummaryRow(content,"Linked cash memo",invoiceNo.isEmpty()?"Account payment · no invoice link":invoiceNo);
+            String method=row.optString("method",row.optString("payment_method",""));
+            long proof=row.optLong("document_id",row.optLong("payment_document_id",0));
+            String proofLabel=method.equalsIgnoreCase("cash")?"Cash payment · proof not required":proof>0?"Original payment proof attached · reference "+proof:"No proof reference in this cached row · verify the Official record for older entries";
+            addInvoiceSummaryRow(content,"Payment evidence",proofLabel);
+        }else if("expenses".equals(type)){
+            addInvoiceSummaryRow(content,"Expense",row.optString("title","Expense"));
+            addInvoiceSummaryRow(content,"Category",row.optString("category","Not recorded"));
+            addInvoiceSummaryRow(content,"Amount",money(row.optDouble("amount")));
+            addInvoiceSummaryRow(content,"Payment method",row.optString("method","Not recorded"));
+            addInvoiceSummaryRow(content,"Expense date",dateOf(row,"expenses"));
+            addInvoiceSummaryRow(content,"Note",row.optString("note","Not recorded"));
+            String method=row.optString("method","");
+            long proof=row.optLong("document_id",0);
+            String proofLabel=method.equalsIgnoreCase("cash")?"Cash expense · receipt not required":proof>0?"Original expense receipt attached · reference "+proof:"No receipt reference in this cached row · verify the Official record for older entries";
+            addInvoiceSummaryRow(content,"Receipt evidence",proofLabel);
+        }else{
+            addInvoiceSummaryRow(content,"Record type",type);
+            addInvoiceSummaryRow(content,"Record date",dateOf(row,type));
+            addInvoiceSummaryRow(content,"Reference",row.optString("reference","Not recorded"));
+        }
+        String sync=pendingLabel(row);
+        if(sync.isEmpty())sync="Cached record · confirm the latest sync time before relying on this snapshot";
+        addInvoiceSummaryRow(content,"Sync state",sync);
+        String error=row.optString("sync_error",row.optString("last_sync_error",""));
+        if(!error.isEmpty())addInvoiceSummaryRow(content,"Action required",error);
+        ScrollView scroll=new ScrollView(activity);scroll.addView(content);
+        String title="payments".equals(type)?"Payment details":"expenses".equals(type)?"Expense details":"Record details";
+        new AlertDialog.Builder(activity).setTitle(title).setView(scroll).setPositiveButton("Close",null).show();
     }
 
     private void renderReports() {
@@ -2795,7 +3003,6 @@ public class NativeWorkspaceView extends LinearLayout {
             window.setLayout(width,-2);
         }
     }
-
     private void addCustomer() {
         if(!allowed("customers")){Toast.makeText(activity,"Your Owner has not enabled Customers access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
@@ -2808,9 +3015,15 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText opening=field(box,"Opening balance (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);opening.setText("0");
         showForm("Add customer",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Customer name is required.");
-            JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"phone",text(phone));jsonPut(body,"email",text(email));jsonPut(body,"address",text(address));jsonPut(body,"opening_balance",decimal(opening));
+            String phoneValue=text(phone),emailValue=text(email);
+            String digits=phoneValue.replaceAll("[^0-9]","");
+            if(!phoneValue.isEmpty()&&(digits.length()<7||digits.length()>15))throw new IllegalArgumentException("Enter a valid phone number with 7 to 15 digits.");
+            if(!emailValue.isEmpty()&&!android.util.Patterns.EMAIL_ADDRESS.matcher(emailValue).matches())throw new IllegalArgumentException("Enter a valid customer email address.");
+            double openingBalance=decimal(opening);
+            if(openingBalance>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Ask the Owner to enter the opening balance.");
+            JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"phone",phoneValue);jsonPut(body,"email",emailValue);jsonPut(body,"address",text(address));jsonPut(body,"opening_balance",openingBalance);
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);jsonPut(row,"created_at",today());
-            enqueue("customers","customers",row,body,String.valueOf(id));Toast.makeText(activity,"Customer saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
+            enqueue("customers","customers",row,body,String.valueOf(id));Toast.makeText(activity,"Customer saved securely on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
     }
 
@@ -2990,7 +3203,6 @@ public class NativeWorkspaceView extends LinearLayout {
             enqueue("products","products",row,body,String.valueOf(id));Toast.makeText(activity,"Product saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
         });
     }
-
     private void addExpense() {
         if(!allowed("expenses")){Toast.makeText(activity,"Your Owner has not enabled Expenses access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
@@ -2999,25 +3211,27 @@ public class NativeWorkspaceView extends LinearLayout {
         Spinner category=new Spinner(activity);category.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"General","Raw Material","Fuel / Energy","Transport","Utilities","Rent","Salary","Packaging","Marketing","Other"}));box.addView(category,new LinearLayout.LayoutParams(-1,dp(44)));
         EditText amount=field(box,"Amount (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText date=field(box,"Date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
-        EditText method=field(box,"Payment method (Cash / Bank transfer / JazzCash / EasyPaisa)",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        TextView methodLabel=new TextView(activity);methodLabel.setText("PAYMENT METHOD");methodLabel.setTextColor(MUTED);methodLabel.setTextSize(9);methodLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);box.addView(methodLabel);
+        Spinner method=paymentMethodSpinner(box);
         EditText note=field(box,"Note",InputType.TYPE_CLASS_TEXT);
         final long[] proofId={0};
-        TextView proofStatus=new TextView(activity);proofStatus.setText("Cash expenses need no slip. Online expenses require the original payment receipt.");proofStatus.setTextColor(MUTED);proofStatus.setTextSize(9);box.addView(proofStatus);
+        TextView proofStatus=new TextView(activity);proofStatus.setText("Cash expenses need no slip. Every non-cash expense requires the original payment receipt.");proofStatus.setTextColor(MUTED);proofStatus.setTextSize(9);box.addView(proofStatus);
         Button attachProof=actionButton("Attach expense payment receipt");
         box.addView(attachProof,new LinearLayout.LayoutParams(-1,dp(42)));
         attachProof.setOnClickListener(v->{
             if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to upload the expense receipt.",Toast.LENGTH_LONG).show();return;}
             documentUploadAction.upload("expense_receipt",(documentId,error)->{
                 if(error!=null&&!error.isEmpty()){Toast.makeText(activity,error,Toast.LENGTH_LONG).show();return;}
-                proofId[0]=documentId;proofStatus.setText("Expense receipt uploaded securely · reference "+documentId);proofStatus.setTextColor(0xFF18734A);
+                proofId[0]=documentId;proofStatus.setText("Original expense receipt uploaded securely.");proofStatus.setTextColor(0xFF18734A);
             });
         });
         showForm("Add expense",box,"Save expense",()->{
             String t=text(title);double a=decimal(amount);if(t.isEmpty()||a<=0)throw new IllegalArgumentException("Expense title and amount are required.");
-            String expenseMethod=text(method).trim().isEmpty()?"Cash":text(method).trim();
+            String expenseMethod=String.valueOf(method.getSelectedItem());
             boolean onlineExpense=!expenseMethod.equalsIgnoreCase("cash");
             if(onlineExpense&&(!androidOnline()||proofId[0]<=0))throw new IllegalArgumentException("Upload the original bank / wallet receipt before saving a non-cash expense.");
-            JSONObject body=new JSONObject();jsonPut(body,"title",t);jsonPut(body,"category",String.valueOf(category.getSelectedItem()));jsonPut(body,"amount",a);jsonPut(body,"method",expenseMethod);jsonPut(body,"expense_date",dateOrToday(text(date)));jsonPut(body,"note",text(note));
+            String expenseDate=dateOrToday(text(date));
+            JSONObject body=new JSONObject();jsonPut(body,"title",t);jsonPut(body,"category",String.valueOf(category.getSelectedItem()));jsonPut(body,"amount",a);jsonPut(body,"method",expenseMethod);jsonPut(body,"expense_date",expenseDate);jsonPut(body,"note",text(note));
             if(onlineExpense){
                 jsonPut(body,"document_id",proofId[0]);
                 remoteAction.request("/api/data?type=expenses","POST",body,(response,error)->{
@@ -3042,7 +3256,6 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         return reserved;
     }
-
     private void addPayment() {
         if(!allowed("payments")){Toast.makeText(activity,"Your Owner has not enabled Payments access.",Toast.LENGTH_LONG).show();return;}
         JSONArray savedInvoices=sortedNewestFirst(store.rows("invoices"),"invoices");
@@ -3065,17 +3278,18 @@ public class NativeWorkspaceView extends LinearLayout {
         box.addView(invoicePicker,new LinearLayout.LayoutParams(-1,dp(48)));
         EditText customer=field(box,"Customer / account name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText amount=field(box,"Amount received (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText method=field(box,"Payment method (Cash / Bank transfer / JazzCash / EasyPaisa)",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        TextView methodLabel=new TextView(activity);methodLabel.setText("PAYMENT METHOD");methodLabel.setTextColor(MUTED);methodLabel.setTextSize(9);methodLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);box.addView(methodLabel);
+        Spinner method=paymentMethodSpinner(box);
         EditText date=field(box,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
         final long[] proofId={0};
-        TextView proofStatus=new TextView(activity);proofStatus.setText("Cash does not need a slip. Online methods require a bank / wallet receipt.");proofStatus.setTextColor(MUTED);proofStatus.setTextSize(9);box.addView(proofStatus);
+        TextView proofStatus=new TextView(activity);proofStatus.setText("Cash does not need a slip. Every non-cash payment needs its original bank / wallet receipt.");proofStatus.setTextColor(MUTED);proofStatus.setTextSize(9);box.addView(proofStatus);
         Button attachProof=actionButton("Attach bank / wallet payment slip");
         box.addView(attachProof,new LinearLayout.LayoutParams(-1,dp(42)));
         attachProof.setOnClickListener(v->{
             if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to upload the online payment slip.",Toast.LENGTH_LONG).show();return;}
             documentUploadAction.upload("customer_payment_proof",(documentId,error)->{
                 if(error!=null&&!error.isEmpty()){Toast.makeText(activity,error,Toast.LENGTH_LONG).show();return;}
-                proofId[0]=documentId;proofStatus.setText("Payment slip uploaded securely · reference "+documentId);proofStatus.setTextColor(0xFF18734A);
+                proofId[0]=documentId;proofStatus.setText("Original payment slip uploaded securely.");proofStatus.setTextColor(0xFF18734A);
             });
         });
         invoicePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
@@ -3092,7 +3306,7 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Record customer payment",box,"Save offline",()->{
             String name=text(customer);double a=decimal(amount);
             if(name.isEmpty()||a<=0)throw new IllegalArgumentException("Customer and amount greater than zero are required.");
-            String paymentMethod=text(method).trim().isEmpty()?"Cash":text(method).trim();
+            String paymentMethod=String.valueOf(method.getSelectedItem());
             boolean onlinePayment=!paymentMethod.equalsIgnoreCase("cash");
             if(onlinePayment&&(!androidOnline()||proofId[0]<=0))throw new IllegalArgumentException("Every non-cash payment needs its original bank / wallet slip uploaded before saving.");
             JSONObject body=new JSONObject();jsonPut(body,"customer_name",name);jsonPut(body,"amount",a);jsonPut(body,"method",paymentMethod);jsonPut(body,"payment_date",dateOrToday(text(date)));if(onlinePayment)jsonPut(body,"document_id",proofId[0]);
@@ -3221,7 +3435,8 @@ public class NativeWorkspaceView extends LinearLayout {
         pusTaxInfo.setText(pusTaxEnabled?"PUS Tax · Owner setting: "+money(pusTaxAmount)+" (fixed)":"PUS Tax · Disabled by Owner");
         pusTaxInfo.setTextColor(MUTED);pusTaxInfo.setTextSize(10);box.addView(pusTaxInfo);
         EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
-        EditText paidMethod=field(box,"Payment method for amount received",InputType.TYPE_CLASS_TEXT);paidMethod.setText("Cash");
+        TextView paidMethodLabel=new TextView(activity);paidMethodLabel.setText("PAYMENT METHOD FOR AMOUNT RECEIVED");paidMethodLabel.setTextColor(MUTED);paidMethodLabel.setTextSize(9);paidMethodLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);box.addView(paidMethodLabel);
+        Spinner paidMethod=paymentMethodSpinner(box);
         final long[] initialProofId={0};
         TextView initialProofStatus=new TextView(activity);initialProofStatus.setText("No bank / wallet slip attached.");initialProofStatus.setTextColor(MUTED);initialProofStatus.setTextSize(9);box.addView(initialProofStatus);
         Button attachInitialProof=actionButton("Attach bank / wallet payment slip");
@@ -3286,13 +3501,14 @@ public class NativeWorkspaceView extends LinearLayout {
                 taxArray.put(pusLine);taxTotal=Math.round((taxTotal+pusTaxAmount)*100.0)/100.0;
             }
             double received=decimal(paid),total=Math.round((taxableBase+taxTotal)*100.0)/100.0;
-            boolean initialOnline=received>0&&!text(paidMethod).trim().equalsIgnoreCase("cash");
+            String initialMethod=String.valueOf(paidMethod.getSelectedItem());
+            boolean initialOnline=received>0&&!initialMethod.equalsIgnoreCase("cash");
             if(items.length()==0||total<=0||d>subtotal||received>total)throw new IllegalArgumentException("Check the invoice subtotal, discount, taxes and amount received.");
             if(initialOnline&&(!androidOnline()||initialProofId[0]<=0))throw new IllegalArgumentException("Upload the original bank / wallet slip before saving a non-cash amount received.");
             if(received>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Save this cash memo as unpaid instead.");
             String invoiceNo="PT-"+String.valueOf(System.currentTimeMillis()).substring(5);
             String businessDate=today(),due=dateOrToday(text(dueDate));
-            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",customerName);jsonPut(body,"invoice_date",businessDate);jsonPut(body,"due_date",due);jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"tax_lines",taxArray);jsonPut(body,"tax_amount",taxTotal);jsonPut(body,"paid_amount",received);jsonPut(body,"initial_payment_method",text(paidMethod).isEmpty()?"Cash":text(paidMethod));if(initialOnline)jsonPut(body,"initial_payment_document_id",initialProofId[0]);jsonPut(body,"notes",text(note).isEmpty()?"Created in PRIME TRADE native Android app":text(note));
+            JSONObject body=new JSONObject();jsonPut(body,"invoice_no",invoiceNo);jsonPut(body,"customer_name",customerName);jsonPut(body,"invoice_date",businessDate);jsonPut(body,"due_date",due);jsonPut(body,"items",items);jsonPut(body,"discount",d);jsonPut(body,"tax_lines",taxArray);jsonPut(body,"tax_amount",taxTotal);jsonPut(body,"paid_amount",received);jsonPut(body,"initial_payment_method",initialMethod);if(initialOnline)jsonPut(body,"initial_payment_document_id",initialProofId[0]);jsonPut(body,"notes",text(note).isEmpty()?"Created in PRIME TRADE native Android app":text(note));
             long id=store.nextLocalId();JSONObject row=new JSONObject();
             jsonPut(row,"id",id);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",customerName);jsonPut(row,"invoice_date",businessDate);jsonPut(row,"due_date",due);jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"tax_amount",taxTotal);jsonPut(row,"tax_lines",taxArray);jsonPut(row,"total",total);jsonPut(row,"paid_amount",received);jsonPut(row,"status",received>=total?"paid":received>0?"partial":"unpaid");
             if(initialOnline){
@@ -3374,7 +3590,20 @@ public class NativeWorkspaceView extends LinearLayout {
     private String today(){SimpleDateFormat f=dateFormat();return f.format(new Date());}
     private String dateAfterDays(int days){Calendar c=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));c.add(Calendar.DAY_OF_YEAR,days);return dateFormat().format(c.getTime());}
     private SimpleDateFormat dateFormat(){SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd",Locale.US);f.setLenient(false);f.setTimeZone(TimeZone.getTimeZone("Asia/Karachi"));return f;}
-    private String dateOrToday(String value){try{SimpleDateFormat f=dateFormat();Date d=f.parse(value,new ParsePosition(0));return d!=null&&f.format(d).equals(value)?value:today();}catch(Exception e){return today();}}
+    private String dateOrToday(String value){
+        String candidate=value==null?"":value.trim();
+        if(candidate.isEmpty())return today();
+        if(!isIsoDate(candidate))throw new IllegalArgumentException("Enter a real date in YYYY-MM-DD format. The date was not changed to today.");
+        return candidate;
+    }
+
+    private Spinner paymentMethodSpinner(LinearLayout parent) {
+        Spinner method=new Spinner(activity);
+        String[] methods={"Cash","Bank Transfer","JazzCash","EasyPaisa","Debit / Credit Card","Other Online"};
+        method.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,methods));
+        parent.addView(method,new LinearLayout.LayoutParams(-1,dp(46)));
+        return method;
+    }
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private android.graphics.drawable.GradientDrawable round(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private android.graphics.drawable.GradientDrawable outlined(int color,int radius,int strokeColor){
