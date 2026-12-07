@@ -1545,43 +1545,6 @@ public class NativeWorkspaceView extends LinearLayout {
         new AlertDialog.Builder(activity).setTitle(customer.optString("name","Customer details")).setView(scroll).setPositiveButton("Close",null).show();
     }
 
-    private void showCustomerDetail(JSONObject customer) {
-        if(customer==null)return;
-        LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
-        content.setPadding(dp(14),dp(8),dp(14),dp(12));
-        String[] labels={"Phone","Email","Address"};
-        String[] keys={"phone","email","address"};
-        for(int i=0;i<labels.length;i++){
-            String value=customer.optString(keys[i],"");
-            if(value.isEmpty())value="Not provided";
-            addInvoiceSummaryRow(content,labels[i],value);
-        }
-        if(allowed("payments"))addInvoiceSummaryRow(content,"Opening balance",money(customer.optDouble("opening_balance")));
-        if(customer.optBoolean("local_pending")||customer.optLong("id")<0){
-            addInvoiceSummaryRow(content,"Record status","Saved on this phone · waiting for Official confirmation");
-        }else addInvoiceSummaryRow(content,"Record status","Cached workspace customer record");
-        String phone=customer.optString("phone","").trim();
-        if(!phone.isEmpty()){
-            Button call=actionButton("Call customer");
-            call.setOnClickListener(v->{try{activity.startActivity(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",phone,null)));}catch(Exception error){Toast.makeText(activity,"Phone dialler is not available on this device.",Toast.LENGTH_LONG).show();}});
-            content.addView(call,new LinearLayout.LayoutParams(-1,dp(42)));
-        }
-        String email=customer.optString("email","").trim();
-        if(!email.isEmpty()){
-            Button mail=actionButton("Email customer");
-            mail.setOnClickListener(v->{try{activity.startActivity(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null)));}catch(Exception error){Toast.makeText(activity,"No email app is available on this device.",Toast.LENGTH_LONG).show();}});
-            LinearLayout.LayoutParams mailLp=new LinearLayout.LayoutParams(-1,dp(42));mailLp.topMargin=dp(6);content.addView(mail,mailLp);
-        }
-        long id=customer.optLong("id");
-        if(allowed("payments")&&id>0){
-            Button ledger=primaryButton("View complete customer ledger");
-            ledger.setOnClickListener(v->{if(!androidOnline())Toast.makeText(activity,"Connect to the internet to load the customer ledger.",Toast.LENGTH_LONG).show();else ledgerAction.open(id);});
-            LinearLayout.LayoutParams ledgerLp=new LinearLayout.LayoutParams(-1,dp(44));ledgerLp.topMargin=dp(8);content.addView(ledger,ledgerLp);
-        }
-        ScrollView scroll=new ScrollView(activity);scroll.addView(content);
-        new AlertDialog.Builder(activity).setTitle(customer.optString("name","Customer details")).setView(scroll).setPositiveButton("Close",null).show();
-    }
-
     private void renderInvoices() {
         heading("Sales & cash memos","Search bills, filter by payment status or date, then open a cash memo for its item breakdown and PDF.");
         Button add=primaryButton("＋  Create new cash memo");add.setOnClickListener(v->addInvoice());
