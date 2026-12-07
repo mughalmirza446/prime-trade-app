@@ -142,6 +142,16 @@ dependencies {
     // The current AGP Android Lint host tool graph brings these libraries in transitively.
     // Keep the build-only androidLintTool configuration on patched, mutually compatible releases.
     constraints {
+        // Runtime dependency fixes for GMA Next-Gen's Android transitive graph.
+        add("implementation", "com.google.guava:guava:33.7.2-android") {
+            because("Fixes GHSA-xxph-c9ww-hj94 in the runtime Android variant")
+        }
+        add("implementation", "com.squareup.okio:okio:3.4.0") {
+            because("Fixes GHSA-w33c-445m-f8w7 in the Okio multiplatform artifact")
+        }
+        add("implementation", "com.squareup.okio:okio-jvm:3.4.0") {
+            because("Fixes GHSA-w33c-445m-f8w7 in the Okio JVM artifact")
+        }
         add("androidLintTool", "com.google.guava:guava:33.7.2-jre") {
             because("Fixes GHSA-xxph-c9ww-hj94: unbounded allocation during deserialization")
         }
