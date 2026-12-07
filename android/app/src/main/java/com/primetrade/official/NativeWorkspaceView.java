@@ -1025,7 +1025,7 @@ public class NativeWorkspaceView extends LinearLayout {
                     Toast.makeText(activity,"Official did not return a profile photo URL.",Toast.LENGTH_LONG).show();
                     return;
                 }
-                profile.put("avatar_url",url);
+                jsonPut(profile,"avatar_url",url);
                 saveProfileCache(profile);
                 Toast.makeText(activity,"Profile photo updated successfully.",Toast.LENGTH_LONG).show();
                 render("profile");
