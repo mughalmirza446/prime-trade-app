@@ -2799,10 +2799,12 @@ public class NativeWorkspaceView extends LinearLayout {
     private void addCustomer() {
         if(!allowed("customers")){Toast.makeText(activity,"Your Owner has not enabled Customers access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
+        cardTitleForForm(box,"CUSTOMER DETAILS");
         EditText name=field(box,"Customer / shop name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        EditText phone=field(box,"Phone",InputType.TYPE_CLASS_PHONE);
-        EditText email=field(box,"Email",InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText address=field(box,"Address",InputType.TYPE_CLASS_TEXT);
+        EditText phone=field(box,"Phone number",InputType.TYPE_CLASS_PHONE);
+        EditText email=field(box,"Email address",InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText address=field(box,"Full address / area",InputType.TYPE_CLASS_TEXT);
+        cardTitleForForm(box,"OPENING ACCOUNT");
         EditText opening=field(box,"Opening balance (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);opening.setText("0");
         showForm("Add customer",box,"Save offline",()->{
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Customer name is required.");
