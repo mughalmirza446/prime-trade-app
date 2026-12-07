@@ -729,7 +729,7 @@ public class NativeWorkspaceView extends LinearLayout {
         gameTitle.setTextSize(12);
         gameTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         TextView gameDescription = new TextView(activity);
-        gameDescription.setText("Play Prime Snake · works offline");
+        gameDescription.setText("20 levels · Personal records · Works offline");
         gameDescription.setTextColor(MUTED);
         gameDescription.setTextSize(9);
         gameCopy.addView(gameTitle);
@@ -1239,7 +1239,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderPrimeSnake() {
-        heading("Prime Snake", "A small portrait-mode arcade game. It works offline and never uses business records.");
+        heading("Prime Snake · 20 Levels", "A growing arcade challenge with saved local records. Fully offline and separate from business data.");
         body.addView(new PrimeSnakeGameView(activity), new LinearLayout.LayoutParams(-1, -2));
     }
 
