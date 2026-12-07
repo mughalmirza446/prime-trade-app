@@ -259,6 +259,17 @@ public final class PrimeSnakeGameView extends LinearLayout {
             }
             food = new Cell(x, y);
         }
+
+        void setLevelForTest(int wantedLevel, int priorScore) {
+            level = Math.max(1, Math.min(LEVELS, wantedLevel));
+            score = Math.max(0, priorScore);
+            foodsThisLevel = 0;
+            gameOver = false;
+            victory = false;
+            levelAdvanced = false;
+            buildObstacles();
+            spawnFood();
+        }
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -276,7 +287,6 @@ public final class PrimeSnakeGameView extends LinearLayout {
     private boolean started;
     private boolean running;
     private boolean runSaved;
-    private int tickMillis = 175;
     private int baseTickMillis = 175;
     private int bestScore;
     private int runStartBestScore;
