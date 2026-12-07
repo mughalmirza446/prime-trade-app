@@ -1,5 +1,6 @@
 package com.primetrade.official;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -287,6 +288,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
     private boolean started;
     private boolean running;
     private boolean runSaved;
+    private boolean adShownThisRun;
     private int baseTickMillis = 175;
     private int bestScore;
     private int runStartBestScore;
@@ -314,6 +316,24 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 stateText.setText("LEVEL " + engine.level() + " UNLOCKED  ·  GET READY");
                 recordNotice.setText("LEVEL UP! Difficulty increased. Keep your total score going.");
                 recordNotice.setVisibility(View.VISIBLE);
+
+                // One optional interstitial per run, only at the natural break after level 10.
+                // Never interrupt a live movement tick; if no ad is ready, continue immediately.
+                if (engine.level() == 11 && !adShownThisRun && getContext() instanceof Activity) {
+                    adShownThisRun = true;
+                    running = false;
+                    handler.removeCallbacks(this);
+                    boolean shown = PrimeTradeAds.showSnakeInterstitial((Activity) getContext(), () -> {
+                        if (!started || engine.isGameOver()) return;
+                        running = true;
+                        stateText.setText("LEVEL " + engine.level() + " / 20  ·  BACK TO THE GAME");
+                        pauseButton.setText("PAUSE");
+                        handler.removeCallbacks(gameTick);
+                        handler.postDelayed(gameTick, tickMillisForLevel());
+                    });
+                    if (shown) return;
+                }
+                running = true;
                 handler.postDelayed(this, Math.max(420, tickMillisForLevel()));
                 return;
             }
@@ -323,6 +343,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     public PrimeSnakeGameView(Context context) {
         super(context);
+        if (context instanceof Activity) PrimeTradeAds.refreshConsentAndPrepare((Activity) context);
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         bestScore = preferences.getInt("best_score", 0);
         setOrientation(VERTICAL);
@@ -539,6 +560,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             runStartedAt = System.currentTimeMillis();
             runSaved = false;
             currentRunNewRecord = false;
+            adShownThisRun = false;
         }
         started = true;
         running = true;
@@ -578,6 +600,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         runStartedAt = System.currentTimeMillis();
         runSaved = false;
         currentRunNewRecord = false;
+        adShownThisRun = false;
         recordNotice.setVisibility(View.GONE);
         stateText.setText("NEW RUN  ·  LEVEL 01 / 20");
         pauseButton.setText("PAUSE");
