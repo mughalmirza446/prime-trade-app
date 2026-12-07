@@ -304,7 +304,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         addView(pad, padLp);
         addPadRow(context, pad, null, new String[]{"\u25B2", "Move up"}, null);
         addPadRow(context, pad, new String[]{"\u25C0", "Move left"},
-                new String[]{"\u2022", "Direction pad center"},
+                new String[]{"\u2016", "Pause or resume"},
                 new String[]{"\u25B6", "Move right"});
         addPadRow(context, pad, null, new String[]{"\u25BC", "Move down"}, null);
     }
@@ -327,10 +327,10 @@ public final class PrimeSnakeGameView extends LinearLayout {
             cell = new View(context);
             cell.setLayoutParams(new LayoutParams(dp(64), dp(54)));
         } else {
-            TextView key = action(context, spec[0], position == 1 && "\u2022".equals(spec[0])
-                    ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
-            key.setTextSize("\u2022".equals(spec[0]) ? 17 : 22);
-            key.setBackground(panel("\u2022".equals(spec[0]) ? 0xFFE7EDF2 : 0xFFFFFFFF,
+            boolean centerKey = "Pause or resume".equals(spec[1]);
+            TextView key = action(context, spec[0], centerKey ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
+            key.setTextSize(centerKey ? 17 : 22);
+            key.setBackground(panel(centerKey ? 0xFFE7EDF2 : 0xFFFFFFFF,
                     14, 0xFFD6DFE7));
             key.setElevation(dp(2));
             key.setContentDescription(spec[1]);
