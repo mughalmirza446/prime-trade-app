@@ -2277,6 +2277,17 @@ public class NativeWorkspaceView extends LinearLayout {
                 "The app uses Android's secure-window flag to block screenshots / screen recording and re-locks after the app has remained in the background for 15 seconds.",
                 "SCREEN PROTECTED");
 
+        cardTitle("Game ads & privacy choices");
+        String adsStatus = !BuildConfig.PT_ADS_ENABLED
+                ? "RELEASE ADS OFF · APP ID / AD UNIT NOT CONFIGURED"
+                : BuildConfig.DEBUG ? "TEST ADS ONLY · NO EARNINGS" : "OWNER AD CONFIGURATION ACTIVE";
+        addListRow("Prime Snake optional ads",
+                "At most one full-screen ad may appear at the natural break after level 10, only with validated internet and allowed consent. Gameplay itself is never interrupted by an ad. If no ad is ready, the game continues immediately.",
+                adsStatus);
+        Button adPrivacy = actionButton("Manage ad privacy choices");
+        adPrivacy.setOnClickListener(v -> PrimeTradeAds.showPrivacyOptions(activity));
+        body.addView(adPrivacy);
+
         cardTitle("Device protection & privacy");
         addListRow("Google Play Protect",
                 "Keep Google Play Protect enabled. It checks installed apps for harmful behaviour. PRIME TRADE does not claim to scan or remove malware from other apps on your phone.",
