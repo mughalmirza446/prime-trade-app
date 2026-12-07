@@ -15,24 +15,35 @@ import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /**
- * Small, fully offline portrait-mode Snake game. Scores are stored only on this device;
- * no business records, network calls, advertising SDKs or additional permissions are used.
+ * Prime Snake: a 20-level, fully offline mini-game.
+ * Game records stay on this device and are isolated from business records and APIs.
  */
 public final class PrimeSnakeGameView extends LinearLayout {
     private static final int NAVY = 0xFF0B1F34;
     private static final int GOLD = 0xFFE4BB70;
     private static final int GREEN = 0xFF42D98A;
     private static final int BOARD = 0xFF102B35;
+    private static final int LEVELS = 20;
+    private static final int FOOD_PER_LEVEL = 3;
+    private static final int MAX_RECORDS = 20;
     private static final String PREFS = "prime_snake_local_game";
+    private static final String HISTORY_KEY = "run_history_v2";
 
     enum Direction { UP, DOWN, LEFT, RIGHT }
 
@@ -42,18 +53,23 @@ public final class PrimeSnakeGameView extends LinearLayout {
         Cell(int x, int y) { this.x = x; this.y = y; }
     }
 
-    /** Pure local game rules, separated from the Android controls so they can be unit-tested. */
+    /** Pure local game rules, separated from Android controls for unit testing. */
     static final class GameEngine {
         private final int columns;
         private final int rows;
         private final Random random;
         private final ArrayList<Cell> snake = new ArrayList<>();
+        private final ArrayList<Cell> obstacles = new ArrayList<>();
         private Cell food;
         private Direction direction = Direction.RIGHT;
         private Direction nextDirection = Direction.RIGHT;
         private boolean turnQueued;
-        private int score;
         private boolean gameOver;
+        private boolean victory;
+        private boolean levelAdvanced;
+        private int score;
+        private int level = 1;
+        private int foodsThisLevel;
 
         GameEngine(int columns, int rows, Random random) {
             if (columns < 6 || rows < 6) throw new IllegalArgumentException("Board is too small.");
@@ -74,14 +90,17 @@ public final class PrimeSnakeGameView extends LinearLayout {
             direction = Direction.RIGHT;
             nextDirection = Direction.RIGHT;
             turnQueued = false;
-            score = 0;
             gameOver = false;
+            victory = false;
+            levelAdvanced = false;
+            score = 0;
+            level = 1;
+            foodsThisLevel = 0;
+            buildObstacles();
             spawnFood();
         }
 
         void turn(Direction wanted) {
-            // Accept at most one direction change between movement ticks. This prevents
-            // rapid D-pad taps from queuing a 180-degree turn into the snake's body.
             if (wanted == null || gameOver || turnQueued || wanted == direction) return;
             boolean reverse =
                     (direction == Direction.UP && wanted == Direction.DOWN) ||
@@ -107,12 +126,12 @@ public final class PrimeSnakeGameView extends LinearLayout {
             else x++;
 
             boolean grows = food != null && x == food.x && y == food.y;
-            if (x < 0 || x >= columns || y < 0 || y >= rows) {
+            if (x < 0 || x >= columns || y < 0 || y >= rows || contains(obstacles, x, y)) {
                 gameOver = true;
                 return true;
             }
 
-            // Moving into the current tail cell is legal when the tail moves away this tick.
+            // Moving into the current tail cell is legal when that tail moves away this tick.
             int collisionLimit = snake.size() - (grows ? 0 : 1);
             for (int i = 0; i < collisionLimit; i++) {
                 Cell part = snake.get(i);
@@ -125,6 +144,24 @@ public final class PrimeSnakeGameView extends LinearLayout {
             snake.add(0, new Cell(x, y));
             if (grows) {
                 score++;
+                foodsThisLevel++;
+                if (foodsThisLevel >= FOOD_PER_LEVEL) {
+                    if (level >= LEVELS) {
+                        victory = true;
+                        gameOver = true;
+                        food = null;
+                        return true;
+                    }
+                    level++;
+                    foodsThisLevel = 0;
+                    buildObstacles();
+                    // New obstacles are deliberately kept away from the level-start lane.
+                    if (contains(obstacles, x, y)) {
+                        gameOver = true;
+                        return true;
+                    }
+                    levelAdvanced = true;
+                }
                 spawnFood();
             } else {
                 snake.remove(snake.size() - 1);
@@ -132,29 +169,96 @@ public final class PrimeSnakeGameView extends LinearLayout {
             return gameOver;
         }
 
+        private void buildObstacles() {
+            obstacles.clear();
+            if (level < 4) return;
+            if (level < 7) {
+                vertical(4, 3, 7);
+                vertical(columns - 5, rows - 8, rows - 4);
+            } else if (level < 11) {
+                vertical(3, 3, 8);
+                vertical(columns - 4, rows - 9, rows - 3);
+                horizontal(3, 4, 8);
+                horizontal(rows - 4, columns - 9, columns - 5);
+            } else if (level < 16) {
+                vertical(5, 2, 6);
+                vertical(5, 11, rows - 3);
+                vertical(columns - 6, 3, 7);
+                vertical(columns - 6, 12, rows - 2);
+                horizontal(5, 6, 10);
+                horizontal(rows - 5, columns - 11, columns - 7);
+            } else {
+                vertical(3, 2, 7);
+                vertical(3, 11, rows - 2);
+                vertical(7, 2, 5);
+                vertical(7, 12, rows - 2);
+                vertical(columns - 4, 3, 8);
+                vertical(columns - 4, 10, rows - 2);
+                horizontal(4, 4, 6);
+                horizontal(rows - 5, columns - 8, columns - 5);
+            }
+        }
+
+        private void vertical(int x, int fromY, int toY) {
+            for (int y = fromY; y <= toY; y++) addObstacle(x, y);
+        }
+
+        private void horizontal(int y, int fromX, int toX) {
+            for (int x = fromX; x <= toX; x++) addObstacle(x, y);
+        }
+
+        private void addObstacle(int x, int y) {
+            if (x < 1 || x >= columns - 1 || y < 1 || y >= rows - 1) return;
+            if (contains(snake, x, y)) return;
+            if (!contains(obstacles, x, y)) obstacles.add(new Cell(x, y));
+        }
+
+        private boolean contains(List<Cell> cells, int x, int y) {
+            for (Cell cell : cells) if (cell.x == x && cell.y == y) return true;
+            return false;
+        }
+
         private void spawnFood() {
             ArrayList<Cell> free = new ArrayList<>();
-            for (int y = 0; y < rows; y++) {
-                for (int x = 0; x < columns; x++) {
-                    boolean occupied = false;
-                    for (Cell part : snake) {
-                        if (part.x == x && part.y == y) { occupied = true; break; }
-                    }
-                    if (!occupied) free.add(new Cell(x, y));
+            for (int y = 1; y < rows - 1; y++) {
+                for (int x = 1; x < columns - 1; x++) {
+                    if (!contains(snake, x, y) && !contains(obstacles, x, y)) free.add(new Cell(x, y));
                 }
             }
             food = free.isEmpty() ? null : free.get(random.nextInt(free.size()));
-            if (food == null) gameOver = true;
+            if (food == null) {
+                victory = true;
+                gameOver = true;
+            }
         }
 
         int score() { return score; }
+        int level() { return level; }
+        int foodsThisLevel() { return foodsThisLevel; }
+        int foodsNeededThisLevel() { return FOOD_PER_LEVEL; }
         boolean isGameOver() { return gameOver; }
+        boolean isVictory() { return victory; }
+        boolean consumeLevelAdvanced() {
+            boolean value = levelAdvanced;
+            levelAdvanced = false;
+            return value;
+        }
         int length() { return snake.size(); }
         int headX() { return snake.get(0).x; }
         int headY() { return snake.get(0).y; }
         Direction direction() { return direction; }
         Cell food() { return food; }
         List<Cell> snake() { return Collections.unmodifiableList(snake); }
+        List<Cell> obstacles() { return Collections.unmodifiableList(obstacles); }
+
+        // Deterministic placement hook for local unit tests; it does not affect normal play.
+        void placeFoodForTest(int x, int y) {
+            if (x < 1 || x >= columns - 1 || y < 1 || y >= rows - 1 ||
+                    contains(snake, x, y) || contains(obstacles, x, y)) {
+                throw new IllegalArgumentException("Test food cell is not free.");
+            }
+            food = new Cell(x, y);
+        }
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -162,25 +266,45 @@ public final class PrimeSnakeGameView extends LinearLayout {
     private final SharedPreferences preferences;
     private final TextView scoreText;
     private final TextView bestText;
+    private final TextView levelText;
     private final TextView stateText;
     private final TextView pauseButton;
+    private final TextView recordNotice;
+    private final TextView recordsList;
+    private final ProgressBar levelProgress;
     private final BoardView boardView;
     private boolean started;
     private boolean running;
-    private int tickMillis = 155;
+    private boolean runSaved;
+    private int tickMillis = 175;
+    private int baseTickMillis = 175;
     private int bestScore;
+    private int runStartBestScore;
+    private long runStartedAt;
+    private boolean currentRunNewRecord;
 
     private final Runnable gameTick = new Runnable() {
         @Override public void run() {
             if (!running) return;
             boolean ended = engine.step();
             updateScores();
+            updateLevelProgress();
             boardView.invalidate();
             if (ended || engine.isGameOver()) {
                 running = false;
-                stateText.setText("GAME OVER  ·  " + engine.score() + " POINTS");
-                pauseButton.setText("Resume");
+                saveRunRecord();
+                stateText.setText(engine.isVictory()
+                        ? "🏆 20 LEVELS COMPLETE  ·  CHAMPION!"
+                        : "GAME OVER  ·  SCORE " + engine.score());
+                pauseButton.setText("PLAY AGAIN");
                 boardView.invalidate();
+                return;
+            }
+            if (engine.consumeLevelAdvanced()) {
+                stateText.setText("LEVEL " + engine.level() + " UNLOCKED  ·  GET READY");
+                recordNotice.setText("LEVEL UP! Difficulty increased. Keep your total score going.");
+                recordNotice.setVisibility(View.VISIBLE);
+                handler.postDelayed(this, Math.max(420, tickMillis));
                 return;
             }
             handler.postDelayed(this, tickMillis);
@@ -193,94 +317,99 @@ public final class PrimeSnakeGameView extends LinearLayout {
         bestScore = preferences.getInt("best_score", 0);
         setOrientation(VERTICAL);
         setPadding(dp(12), dp(10), dp(12), dp(16));
-        setBackgroundColor(0xFFF4F6F8);
+        setBackgroundColor(0xFFF1F4F7);
 
-        TextView intro = new TextView(context);
-        intro.setText("A classic phone Snake game. Play offline with the direction pad or swipe on the board.");
-        intro.setTextColor(0xFF607184);
-        intro.setTextSize(11);
-        intro.setLineSpacing(dp(2), 1f);
+        TextView intro = label(context,
+                "PRIME SNAKE  /  20 CHALLENGES\nEat, survive and climb. Every level gets faster and the maze grows tougher.",
+                11, 0xFF526678);
+        intro.setLineSpacing(dp(3), 1f);
+        intro.setPadding(dp(2), dp(2), dp(2), dp(3));
         addView(intro, new LayoutParams(-1, -2));
 
         LinearLayout stats = new LinearLayout(context);
         stats.setOrientation(HORIZONTAL);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(dp(12), dp(10), dp(12), dp(10));
-        stats.setBackground(panel(0xFFFFFFFF, 16, 0xFFE1E7ED));
+        stats.setBackground(panel(0xFFFFFFFF, 17, 0xFFDCE5EC));
+        stats.setElevation(dp(2));
         LayoutParams statsLp = new LayoutParams(-1, -2);
         statsLp.topMargin = dp(10);
         addView(stats, statsLp);
 
+        LinearLayout levelBlock = new LinearLayout(context);
+        levelBlock.setOrientation(VERTICAL);
+        levelText = label(context, "LEVEL 01 / 20", 9, 0xFF6B7C8C);
+        TextView levelValue = label(context, "STAGE", 8, 0xFF8998A5);
+        levelBlock.addView(levelText);
+        levelBlock.addView(levelValue);
+        stats.addView(levelBlock, new LayoutParams(0, -2, 1));
+
         LinearLayout scoreBlock = new LinearLayout(context);
         scoreBlock.setOrientation(VERTICAL);
-        TextView scoreLabel = label(context, "SCORE", 8, 0xFF748494);
-        scoreText = label(context, "0", 21, NAVY);
+        scoreBlock.setGravity(Gravity.CENTER);
+        scoreBlock.addView(label(context, "TOTAL SCORE", 8, 0xFF748494));
+        scoreText = label(context, "0", 23, NAVY);
         scoreText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        scoreBlock.addView(scoreLabel);
         scoreBlock.addView(scoreText);
         stats.addView(scoreBlock, new LayoutParams(0, -2, 1));
 
         LinearLayout bestBlock = new LinearLayout(context);
         bestBlock.setOrientation(VERTICAL);
-        bestBlock.setGravity(Gravity.CENTER);
+        bestBlock.setGravity(Gravity.END);
         bestBlock.addView(label(context, "PERSONAL BEST", 8, 0xFF748494));
         bestText = label(context, String.valueOf(bestScore), 18, 0xFF9A6A22);
         bestText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         bestBlock.addView(bestText);
         stats.addView(bestBlock, new LayoutParams(0, -2, 1));
 
-        LinearLayout speedBlock = new LinearLayout(context);
-        speedBlock.setOrientation(VERTICAL);
-        speedBlock.setGravity(Gravity.END);
-        speedBlock.addView(label(context, "SPEED", 8, 0xFF748494));
-        Spinner speed = new Spinner(context);
-        String[] speeds = {"Easy", "Normal", "Fast"};
-        speed.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, speeds));
-        speed.setSelection(1);
-        speed.setContentDescription("Snake game speed");
-        speed.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                tickMillis = position == 0 ? 225 : position == 2 ? 95 : 155;
-                if (running) {
-                    handler.removeCallbacks(gameTick);
-                    handler.postDelayed(gameTick, tickMillis);
-                }
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
-        });
-        speedBlock.addView(speed, new LayoutParams(dp(104), dp(39)));
-        stats.addView(speedBlock, new LayoutParams(-2, -2));
+        levelProgress = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
+        levelProgress.setMax(FOOD_PER_LEVEL);
+        levelProgress.setProgress(0);
+        levelProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF16A879));
+        levelProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFDCE6E6));
+        LayoutParams progressLp = new LayoutParams(-1, dp(7));
+        progressLp.topMargin = dp(9);
+        addView(levelProgress, progressLp);
 
         boardView = new BoardView(context);
-        boardView.setContentDescription("Prime Snake game board. Swipe up, down, left or right to steer.");
-        boardView.setOnDirection(direction -> changeDirection(direction));
+        boardView.setContentDescription("Prime Snake 20-level game board. Swipe up, down, left or right to steer.");
+        boardView.setOnDirection(this::changeDirection);
         LayoutParams boardLp = new LayoutParams(-1, dp(326));
         boardLp.topMargin = dp(12);
         addView(boardView, boardLp);
 
-        stateText = label(context, "READY  ·  TAP START TO PLAY", 10, NAVY);
+        stateText = label(context, "READY  ·  TAP START TO ENTER LEVEL 01", 10, NAVY);
         stateText.setGravity(Gravity.CENTER);
         stateText.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        LayoutParams stateLp = new LayoutParams(-1, dp(32));
+        LayoutParams stateLp = new LayoutParams(-1, dp(34));
         stateLp.topMargin = dp(5);
         addView(stateText, stateLp);
+
+        recordNotice = label(context, "NEW RECORDS WILL APPEAR HERE", 10, 0xFF805A20);
+        recordNotice.setGravity(Gravity.CENTER);
+        recordNotice.setPadding(dp(10), dp(9), dp(10), dp(9));
+        recordNotice.setBackground(panel(0xFFFFF4DF, 13, 0xFFE8D3A9));
+        LayoutParams noticeLp = new LayoutParams(-1, -2);
+        noticeLp.topMargin = dp(5);
+        addView(recordNotice, noticeLp);
+        recordNotice.setVisibility(View.GONE);
 
         TextView controllerTitle = label(context, "DIRECTION CONTROLLER", 9, 0xFF6B7A89);
         controllerTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         controllerTitle.setGravity(Gravity.CENTER);
         LayoutParams controllerTitleLp = new LayoutParams(-1, dp(24));
-        controllerTitleLp.topMargin = dp(2);
+        controllerTitleLp.topMargin = dp(5);
         addView(controllerTitle, controllerTitleLp);
         addDirectionPad(context);
 
         LinearLayout actions = new LinearLayout(context);
         actions.setOrientation(HORIZONTAL);
         LayoutParams actionsLp = new LayoutParams(-1, dp(48));
-        actionsLp.topMargin = dp(10);
+        actionsLp.topMargin = dp(9);
         addView(actions, actionsLp);
 
-        TextView startButton = action(context, "START", 0xFF123A5A, Color.WHITE);
-        startButton.setContentDescription("Start or resume Prime Snake");
+        TextView startButton = action(context, "START / NEXT", 0xFF123A5A, Color.WHITE);
+        startButton.setContentDescription("Start or continue Prime Snake");
         startButton.setOnClickListener(v -> startOrResume());
         actions.addView(startButton, new LayoutParams(0, -1, 1));
 
@@ -291,13 +420,27 @@ public final class PrimeSnakeGameView extends LinearLayout {
         pauseLp.leftMargin = dp(7);
         actions.addView(pauseButton, pauseLp);
 
-        TextView restartButton = action(context, "RESTART", 0xFFFFF3DE, 0xFF815A21);
-        restartButton.setContentDescription("Restart Prime Snake");
+        TextView restartButton = action(context, "NEW RUN", 0xFFFFF3DE, 0xFF815A21);
+        restartButton.setContentDescription("Start a fresh Prime Snake run from level one");
         restartButton.setOnClickListener(v -> restart());
         LayoutParams restartLp = new LayoutParams(0, -1, 1);
         restartLp.leftMargin = dp(7);
         actions.addView(restartButton, restartLp);
+
+        TextView recordTitle = label(context, "🏅  YOUR ARCADE RECORDS", 11, NAVY);
+        recordTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LayoutParams recordTitleLp = new LayoutParams(-1, dp(28));
+        recordTitleLp.topMargin = dp(13);
+        addView(recordTitle, recordTitleLp);
+
+        recordsList = label(context, "No runs recorded yet. Your best runs will be kept on this phone.", 10, 0xFF5F7080);
+        recordsList.setPadding(dp(12), dp(11), dp(12), dp(11));
+        recordsList.setBackground(panel(Color.WHITE, 15, 0xFFDCE5EC));
+        addView(recordsList, new LayoutParams(-1, -2));
+
         updateScores();
+        updateLevelProgress();
+        renderRecords();
     }
 
     private interface DirectionListener { void onDirection(Direction direction); }
@@ -309,36 +452,35 @@ public final class PrimeSnakeGameView extends LinearLayout {
         LayoutParams padLp = new LayoutParams(-1, -2);
         padLp.topMargin = dp(2);
         addView(pad, padLp);
-        addPadRow(context, pad, null, new String[]{"\u25B2", "Move up"}, null);
-        addPadRow(context, pad, new String[]{"\u25C0", "Move left"},
-                new String[]{"\u2016", "Pause or resume"},
-                new String[]{"\u25B6", "Move right"});
-        addPadRow(context, pad, null, new String[]{"\u25BC", "Move down"}, null);
+        addPadRow(context, pad, null, new String[]{"▲", "Move up"}, null);
+        addPadRow(context, pad, new String[]{"◀", "Move left"},
+                new String[]{"Ⅱ", "Pause or resume"},
+                new String[]{"▶", "Move right"});
+        addPadRow(context, pad, null, new String[]{"▼", "Move down"}, null);
     }
 
     private void addPadRow(Context context, LinearLayout host, String[] left, String[] center, String[] right) {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        LayoutParams rowLp = new LayoutParams(-2, dp(58));
-        rowLp.bottomMargin = dp(5);
+        LayoutParams rowLp = new LayoutParams(-2, dp(56));
+        rowLp.bottomMargin = dp(4);
         host.addView(row, rowLp);
-        addPadCell(context, row, left, 0);
-        addPadCell(context, row, center, 1);
-        addPadCell(context, row, right, 2);
+        addPadCell(context, row, left);
+        addPadCell(context, row, center);
+        addPadCell(context, row, right);
     }
 
-    private void addPadCell(Context context, LinearLayout row, String[] spec, int position) {
+    private void addPadCell(Context context, LinearLayout row, String[] spec) {
         View cell;
         if (spec == null) {
             cell = new View(context);
-            cell.setLayoutParams(new LayoutParams(dp(70), dp(58)));
+            cell.setLayoutParams(new LayoutParams(dp(70), dp(56)));
         } else {
             boolean centerKey = "Pause or resume".equals(spec[1]);
             TextView key = action(context, spec[0], centerKey ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
             key.setTextSize(centerKey ? 17 : 22);
-            key.setBackground(panel(centerKey ? 0xFFE7EDF2 : 0xFFFFFFFF,
-                    14, 0xFFD6DFE7));
+            key.setBackground(panel(centerKey ? 0xFFE7EDF2 : 0xFFFFFFFF, 14, 0xFFD6DFE7));
             key.setElevation(dp(2));
             key.setContentDescription(spec[1]);
             if ("Move up".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.UP));
@@ -346,7 +488,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             else if ("Move left".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.LEFT));
             else if ("Move right".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.RIGHT));
             else if (centerKey) key.setOnClickListener(v -> togglePause());
-            key.setLayoutParams(new LayoutParams(dp(64), dp(58)));
+            key.setLayoutParams(new LayoutParams(dp(64), dp(56)));
             cell = key;
         }
         LinearLayout.LayoutParams lp = (LayoutParams) cell.getLayoutParams();
@@ -362,14 +504,20 @@ public final class PrimeSnakeGameView extends LinearLayout {
     }
 
     private void startOrResume() {
-        if (engine.isGameOver() || !started) engine.reset();
+        if (engine.isGameOver() || !started) {
+            engine.reset();
+            runStartBestScore = bestScore;
+            runStartedAt = System.currentTimeMillis();
+            runSaved = false;
+            currentRunNewRecord = false;
+        }
         started = true;
         running = true;
-        stateText.setText("PLAYING  ·  GOOD LUCK!");
+        stateText.setText("LEVEL " + engine.level() + " / 20  ·  GOOD LUCK!");
         pauseButton.setText("PAUSE");
         handler.removeCallbacks(gameTick);
         boardView.invalidate();
-        handler.postDelayed(gameTick, tickMillis);
+        handler.postDelayed(gameTick, tickMillisForLevel());
     }
 
     private void togglePause() {
@@ -380,14 +528,14 @@ public final class PrimeSnakeGameView extends LinearLayout {
         if (running) {
             running = false;
             handler.removeCallbacks(gameTick);
-            stateText.setText("PAUSED  ·  TAKE YOUR TIME");
+            stateText.setText("PAUSED  ·  LEVEL " + engine.level() + " / 20");
             pauseButton.setText("RESUME");
         } else {
             running = true;
-            stateText.setText("PLAYING  ·  GOOD LUCK!");
+            stateText.setText("PLAYING  ·  LEVEL " + engine.level() + " / 20");
             pauseButton.setText("PAUSE");
             handler.removeCallbacks(gameTick);
-            handler.postDelayed(gameTick, tickMillis);
+            handler.postDelayed(gameTick, tickMillisForLevel());
         }
         boardView.invalidate();
     }
@@ -397,20 +545,116 @@ public final class PrimeSnakeGameView extends LinearLayout {
         engine.reset();
         started = true;
         running = true;
-        stateText.setText("NEW GAME  ·  GOOD LUCK!");
+        runStartBestScore = bestScore;
+        runStartedAt = System.currentTimeMillis();
+        runSaved = false;
+        currentRunNewRecord = false;
+        recordNotice.setVisibility(View.GONE);
+        stateText.setText("NEW RUN  ·  LEVEL 01 / 20");
         pauseButton.setText("PAUSE");
         updateScores();
+        updateLevelProgress();
         boardView.invalidate();
-        handler.postDelayed(gameTick, tickMillis);
+        handler.postDelayed(gameTick, tickMillisForLevel());
+    }
+
+    private int tickMillisForLevel() {
+        int levelReduction = (engine.level() - 1) * 5;
+        return Math.max(76, baseTickMillis - levelReduction);
     }
 
     private void updateScores() {
         scoreText.setText(String.valueOf(engine.score()));
         if (engine.score() > bestScore) {
             bestScore = engine.score();
+            currentRunNewRecord = true;
             preferences.edit().putInt("best_score", bestScore).apply();
+            recordNotice.setText("✨ NEW PERSONAL RECORD  ·  " + bestScore + " POINTS");
+            recordNotice.setVisibility(View.VISIBLE);
         }
         bestText.setText(String.valueOf(bestScore));
+        levelText.setText(String.format(java.util.Locale.US, "LEVEL %02d / %02d", engine.level(), LEVELS));
+    }
+
+    private void updateLevelProgress() {
+        levelProgress.setMax(engine.foodsNeededThisLevel());
+        levelProgress.setProgress(engine.foodsThisLevel());
+        levelText.setText(String.format(java.util.Locale.US, "LEVEL %02d / %02d", engine.level(), LEVELS));
+    }
+
+    private void saveRunRecord() {
+        if (runSaved) return;
+        runSaved = true;
+        long elapsed = runStartedAt > 0 ? Math.max(0, (System.currentTimeMillis() - runStartedAt) / 1000) : 0;
+        boolean newRecord = currentRunNewRecord && engine.score() >= bestScore;
+        try {
+            JSONArray old = new JSONArray(preferences.getString(HISTORY_KEY, "[]"));
+            ArrayList<JSONObject> rows = new ArrayList<>();
+            for (int i = 0; i < old.length(); i++) {
+                JSONObject row = old.optJSONObject(i);
+                if (row != null) rows.add(row);
+            }
+            JSONObject item = new JSONObject();
+            item.put("score", engine.score());
+            item.put("level", engine.level());
+            item.put("complete", engine.isVictory());
+            item.put("new_record", newRecord);
+            item.put("elapsed_seconds", elapsed);
+            item.put("played_at", System.currentTimeMillis());
+            rows.add(item);
+            Collections.sort(rows, (a, b) -> {
+                int scoreOrder = Integer.compare(b.optInt("score"), a.optInt("score"));
+                return scoreOrder != 0 ? scoreOrder :
+                        Integer.compare(b.optInt("level"), a.optInt("level"));
+            });
+            JSONArray saved = new JSONArray();
+            for (int i = 0; i < Math.min(MAX_RECORDS, rows.size()); i++) saved.put(rows.get(i));
+            preferences.edit().putString(HISTORY_KEY, saved.toString()).apply();
+        } catch (Exception ignored) {
+            // The active game remains playable even if optional history storage fails.
+        }
+
+        if (engine.isVictory()) {
+            recordNotice.setText("🏆 PERFECT RUN  ·  ALL 20 LEVELS CLEARED  ·  " + engine.score() + " POINTS");
+            recordNotice.setVisibility(View.VISIBLE);
+        } else if (newRecord) {
+            recordNotice.setText("✨ NEW PERSONAL RECORD SAVED  ·  " + engine.score() + " POINTS");
+            recordNotice.setVisibility(View.VISIBLE);
+        } else {
+            recordNotice.setText("RUN SAVED  ·  LEVEL " + engine.level() + "  ·  " + engine.score() + " POINTS");
+            recordNotice.setVisibility(View.VISIBLE);
+        }
+        renderRecords();
+    }
+
+    private void renderRecords() {
+        try {
+            JSONArray saved = new JSONArray(preferences.getString(HISTORY_KEY, "[]"));
+            StringBuilder text = new StringBuilder();
+            text.append("BEST RUNS  ·  DEVICE RECORDS\n");
+            int count = Math.min(5, saved.length());
+            if (count == 0) {
+                text.append("No runs recorded yet. Start your first challenge!");
+            }
+            for (int i = 0; i < count; i++) {
+                JSONObject row = saved.optJSONObject(i);
+                if (row == null) continue;
+                String marker = i == 0 ? "🏆" : (row.optBoolean("new_record") ? "✨" : "•");
+                String finish = row.optBoolean("complete") ? " · 20/20 COMPLETE" : " · LEVEL " + row.optInt("level") + "/20";
+                text.append("\n").append(marker).append("  ").append(i + 1).append(".  ")
+                        .append(row.optInt("score")).append(" pts").append(finish)
+                        .append(" · ").append(formatDuration(row.optLong("elapsed_seconds")));
+            }
+            recordsList.setText(text.toString());
+        } catch (Exception error) {
+            recordsList.setText("Game records could not be read on this device.");
+        }
+    }
+
+    private String formatDuration(long seconds) {
+        long mins = seconds / 60;
+        long secs = seconds % 60;
+        return mins > 0 ? mins + "m " + secs + "s" : secs + "s";
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -456,12 +700,26 @@ public final class PrimeSnakeGameView extends LinearLayout {
             }
             paint.setStyle(Paint.Style.FILL);
 
+            for (Cell obstacle : engine.obstacles()) {
+                float inset = cellSize * .13f;
+                float left = boardLeft + obstacle.x * cellSize + inset;
+                float top = boardTop + obstacle.y * cellSize + inset;
+                segmentRect.set(left, top, left + cellSize - inset * 2, top + cellSize - inset * 2);
+                paint.setColor(0xFF8D5B3D);
+                canvas.drawRoundRect(segmentRect, cellSize * .18f, cellSize * .18f, paint);
+                paint.setColor(0xFFFFC27A);
+                paint.setStrokeWidth(dp(1));
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawRoundRect(segmentRect, cellSize * .18f, cellSize * .18f, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+
             Cell food = engine.food();
             if (food != null) {
                 float cx = boardLeft + (food.x + .5f) * cellSize;
                 float cy = boardTop + (food.y + .5f) * cellSize;
                 paint.setColor(0xFFFF6E62);
-                canvas.drawCircle(cx, cy, cellSize * .34f, paint);
+                canvas.drawCircle(cx, cy, cellSize * .35f, paint);
                 paint.setColor(0xFF8EDB8E);
                 canvas.drawOval(cx, cy - cellSize * .48f, cx + cellSize * .18f,
                         cy - cellSize * .20f, paint);
@@ -470,17 +728,27 @@ public final class PrimeSnakeGameView extends LinearLayout {
             List<Cell> snake = engine.snake();
             for (int i = snake.size() - 1; i >= 0; i--) {
                 Cell part = snake.get(i);
-                float inset = i == 0 ? cellSize * .07f : cellSize * .12f;
-                float l = boardLeft + part.x * cellSize + inset;
-                float t = boardTop + part.y * cellSize + inset;
-                segmentRect.set(l, t, l + cellSize - inset * 2, t + cellSize - inset * 2);
+                float inset = i == 0 ? cellSize * .06f : cellSize * .12f;
+                float left = boardLeft + part.x * cellSize + inset;
+                float top = boardTop + part.y * cellSize + inset;
+                segmentRect.set(left, top, left + cellSize - inset * 2, top + cellSize - inset * 2);
                 paint.setColor(i == 0 ? GOLD : i < 3 ? 0xFF56E69B : GREEN);
                 canvas.drawRoundRect(segmentRect, cellSize * .24f, cellSize * .24f, paint);
+                if (i == 0) {
+                    paint.setColor(0xFF18333D);
+                    float eye = cellSize * .075f;
+                    canvas.drawCircle(segmentRect.centerX() - eye * 1.6f,
+                            segmentRect.centerY() - eye * 1.2f, eye, paint);
+                    canvas.drawCircle(segmentRect.centerX() + eye * 1.6f,
+                            segmentRect.centerY() - eye * 1.2f, eye, paint);
+                }
             }
             if (!running) drawOverlay(canvas, !started ? "READY" :
+                    engine.isVictory() ? "CHAMPION" :
                     engine.isGameOver() ? "GAME OVER" : "PAUSED",
-                    !started ? "Tap START to begin" :
-                    engine.isGameOver() ? "Tap RESTART for another round" : "Tap RESUME when ready");
+                    !started ? "Tap START to enter level 01" :
+                    engine.isVictory() ? "All twenty levels cleared!" :
+                    engine.isGameOver() ? "Tap PLAY AGAIN for a new run" : "Tap RESUME when ready");
             canvas.restore();
         }
 
@@ -523,7 +791,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
     }
 
     private TextView action(Context context, String text, int background, int foreground) {
-        TextView view = label(context, text, 12, foreground);
+        TextView view = label(context, text, 11, foreground);
         view.setGravity(Gravity.CENTER);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setPadding(dp(5), dp(5), dp(5), dp(5));
