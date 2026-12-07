@@ -81,6 +81,7 @@ public class MainActivity extends FragmentActivity {
     private static final String PREF_BIOMETRIC_LOCK="biometric_app_lock";
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
     private static final int FINANCIAL_DOCUMENT_REQUEST=4302;
+    private static final int PROFILE_PHOTO_REQUEST=4303;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -102,6 +103,7 @@ public class MainActivity extends FragmentActivity {
     private boolean syncObserverReady=false;
     private NativeWorkspaceView.DocumentUploadCallback pendingFinancialDocumentCallback;
     private String pendingFinancialDocumentType="";
+    private NativeWorkspaceView.ProfilePhotoCallback pendingProfilePhotoCallback;
     private long backgroundedAtElapsed=0L;
 
     @Override public void onCreate(Bundle state) {
@@ -168,7 +170,7 @@ public class MainActivity extends FragmentActivity {
         nativeWorkspace=new NativeWorkspaceView(this,offlineStore,
                 ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative(),
                 customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest,
-                this::pickFinancialDocument,this::toggleAppLock);
+                this::pickFinancialDocument,this::pickProfilePhoto,this::toggleAppLock);
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
@@ -798,6 +800,93 @@ public class MainActivity extends FragmentActivity {
     }
 
 
+    private void pickProfilePhoto(NativeWorkspaceView.ProfilePhotoCallback callback){
+        if(callback==null)return;
+        if(!internet()){callback.complete(null,"Connect to the internet before uploading your profile photo.");return;}
+        if(pendingProfilePhotoCallback!=null){callback.complete(null,"Another profile photo picker is already open. Finish it first.");return;}
+        pendingProfilePhotoCallback=callback;
+        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("image/*");
+        picker.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try{startActivityForResult(picker,PROFILE_PHOTO_REQUEST);}
+        catch(Exception error){
+            pendingProfilePhotoCallback=null;
+            callback.complete(null,"Android could not open the photo picker: "+(error.getMessage()==null?"unknown error":error.getMessage()));
+        }
+    }
+
+    private void uploadPickedProfilePhoto(Uri uri,NativeWorkspaceView.ProfilePhotoCallback callback){
+        JSONObject credentials=AuthVault.read(this);
+        if(credentials==null){callback.complete(null,"Please sign in again before uploading a profile photo.");return;}
+        new Thread(()->{
+            HttpURLConnection connection=null;
+            try{
+                String mime=getContentResolver().getType(uri);
+                if(mime==null)mime="";
+                mime=mime.trim().toLowerCase(java.util.Locale.ROOT);
+                if(!mime.equals("image/jpeg")&&!mime.equals("image/png")&&!mime.equals("image/webp")){
+                    throw new IllegalArgumentException("Use a JPG, PNG or WebP profile photo.");
+                }
+                byte[] imageBytes;
+                try(InputStream input=getContentResolver().openInputStream(uri);
+                    ByteArrayOutputStream output=new ByteArrayOutputStream()){
+                    if(input==null)throw new IllegalStateException("Android could not read the selected photo.");
+                    byte[] buffer=new byte[8192];int count;
+                    while((count=input.read(buffer))!=-1){
+                        if(output.size()+count>2L*1024L*1024L){
+                            throw new IllegalArgumentException("Profile photo must be 2 MB or smaller.");
+                        }
+                        output.write(buffer,0,count);
+                    }
+                    imageBytes=output.toByteArray();
+                }
+                if(imageBytes.length==0)throw new IllegalArgumentException("The selected photo is empty.");
+                boolean validJpeg=imageBytes.length>3&&(imageBytes[0]&0xff)==0xff&&(imageBytes[1]&0xff)==0xd8&&(imageBytes[2]&0xff)==0xff;
+                boolean validPng=imageBytes.length>=8&&(imageBytes[0]&0xff)==0x89&&imageBytes[1]=='P'&&imageBytes[2]=='N'&&imageBytes[3]=='G';
+                boolean validWebp=imageBytes.length>=12&&imageBytes[0]=='R'&&imageBytes[1]=='I'&&imageBytes[2]=='F'&&imageBytes[3]=='F'
+                        &&imageBytes[8]=='W'&&imageBytes[9]=='E'&&imageBytes[10]=='B'&&imageBytes[11]=='P';
+                if(!(validJpeg||validPng||validWebp))throw new IllegalArgumentException("The selected file is not a valid JPG, PNG or WebP image.");
+
+                String extension=mime.equals("image/jpeg")?"jpg":mime.equals("image/png")?"png":"webp";
+                String fileName="prime-trade-profile."+extension;
+                String boundary="----PrimeTradeAvatar"+UUID.randomUUID().toString().replace("-","");
+                ByteArrayOutputStream multipart=new ByteArrayOutputStream();
+                multipart.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\""+fileName+"\"\r\nContent-Type: "+mime+"\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                multipart.write(imageBytes);
+                multipart.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
+                byte[] requestBody=multipart.toByteArray();
+                connection=OfficialHttp.open(new URL(URL+"api/staff/avatar").toString());
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(30000);
+                connection.setUseCaches(false);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Accept","application/json");
+                connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
+                connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
+                connection.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+                connection.setFixedLengthStreamingMode(requestBody.length);
+                try(OutputStream output=connection.getOutputStream()){output.write(requestBody);}
+                int code=connection.getResponseCode();
+                String responseBody=OfficialHttp.readBody(connection,OfficialHttp.MAX_API_RESPONSE_BYTES);
+                if(code<200||code>=300)throw new IllegalStateException(OfficialHttp.safeErrorMessage(responseBody,code));
+                JSONObject response=OfficialHttp.parseJson(responseBody);
+                String avatarUrl=response.optString("avatar_url","");
+                if(!response.optBoolean("ok",false)||!avatarUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")){
+                    throw new IllegalStateException("Official did not confirm a secure profile photo URL.");
+                }
+                runOnUiThread(()->callback.complete(avatarUrl,null));
+            }catch(Exception error){
+                String message=error.getMessage()==null?"The profile photo could not be uploaded.":error.getMessage();
+                runOnUiThread(()->callback.complete(null,message));
+            }finally{
+                if(connection!=null)connection.disconnect();
+            }
+        }).start();
+    }
+
     private void pickFinancialDocument(String documentType,NativeWorkspaceView.DocumentUploadCallback callback){
         if(callback==null)return;
         if(!internet()){callback.complete(0,"Connect to the internet to upload the original financial document.");return;}
@@ -1094,6 +1183,17 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==PROFILE_PHOTO_REQUEST){
+            NativeWorkspaceView.ProfilePhotoCallback callback=pendingProfilePhotoCallback;
+            pendingProfilePhotoCallback=null;
+            if(callback==null)return;
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null){
+                callback.complete(null,"Profile photo selection was cancelled.");
+                return;
+            }
+            uploadPickedProfilePhoto(data.getData(),callback);
+            return;
+        }
         if(requestCode==FINANCIAL_DOCUMENT_REQUEST){
             NativeWorkspaceView.DocumentUploadCallback callback=pendingFinancialDocumentCallback;
             String type=pendingFinancialDocumentType;
