@@ -42,7 +42,6 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.android.gms.common.api.ApiException;
-import com.google.android.gms.common.moduleinstall.InstallStatus;
 import com.google.android.gms.common.moduleinstall.InstallStatusListener;
 import com.google.android.gms.common.moduleinstall.ModuleInstall;
 import com.google.android.gms.common.moduleinstall.ModuleInstallClient;
@@ -1318,6 +1317,7 @@ public class NativeWorkspaceView extends LinearLayout {
         hero.addView(subtitle,subLp);
         shell.addView(hero);
 
+        AlertDialog dialog=new AlertDialog.Builder(activity).create();
         LinearLayout grid=new LinearLayout(activity);
         grid.setOrientation(VERTICAL);
         LinearLayout.LayoutParams gridLp=new LinearLayout.LayoutParams(-1,-2);
@@ -1326,11 +1326,11 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout row=new LinearLayout(activity);
             row.setOrientation(HORIZONTAL);
             String[] first=visible.get(i);
-            row.addView(moduleTile(first),new LinearLayout.LayoutParams(0,dp(112),1));
+            row.addView(moduleTile(first,dialog),new LinearLayout.LayoutParams(0,dp(112),1));
             if(i+1<visible.size()){
                 View gap=new View(activity);
                 row.addView(gap,new LinearLayout.LayoutParams(dp(9),1));
-                row.addView(moduleTile(visible.get(i+1)),new LinearLayout.LayoutParams(0,dp(112),1));
+                row.addView(moduleTile(visible.get(i+1),dialog),new LinearLayout.LayoutParams(0,dp(112),1));
             }else{
                 View spacer=new View(activity);
                 row.addView(spacer,new LinearLayout.LayoutParams(0,dp(112),1));
@@ -1345,7 +1345,7 @@ public class NativeWorkspaceView extends LinearLayout {
         scroll.addView(grid);
         shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
-        AlertDialog dialog=new AlertDialog.Builder(activity).setView(shell).create();
+        dialog.setView(shell);
         dialog.setOnShowListener(v->{
             Window window=dialog.getWindow();
             if(window!=null){
@@ -1363,7 +1363,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
     }
 
-    private View moduleTile(String[] module) {
+    private View moduleTile(String[] module,AlertDialog dialog) {
         LinearLayout tile=new LinearLayout(activity);
         tile.setOrientation(VERTICAL);
         tile.setGravity(Gravity.CENTER_VERTICAL);
@@ -1408,11 +1408,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 Toast.makeText(activity,"Your PRIME TRADE Owner has not enabled this module.",Toast.LENGTH_LONG).show();
                 return;
             }
-            // The dialog is closed by Android when the module action starts.
-            View root=tile.getRootView();
-            if(root instanceof ViewGroup) {
-                // No action is taken on the source view; render replaces the content area.
-            }
+            dialog.dismiss();
             render(module[1]);
         });
         return tile;
@@ -2881,17 +2877,18 @@ public class NativeWorkspaceView extends LinearLayout {
                                 :"Preparing the scanner component…");
                     }
                     int state=update.getInstallState();
-                    if(state==InstallStatus.STATE_COMPLETED){
+                    if(state==ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED){
                         installer.unregisterListener(this);
                         installer.areModulesAvailable(scanner).addOnSuccessListener(check->{
                             if(check.areModulesAvailable())scanOnce.run();
                             else{closeDialog.run();showBarcodeScannerSetupHelp(new IllegalStateException("Google Play services finished the request but the scanner module is still unavailable."));}
                         }).addOnFailureListener(error->{closeDialog.run();showBarcodeScannerSetupHelp(error);});
-                    }else if(state==InstallStatus.STATE_FAILED||state==InstallStatus.STATE_CANCELED){
+                    }else if(state==ModuleInstallStatusUpdate.InstallState.STATE_FAILED||
+                            state==ModuleInstallStatusUpdate.InstallState.STATE_CANCELED){
                         installer.unregisterListener(this);
                         closeDialog.run();
                         showBarcodeScannerSetupHelp(new IllegalStateException(
-                                state==InstallStatus.STATE_CANCELED
+                                state==ModuleInstallStatusUpdate.InstallState.STATE_CANCELED
                                         ?"Barcode scanner installation was cancelled."
                                         :"Google Play services could not finish installing the scanner module."));
                     }
