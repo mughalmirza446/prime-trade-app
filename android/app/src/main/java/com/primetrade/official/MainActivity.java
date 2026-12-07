@@ -108,6 +108,7 @@ public class MainActivity extends FragmentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        PrimeTradeAds.refreshConsentAndPrepare(this);
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if(locked){
