@@ -1849,6 +1849,50 @@ public class NativeWorkspaceView extends LinearLayout {
         note.setTextColor(MUTED);note.setTextSize(10);note.setLineSpacing(dp(3),1f);
         LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
         noteLp.topMargin=dp(10);body.addView(note,noteLp);
+
+        if(allowed("reports")){
+            Button audit=primaryButton("◈  Run financial & stock integrity audit");
+            LinearLayout.LayoutParams auditLp=new LinearLayout.LayoutParams(-1,dp(48));
+            auditLp.topMargin=dp(12);
+            body.addView(audit,auditLp);
+            audit.setOnClickListener(v->{
+                if(!androidOnline()){
+                    Toast.makeText(activity,"Connect to the internet to run the read-only reconciliation.",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                audit.setEnabled(false);
+                audit.setText("Checking Official records…");
+                remoteAction.request("/api/reconciliation","GET",new JSONObject(),(result,error)->{
+                    audit.setEnabled(true);
+                    audit.setText("◈  Run financial & stock integrity audit");
+                    if(error!=null&&!error.isEmpty()||result==null){
+                        Toast.makeText(activity,error==null||error.isEmpty()?"Official reconciliation returned no result.":error,Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    JSONObject financial=result.optJSONObject("financial");
+                    JSONObject inventory=result.optJSONObject("inventory");
+                    JSONObject evidence=result.optJSONObject("evidence");
+                    JSONObject coverage=result.optJSONObject("coverage");
+                    if(financial==null)financial=new JSONObject();
+                    if(inventory==null)inventory=new JSONObject();
+                    if(evidence==null)evidence=new JSONObject();
+                    if(coverage==null)coverage=new JSONObject();
+                    StringBuilder report=new StringBuilder();
+                    report.append("READ-ONLY AUDIT · ").append(result.optString("scope","Current branch"));
+                    report.append("\n\nInvoice mismatches: ").append(financial.optInt("invoice_mismatches"));
+                    report.append("\nSupplier bill mismatches: ").append(financial.optInt("supplier_bill_mismatches"));
+                    report.append("\nStock mismatches: ").append(inventory.optInt("products_with_stock_mismatch"));
+                    report.append("\nStock movement history coverage: ").append(coverage.optDouble("stock_history_coverage_percent")).append("%");
+                    report.append("\n\nNon-cash customer payments missing evidence: ").append(evidence.optInt("noncash_customer_payments_without_proof"));
+                    report.append("\nNon-cash supplier payments missing evidence: ").append(evidence.optInt("noncash_supplier_payments_without_proof"));
+                    report.append("\nNon-cash expenses missing evidence: ").append(evidence.optInt("noncash_expenses_without_proof"));
+                    report.append("\nSupplier bills without an attached document: ").append(evidence.optInt("supplier_bills_without_document"));
+                    report.append("\nOld pending uploads: ").append(evidence.optInt("pending_uploads_older_than_48_hours"));
+                    report.append("\n\nNothing was changed. Review any flagged legacy records before correcting them.");
+                    new AlertDialog.Builder(activity).setTitle("PRIME TRADE · Reconciliation").setMessage(report.toString()).setPositiveButton("Close",null).show();
+                });
+            });
+        }
     }
     private JSONObject supplierSnapshot(){
         JSONObject cached=store.readCache("supplier_management");
