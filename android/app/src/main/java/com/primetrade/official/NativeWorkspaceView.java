@@ -8,6 +8,8 @@ import android.os.Build;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -19,6 +21,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -36,6 +39,15 @@ import androidx.core.content.FileProvider;
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import com.google.android.gms.common.ConnectionResult;
+import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.moduleinstall.InstallStatus;
+import com.google.android.gms.common.moduleinstall.InstallStatusListener;
+import com.google.android.gms.common.moduleinstall.ModuleInstall;
+import com.google.android.gms.common.moduleinstall.ModuleInstallClient;
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest;
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -43,6 +55,10 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
@@ -62,6 +78,8 @@ public class NativeWorkspaceView extends LinearLayout {
     public interface RemoteAction { void request(String path,String method,JSONObject body,RemoteCallback callback); }
     public interface DocumentUploadCallback { void complete(long documentId,String error); }
     public interface DocumentUploadAction { void upload(String documentType,DocumentUploadCallback callback); }
+    public interface ProfilePhotoCallback { void complete(String avatarUrl,String error); }
+    public interface ProfilePhotoAction { void choose(ProfilePhotoCallback callback); }
     private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
     private final FragmentActivity activity;
     private final OfflineStore store;
@@ -72,6 +90,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final LedgerAction ledgerAction;
     private final RemoteAction remoteAction;
     private final DocumentUploadAction documentUploadAction;
+    private final ProfilePhotoAction profilePhotoAction;
     private final TextView status;
     private SmartIconView lockControl;
     private final Runnable appLockAction;
@@ -82,6 +101,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private String section="dashboard";
     private String reportFrom="";
     private String reportTo="";
+    private boolean profileRefreshRequested=false;
 
     private static final class InvoiceLineInput {
         final LinearLayout card;
@@ -270,7 +290,7 @@ public class NativeWorkspaceView extends LinearLayout {
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
                                Runnable retryAction, Runnable onlineAction, Runnable signOutAction,
                                LedgerAction ledgerAction, RemoteAction remoteAction, DocumentUploadAction documentUploadAction,
-                               Runnable appLockAction) {
+                               ProfilePhotoAction profilePhotoAction, Runnable appLockAction) {
         super(activity);
         this.activity=activity;
         applyPreferredDirection();
@@ -282,6 +302,7 @@ public class NativeWorkspaceView extends LinearLayout {
         this.ledgerAction=ledgerAction;
         this.remoteAction=remoteAction;
         this.documentUploadAction=documentUploadAction;
+        this.profilePhotoAction=profilePhotoAction;
         this.appLockAction=appLockAction;
         SharedPreferences workspacePrefs=activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE);
         this.pusTaxEnabled=workspacePrefs.getBoolean("pus_tax_enabled",true);
@@ -411,7 +432,9 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     public void render(String nextSection) {
-        section=nextSection==null?"dashboard":nextSection;
+        String requestedSection=nextSection==null?"dashboard":nextSection;
+        if(!"profile".equals(requestedSection))profileRefreshRequested=false;
+        section=requestedSection;
         body.removeAllViews();
         updateStatus();
         updateNavigation();
@@ -915,46 +938,56 @@ public class NativeWorkspaceView extends LinearLayout {
 
 
     private void renderProfile() {
-
-
         JSONObject profile=currentStaffProfile();
-        heading("My profile","Your signed-in PRIME TRADE account and assigned access.");
-
         String displayName=profile.optString("display_name",
                 profile.optString("full_name",profile.optString("name","PRIME TRADE Member")));
         if(displayName.trim().isEmpty())displayName="PRIME TRADE Member";
-        String email=profile.optString("email","Not available in the saved profile");
+        String email=profile.optString("email","Not available");
         String staffCode=profile.optString("staff_code",
                 profile.optString("employee_code",profile.optString("application_code","Not assigned")));
-        String designation=profile.optString("designation",
-                profile.optString("role","Not specified"));
-        String phone=profile.optString("phone","Not provided");
+        String accountNo=profile.optString("account_no",staffCode);
+        String designation=profile.optString("position",
+                profile.optString("role_label",profile.optString("role","Not specified")));
+        String phone=profile.optString("phone","");
+        String avatarUrl=profile.optString("avatar_url","");
+
+        heading("My profile","Manage your own name, phone number and photo directly from this Android app.");
 
         LinearLayout account=new LinearLayout(activity);
         account.setOrientation(HORIZONTAL);
         account.setGravity(Gravity.CENTER_VERTICAL);
-        account.setPadding(dp(15),dp(14),dp(15),dp(14));
+        account.setPadding(dp(14),dp(13),dp(12),dp(13));
         account.setBackground(gradient(0xFF08265F,0xFF14529A,17,0x55D9B36D));
-        TextView avatar=new TextView(activity);
-        String[] names=displayName.trim().split("\\s+");
-        String initials=names.length>1
-                ?names[0].substring(0,1)+names[names.length-1].substring(0,1)
+
+        FrameLayout avatarFrame=new FrameLayout(activity);
+        avatarFrame.setBackground(round(0xFFFFE6A8,17));
+        avatarFrame.setClipToOutline(true);
+        ImageView avatarPhoto=new ImageView(activity);
+        avatarPhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatarPhoto.setVisibility(View.GONE);
+        TextView avatarFallback=new TextView(activity);
+        String[] nameParts=displayName.trim().split("\\s+");
+        String initials=nameParts.length>1
+                ?nameParts[0].substring(0,1)+nameParts[nameParts.length-1].substring(0,1)
                 :displayName.substring(0,1);
-        avatar.setText(initials.toUpperCase(Locale.ROOT));
-        avatar.setTextColor(0xFF08265F);
-        avatar.setTextSize(18);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        avatar.setBackground(round(0xFFFFE6A8,40));
-        account.addView(avatar,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        avatarFallback.setText(initials.toUpperCase(Locale.ROOT));
+        avatarFallback.setTextColor(0xFF08265F);
+        avatarFallback.setTextSize(18);
+        avatarFallback.setGravity(Gravity.CENTER);
+        avatarFallback.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        avatarFrame.addView(avatarPhoto,new FrameLayout.LayoutParams(-1,-1));
+        avatarFrame.addView(avatarFallback,new FrameLayout.LayoutParams(-1,-1));
+        account.addView(avatarFrame,new LinearLayout.LayoutParams(dp(62),dp(62)));
+        if(!avatarUrl.trim().isEmpty())loadProfilePhoto(avatarPhoto,avatarFallback,avatarUrl);
 
         LinearLayout info=new LinearLayout(activity);
         info.setOrientation(VERTICAL);
-        info.setPadding(dp(12),0,0,0);
+        info.setPadding(dp(11),0,dp(5),0);
         TextView name=new TextView(activity);
         name.setText(displayName);
         name.setTextColor(Color.WHITE);
         name.setTextSize(15);
+        name.setMaxLines(2);
         name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         TextView role=new TextView(activity);
         role.setText(designation);
@@ -965,11 +998,109 @@ public class NativeWorkspaceView extends LinearLayout {
         account.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         body.addView(account);
 
-        cardTitle("Account information");
-        addListRow("Email address",email,"");
-        addListRow("Employee / staff code",staffCode,"");
-        addListRow("Phone number",phone,"");
-        addListRow("Role / designation",designation,"");
+        Button changePhoto=smallButton("✦  Change profile photo");
+        LinearLayout.LayoutParams photoLp=new LinearLayout.LayoutParams(-1,dp(43));
+        photoLp.topMargin=dp(8);
+        photoLp.bottomMargin=dp(8);
+        body.addView(changePhoto,photoLp);
+        changePhoto.setOnClickListener(v->{
+            if(!androidOnline()){
+                Toast.makeText(activity,"Connect to the internet to update your profile photo. Other saved records are not affected.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            changePhoto.setEnabled(false);
+            if(profilePhotoAction==null){
+                changePhoto.setEnabled(true);
+                Toast.makeText(activity,"Photo upload is not available in this app build.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            profilePhotoAction.choose((url,error)->{
+                changePhoto.setEnabled(true);
+                if(error!=null&&!error.isEmpty()){
+                    Toast.makeText(activity,error,Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if(url==null||url.trim().isEmpty()){
+                    Toast.makeText(activity,"Official did not return a profile photo URL.",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                profile.put("avatar_url",url);
+                saveProfileCache(profile);
+                Toast.makeText(activity,"Profile photo updated successfully.",Toast.LENGTH_LONG).show();
+                render("profile");
+            });
+        });
+
+        cardTitle("EDIT YOUR PROFILE");
+        LinearLayout editBox=formBox();
+        EditText editableName=field(editBox,"Full name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        editableName.setText(displayName);
+        EditText editablePhone=field(editBox,"Phone number",InputType.TYPE_CLASS_PHONE);
+        editablePhone.setText(phone);
+        TextView editNote=new TextView(activity);
+        editNote.setText("Your email and Employee / Staff ID are protected account identifiers. Contact the Owner if either one needs a correction.");
+        editNote.setTextColor(MUTED);
+        editNote.setTextSize(9);
+        editNote.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin=dp(2);
+        editBox.addView(editNote,noteLp);
+        LinearLayout.LayoutParams editLp=new LinearLayout.LayoutParams(-1,-2);
+        editLp.bottomMargin=dp(7);
+        body.addView(editBox,editLp);
+        TextView saveStatus=new TextView(activity);
+        saveStatus.setText(androidOnline()?"Changes are saved to the Official PRIME TRADE workspace.":"Connect to the internet before saving profile details.");
+        saveStatus.setTextColor(MUTED);
+        saveStatus.setTextSize(9);
+        body.addView(saveStatus);
+        Button save=primaryButton("✓  Save profile changes");
+        body.addView(save);
+        save.setEnabled(androidOnline());
+        save.setOnClickListener(v->{
+            String updatedName=text(editableName).trim(),updatedPhone=text(editablePhone).trim();
+            if(updatedName.isEmpty()){
+                editableName.setError("Your name is required.");
+                editableName.requestFocus();
+                return;
+            }
+            if(!androidOnline()){
+                saveStatus.setText("No internet connection. Profile changes were not submitted.");
+                saveStatus.setTextColor(0xFFB04E43);
+                return;
+            }
+            JSONObject payload=new JSONObject();
+            jsonPut(payload,"display_name",updatedName);
+            jsonPut(payload,"phone",updatedPhone);
+            save.setEnabled(false);
+            save.setText("Saving to Official…");
+            saveStatus.setText("Updating your secure PRIME TRADE employee profile…");
+            remoteAction.request("/api/staff/profile","POST",payload,(data,error)->{
+                save.setEnabled(true);
+                save.setText("✓  Save profile changes");
+                if(error!=null&&!error.isEmpty()||data==null){
+                    saveStatus.setText(error==null||error.isEmpty()?"Official profile update returned no data.":error);
+                    saveStatus.setTextColor(0xFFB04E43);
+                    return;
+                }
+                JSONObject updated=data.optJSONObject("profile");
+                if(updated==null){
+                    saveStatus.setText("Official returned an incomplete profile. Refresh before trying again.");
+                    saveStatus.setTextColor(0xFFB04E43);
+                    return;
+                }
+                saveProfileCache(data);
+                saveStatus.setText("Profile saved successfully in PRIME TRADE Official.");
+                saveStatus.setTextColor(0xFF18734A);
+                Toast.makeText(activity,"Your profile has been updated.",Toast.LENGTH_SHORT).show();
+                render("profile");
+            });
+        });
+
+        cardTitle("PROTECTED ACCOUNT INFORMATION");
+        addListRow("Email address",email,"Sign-in identity · Owner controlled");
+        addListRow("Employee / Staff ID",staffCode,"Permanent PRIME TRADE identifier");
+        if(!accountNo.isEmpty()&&!accountNo.equals(staffCode))addListRow("Account number",accountNo,"Read-only account reference");
+        addListRow("Role / designation",designation,"Assigned by PRIME TRADE Owner");
 
         JSONArray permissions=profile.optJSONArray("permissions");
         StringBuilder access=new StringBuilder();
@@ -983,12 +1114,69 @@ public class NativeWorkspaceView extends LinearLayout {
         }else{
             access.append("No module permissions are listed in the saved profile");
         }
-        cardTitle("Assigned module access");
+        cardTitle("ASSIGNED MODULE ACCESS");
         addListRow("Permissions",access.toString(),"Controlled by PRIME TRADE Owner");
 
-        Button settings=primaryButton("⚙  App settings");
-        settings.setOnClickListener(v->render("settings"));
-        body.addView(settings);
+        if(!profileRefreshRequested&&androidOnline()&&remoteAction!=null){
+            profileRefreshRequested=true;
+            remoteAction.request("/api/staff/profile","GET",null,(fresh,error)->{
+                if(fresh!=null){
+                    saveProfileCache(fresh);
+                    if("profile".equals(section))render("profile");
+                }else if(error!=null&&!error.isEmpty()){
+                    Toast.makeText(activity,"Profile refresh: "+error,Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+    }
+
+    private void saveProfileCache(JSONObject response) {
+        if(response==null)return;
+        store.saveCache("staff_profile",response);
+    }
+
+    private void loadProfilePhoto(ImageView image,TextView fallback,String source) {
+        if(source==null||!source.trim().toLowerCase(Locale.ROOT).startsWith("https://"))return;
+        image.setTag(source);
+        new Thread(()->{
+            HttpsURLConnection connection=null;
+            Bitmap bitmap=null;
+            try{
+                URL url=new URL(source);
+                connection=(HttpsURLConnection)url.openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(12000);
+                connection.setReadTimeout(15000);
+                connection.setUseCaches(false);
+                connection.setRequestProperty("Accept","image/jpeg,image/png,image/webp");
+                int code=connection.getResponseCode();
+                String mime=connection.getContentType()==null?"":connection.getContentType().toLowerCase(Locale.ROOT);
+                if(code<200||code>=300||!mime.startsWith("image/"))throw new IllegalStateException("Profile image response was not a valid image.");
+                int declared=connection.getContentLength();
+                if(declared>2*1024*1024)throw new IllegalStateException("Profile image exceeds the allowed size.");
+                try(InputStream input=connection.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
+                    byte[] buffer=new byte[8192];int count;
+                    while((count=input.read(buffer))!=-1){
+                        if(output.size()+count>2*1024*1024)throw new IllegalStateException("Profile image exceeds the allowed size.");
+                        output.write(buffer,0,count);
+                    }
+                    byte[] bytes=output.toByteArray();
+                    bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                }
+            }catch(Exception ignored){
+                bitmap=null;
+            }finally{
+                if(connection!=null)connection.disconnect();
+            }
+            Bitmap result=bitmap;
+            if(result!=null)activity.runOnUiThread(()->{
+                if(source.equals(image.getTag())){
+                    image.setImageBitmap(result);
+                    image.setVisibility(View.VISIBLE);
+                    fallback.setVisibility(View.GONE);
+                }
+            });
+        }).start();
     }
 
     private void renderNotifications() {
@@ -1077,34 +1265,157 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void showModuleMenu() {
         // Only show business modules assigned to the signed-in employee.
-        // Every online operation is still checked by the Official server.
+        // The backend remains the authority for every online operation.
         String[][] modules={
-                {"Dashboard","dashboard",""},
-                {"Customers","customers","customers"},
-                {"Products & Stock","products","products"},
-                {"Warehouse","warehouse","warehouse"},
-                {"Invoices / Cash Memos","invoices","cash_memos"},
-                {"Payments","payments","payments"},
-                {"Expenses","expenses","expenses"},
-                {"Reports","reports","reports"},
-                {"Supplier Management","suppliers","warehouse"},
-                {"My Profile","profile",""},
-                {"App Settings","settings",""},
-                {"Notifications & Sync","notifications",""}
+                {"Dashboard","dashboard","","home","Your business overview"},
+                {"Customers","customers","customers","customer","Customer accounts & ledgers"},
+                {"Products & Stock","products","products","product","Catalogue, SKUs & barcodes"},
+                {"Warehouse","warehouse","warehouse","warehouse","Stock in, out & movements"},
+                {"Invoices / Cash Memos","invoices","cash_memos","memo","Create and review sales bills"},
+                {"Payments","payments","payments","payment","Receipts and balances"},
+                {"Expenses","expenses","expenses","expense","Record business expenses"},
+                {"Reports","reports","reports","report","Sales, cash and stock reports"},
+                {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts"},
+                {"My Profile","profile","","profile","Personal details & profile photo"},
+                {"App Settings","settings","","settings","Security and app preferences"},
+                {"Notifications & Sync","notifications","","bell","Offline queue and sync status"}
         };
-        List<String> labels=new ArrayList<>();
-        List<String> pages=new ArrayList<>();
-        for(String[] item:modules){
-            if(item[2].isEmpty()||allowed(item[2])){
-                labels.add(item[0]);
-                pages.add(item[1]);
-            }
+        List<String[]> visible=new ArrayList<>();
+        for(String[] module:modules){
+            if(module[2].isEmpty()||allowed(module[2]))visible.add(module);
         }
-        new AlertDialog.Builder(activity)
-                .setTitle("PRIME TRADE modules")
-                .setItems(labels.toArray(new String[0]),(dialog,which)->render(pages.get(which)))
-                .setNegativeButton("Close",null)
-                .show();
+
+        LinearLayout shell=new LinearLayout(activity);
+        shell.setOrientation(VERTICAL);
+        shell.setBackground(round(Color.WHITE,20));
+        shell.setPadding(dp(12),dp(12),dp(12),dp(10));
+
+        LinearLayout hero=new LinearLayout(activity);
+        hero.setOrientation(VERTICAL);
+        hero.setPadding(dp(15),dp(14),dp(15),dp(13));
+        hero.setBackground(gradient(0xFF08265F,0xFF14529A,17,0x55D9B36D));
+        TextView kicker=new TextView(activity);
+        kicker.setText("PRIME TRADE  ·  YOUR WORKSPACE");
+        kicker.setTextColor(0xFFFFE4AC);
+        kicker.setTextSize(8);
+        kicker.setLetterSpacing(.14f);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView title=new TextView(activity);
+        title.setText("Choose a module");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(19);
+        title.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);
+        titleLp.topMargin=dp(5);
+        TextView subtitle=new TextView(activity);
+        subtitle.setText(visible.size()+" sections available for your account · secure native mobile workspace");
+        subtitle.setTextColor(0xFFD9E7FA);
+        subtitle.setTextSize(9);
+        LinearLayout.LayoutParams subLp=new LinearLayout.LayoutParams(-1,-2);
+        subLp.topMargin=dp(3);
+        hero.addView(kicker);
+        hero.addView(title,titleLp);
+        hero.addView(subtitle,subLp);
+        shell.addView(hero);
+
+        LinearLayout grid=new LinearLayout(activity);
+        grid.setOrientation(VERTICAL);
+        LinearLayout.LayoutParams gridLp=new LinearLayout.LayoutParams(-1,-2);
+        gridLp.topMargin=dp(12);
+        for(int i=0;i<visible.size();i+=2){
+            LinearLayout row=new LinearLayout(activity);
+            row.setOrientation(HORIZONTAL);
+            String[] first=visible.get(i);
+            row.addView(moduleTile(first),new LinearLayout.LayoutParams(0,dp(112),1));
+            if(i+1<visible.size()){
+                View gap=new View(activity);
+                row.addView(gap,new LinearLayout.LayoutParams(dp(9),1));
+                row.addView(moduleTile(visible.get(i+1)),new LinearLayout.LayoutParams(0,dp(112),1));
+            }else{
+                View spacer=new View(activity);
+                row.addView(spacer,new LinearLayout.LayoutParams(0,dp(112),1));
+            }
+            LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
+            rowLp.bottomMargin=dp(8);
+            grid.addView(row,rowLp);
+        }
+        ScrollView scroll=new ScrollView(activity);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        scroll.addView(grid);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+
+        AlertDialog dialog=new AlertDialog.Builder(activity).setView(shell).create();
+        dialog.setOnShowListener(v->{
+            Window window=dialog.getWindow();
+            if(window!=null){
+                window.setBackgroundDrawable(round(Color.TRANSPARENT,20));
+                int width=Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(28),dp(520));
+                window.setLayout(width,-1);
+            }
+        });
+        dialog.show();
+        Window window=dialog.getWindow();
+        if(window!=null){
+            int width=Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(28),dp(520));
+            window.setBackgroundDrawable(round(Color.TRANSPARENT,20));
+            window.setLayout(width,Math.min(activity.getResources().getDisplayMetrics().heightPixels-dp(80),dp(720)));
+        }
+    }
+
+    private View moduleTile(String[] module) {
+        LinearLayout tile=new LinearLayout(activity);
+        tile.setOrientation(VERTICAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(11),dp(9),dp(9),dp(8));
+        tile.setBackground(outlined(0xFFFBFCFE,14,0xFFE0E7EF));
+        tile.setElevation(dp(1));
+        LinearLayout top=new LinearLayout(activity);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        SmartIconView icon=new SmartIconView(activity,module[3],0xFF174C82,0xFFEAF1FA);
+        top.addView(icon,new LinearLayout.LayoutParams(dp(39),dp(39)));
+        TextView tag=new TextView(activity);
+        tag.setText("OPEN  ›");
+        tag.setTextColor(0xFF9B793E);
+        tag.setTextSize(7);
+        tag.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        tag.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tagLp=new LinearLayout.LayoutParams(0,-1,1);
+        top.addView(tag,tagLp);
+        tile.addView(top);
+        TextView label=new TextView(activity);
+        label.setText(module[0]);
+        label.setTextColor(NAVY);
+        label.setTextSize(11);
+        label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        label.setMaxLines(1);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(-1,-2);
+        labelLp.topMargin=dp(7);
+        tile.addView(label,labelLp);
+        TextView description=new TextView(activity);
+        description.setText(module[4]);
+        description.setTextColor(MUTED);
+        description.setTextSize(8);
+        description.setMaxLines(1);
+        description.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams descriptionLp=new LinearLayout.LayoutParams(-1,-2);
+        descriptionLp.topMargin=dp(2);
+        tile.addView(description,descriptionLp);
+        tile.setContentDescription(module[0]+". "+module[4]+". Open module.");
+        tile.setOnClickListener(v->{
+            if(!module[2].isEmpty()&&!allowed(module[2])){
+                Toast.makeText(activity,"Your PRIME TRADE Owner has not enabled this module.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            // The dialog is closed by Android when the module action starts.
+            View root=tile.getRootView();
+            if(root instanceof ViewGroup) {
+                // No action is taken on the source view; render replaces the content area.
+            }
+            render(module[1]);
+        });
+        return tile;
     }
 
     private JSONArray latestRows(JSONArray source,int limit) {
@@ -2403,11 +2714,71 @@ public class NativeWorkspaceView extends LinearLayout {
         Button b=actionButton(label);b.setTextSize(10);b.setTextColor(0xFF70552D);
         b.setBackground(outlined(0xFFFAF3E5,11,0xFFE9D8B8));return b;
     }
-    private LinearLayout formBox(){LinearLayout box=new LinearLayout(activity);box.setOrientation(VERTICAL);box.setPadding(dp(4),dp(3),dp(4),dp(3));return box;}
-    private EditText field(LinearLayout box,String hint,int inputType){EditText e=new EditText(activity);e.setSingleLine(true);e.setTextSize(13);e.setHint(hint);e.setInputType(inputType);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(5);box.addView(e,lp);return e;}
+    private LinearLayout formBox(){
+        LinearLayout box=new LinearLayout(activity);
+        box.setOrientation(VERTICAL);
+        box.setPadding(dp(5),dp(4),dp(5),dp(4));
+        return box;
+    }
+    private EditText field(LinearLayout box,String hint,int inputType){
+        EditText edit=new EditText(activity);
+        edit.setSingleLine(true);
+        edit.setTextSize(13);
+        edit.setTextColor(NAVY);
+        edit.setHintTextColor(0xFF8B99A6);
+        edit.setHint(hint);
+        edit.setInputType(inputType);
+        edit.setPadding(dp(13),0,dp(13),0);
+        edit.setBackground(outlined(0xFFFBFCFE,12,0xFFDDE5ED));
+        edit.setMinHeight(dp(49));
+        edit.setSelectAllOnFocus(false);
+        edit.setOnFocusChangeListener((view,focused)->edit.setBackground(outlined(
+                focused?0xFFF4F8FF:0xFFFBFCFE,12,focused?0xFF6D94C6:0xFFDDE5ED)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(50));
+        lp.bottomMargin=dp(8);
+        box.addView(edit,lp);
+        return edit;
+    }
     private void showForm(String title,LinearLayout form,String action,Runnable save) {
-        ScrollView scroll=new ScrollView(activity);scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
+        LinearLayout shell=new LinearLayout(activity);
+        shell.setOrientation(VERTICAL);
+        shell.setPadding(dp(12),dp(10),dp(12),dp(7));
+        shell.setBackground(round(Color.WHITE,18));
+
+        LinearLayout hero=new LinearLayout(activity);
+        hero.setOrientation(VERTICAL);
+        hero.setPadding(dp(14),dp(12),dp(14),dp(12));
+        hero.setBackground(gradient(0xFF08265F,0xFF14529A,14,0x55D9B36D));
+        TextView kicker=new TextView(activity);
+        kicker.setText("PRIME TRADE  ·  SECURE DATA ENTRY");
+        kicker.setTextColor(0xFFFFE2A2);
+        kicker.setTextSize(8);
+        kicker.setLetterSpacing(.13f);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView heading=new TextView(activity);
+        heading.setText(title);
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(17);
+        heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView note=new TextView(activity);
+        note.setText("Enter the details carefully. Your saved business record stays linked to this workspace.");
+        note.setTextColor(0xFFD9E7FA);
+        note.setTextSize(9);
+        LinearLayout.LayoutParams headingLp=new LinearLayout.LayoutParams(-1,-2);
+        headingLp.topMargin=dp(4);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin=dp(3);
+        hero.addView(kicker);hero.addView(heading,headingLp);hero.addView(note,noteLp);
+        shell.addView(hero);
+
+        ScrollView scroll=new ScrollView(activity);
+        scroll.setClipToPadding(false);
+        scroll.setFillViewport(false);
+        scroll.setPadding(0,dp(11),0,dp(4));
+        scroll.addView(form);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+
+        AlertDialog dialog=new AlertDialog.Builder(activity).setView(shell)
                 .setNegativeButton("Cancel",null).setPositiveButton(action,null).create();
         dialog.setOnShowListener(v->{
             Button positive=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -2417,6 +2788,12 @@ public class NativeWorkspaceView extends LinearLayout {
             positive.setOnClickListener(b->{try{save.run();dialog.dismiss();}catch(Exception e){Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();}});
         });
         dialog.show();
+        Window window=dialog.getWindow();
+        if(window!=null){
+            window.setBackgroundDrawable(round(Color.TRANSPARENT,18));
+            int width=Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(28),dp(520));
+            window.setLayout(width,-2);
+        }
     }
 
     private void addCustomer() {
@@ -2436,33 +2813,155 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void scanBarcode(EditText target) {
-        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+        if(!androidOnline()){
+            Toast.makeText(activity,"Connect to the internet before installing the barcode scanner component.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        GmsBarcodeScannerOptions options=new GmsBarcodeScannerOptions.Builder()
                 .setBarcodeFormats(
-                        Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8,
-                        Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
-                        Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39,
-                        Barcode.FORMAT_ITF, Barcode.FORMAT_QR_CODE,
+                        Barcode.FORMAT_EAN_13,Barcode.FORMAT_EAN_8,
+                        Barcode.FORMAT_UPC_A,Barcode.FORMAT_UPC_E,
+                        Barcode.FORMAT_CODE_128,Barcode.FORMAT_CODE_39,
+                        Barcode.FORMAT_ITF,Barcode.FORMAT_QR_CODE,
                         Barcode.FORMAT_PDF417)
+                .enableAutoZoom()
                 .build();
-        try {
-            GmsBarcodeScanning.getClient(activity, options).startScan()
-                    .addOnSuccessListener(result -> {
-                        String value = result == null ? null : result.getRawValue();
-                        if (value != null && !value.trim().isEmpty()) {
+        GmsBarcodeScanner scanner=GmsBarcodeScanning.getClient(activity,options);
+        ModuleInstallClient installer=ModuleInstall.getClient(activity);
+        Toast.makeText(activity,"Checking barcode scanner installation…",Toast.LENGTH_SHORT).show();
+        installer.areModulesAvailable(scanner)
+                .addOnSuccessListener(availability->{
+                    if(availability.areModulesAvailable()){
+                        launchBarcodeScanner(scanner,target);
+                    }else{
+                        installBarcodeScannerModule(installer,scanner,target);
+                    }
+                })
+                .addOnFailureListener(error->showBarcodeScannerSetupHelp(error));
+    }
+
+    private void installBarcodeScannerModule(ModuleInstallClient installer,GmsBarcodeScanner scanner,EditText target) {
+        TextView progressText=new TextView(activity);
+        progressText.setText("Preparing the secure barcode scanner through Google Play services…");
+        progressText.setTextColor(NAVY);
+        progressText.setTextSize(12);
+        progressText.setPadding(dp(6),dp(10),dp(6),dp(8));
+        android.widget.ProgressBar progress=new android.widget.ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        LinearLayout box=new LinearLayout(activity);
+        box.setOrientation(VERTICAL);
+        box.setPadding(dp(12),dp(4),dp(12),dp(4));
+        box.addView(progressText);
+        box.addView(progress,new LinearLayout.LayoutParams(-1,dp(6)));
+        AlertDialog dialog=new AlertDialog.Builder(activity)
+                .setTitle("Installing barcode scanner")
+                .setView(box)
+                .setCancelable(false)
+                .create();
+        dialog.show();
+        final boolean[] scanLaunched={false};
+        Runnable closeDialog=()->{if(dialog.isShowing())dialog.dismiss();};
+        Runnable scanOnce=()->{
+            if(scanLaunched[0])return;
+            scanLaunched[0]=true;
+            closeDialog.run();
+            launchBarcodeScanner(scanner,target);
+        };
+        InstallStatusListener listener=new InstallStatusListener(){
+            @Override public void onInstallStatusUpdated(ModuleInstallStatusUpdate update){
+                activity.runOnUiThread(()->{
+                    if(update.getProgressInfo()!=null){
+                        long total=update.getProgressInfo().getTotalBytesToDownload();
+                        long done=update.getProgressInfo().getBytesDownloaded();
+                        int percent=total>0?(int)Math.min(100,(done*100L)/total):0;
+                        progress.setIndeterminate(total<=0);
+                        if(total>0)progress.setProgress(percent);
+                        progressText.setText(total>0
+                                ?"Downloading scanner component… "+percent+"%"
+                                :"Preparing the scanner component…");
+                    }
+                    int state=update.getInstallState();
+                    if(state==InstallStatus.STATE_COMPLETED){
+                        installer.unregisterListener(this);
+                        installer.areModulesAvailable(scanner).addOnSuccessListener(check->{
+                            if(check.areModulesAvailable())scanOnce.run();
+                            else{closeDialog.run();showBarcodeScannerSetupHelp(new IllegalStateException("Google Play services finished the request but the scanner module is still unavailable."));}
+                        }).addOnFailureListener(error->{closeDialog.run();showBarcodeScannerSetupHelp(error);});
+                    }else if(state==InstallStatus.STATE_FAILED||state==InstallStatus.STATE_CANCELED){
+                        installer.unregisterListener(this);
+                        closeDialog.run();
+                        showBarcodeScannerSetupHelp(new IllegalStateException(
+                                state==InstallStatus.STATE_CANCELED
+                                        ?"Barcode scanner installation was cancelled."
+                                        :"Google Play services could not finish installing the scanner module."));
+                    }
+                });
+            }
+        };
+        ModuleInstallRequest request=ModuleInstallRequest.newBuilder()
+                .addApi(scanner)
+                .setListener(listener)
+                .build();
+        installer.installModules(request)
+                .addOnSuccessListener(result->{
+                    if(result.areModulesAlreadyInstalled()){
+                        installer.unregisterListener(listener);
+                        scanOnce.run();
+                    }else{
+                        progressText.setText("Downloading the scanner component. Keep internet connected until it finishes…");
+                    }
+                })
+                .addOnFailureListener(error->{
+                    installer.unregisterListener(listener);
+                    closeDialog.run();
+                    showBarcodeScannerSetupHelp(error);
+                });
+    }
+
+    private void launchBarcodeScanner(GmsBarcodeScanner scanner,EditText target) {
+        try{
+            scanner.startScan()
+                    .addOnSuccessListener(result->{
+                        String value=result==null?null:result.getRawValue();
+                        if(value!=null&&!value.trim().isEmpty()){
                             target.setText(value.trim());
                             target.setSelection(target.getText().length());
-                            Toast.makeText(activity, "Barcode / QR captured.", Toast.LENGTH_SHORT).show();
-                        } else {
-                            Toast.makeText(activity, "No readable value was found in this code.", Toast.LENGTH_LONG).show();
+                            Toast.makeText(activity,"Barcode / QR captured.",Toast.LENGTH_SHORT).show();
+                        }else{
+                            Toast.makeText(activity,"No readable value was found in this code. Try better light and keep the full code inside the frame.",Toast.LENGTH_LONG).show();
                         }
                     })
-                    .addOnCanceledListener(() -> Toast.makeText(activity, "Barcode scan cancelled.", Toast.LENGTH_SHORT).show())
-                    .addOnFailureListener(error -> Toast.makeText(activity,
-                            "Scanner could not start. Update Google Play services and try again.",
-                            Toast.LENGTH_LONG).show());
-        } catch (Exception error) {
-            Toast.makeText(activity, "Scanner is unavailable on this device. Update Google Play services.", Toast.LENGTH_LONG).show();
+                    .addOnCanceledListener(()->Toast.makeText(activity,"Barcode scan cancelled.",Toast.LENGTH_SHORT).show())
+                    .addOnFailureListener(this::showBarcodeScannerSetupHelp);
+        }catch(Exception error){
+            showBarcodeScannerSetupHelp(error);
         }
+    }
+
+    private void showBarcodeScannerSetupHelp(Exception error) {
+        int availability=GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(activity);
+        String detail;
+        if(availability!=ConnectionResult.SUCCESS){
+            detail="Google Play services is missing, disabled or needs an update ("+
+                    GoogleApiAvailability.getInstance().getErrorString(availability)+").";
+        }else{
+            String reason=error==null?"":String.valueOf(error.getMessage());
+            detail=reason.trim().isEmpty()
+                    ?"Google Play services could not install or open the barcode scanning component."
+                    :reason;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle("Barcode scanner needs setup")
+                .setMessage(detail+"\n\nKeep internet on, update Google Play services from Play Store, then tap Scan barcode / QR again. PRIME TRADE does not need camera permission for this scanner.")
+                .setPositiveButton("Update Google Play services",(dialog,which)->{
+                    try{activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id=com.google.android.gms")));}
+                    catch(Exception ignored){
+                        try{activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.gms")));}
+                        catch(Exception openError){Toast.makeText(activity,"Open Play Store and update Google Play services manually.",Toast.LENGTH_LONG).show();}
+                    }
+                })
+                .setNegativeButton("Close",null)
+                .show();
     }
 
     private void addProduct() {
