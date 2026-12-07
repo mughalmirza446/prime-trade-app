@@ -17,6 +17,13 @@ import android.graphics.RectF;
 import android.graphics.pdf.PdfDocument;
 import android.graphics.pdf.PdfRenderer;
 import android.os.ParcelFileDescriptor;
+import android.os.CancellationSignal;
+import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
+import android.print.PageRange;
 import android.graphics.Typeface;
 import android.text.InputType;
 import android.text.Editable;
@@ -58,6 +65,8 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
+import java.io.OutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.URL;
@@ -2584,13 +2593,17 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,dp(48));
         previewLp.topMargin=dp(12);content.addView(previewPdf,previewLp);
         if(canDownloadInvoicePdf(invoice)){
+            Button printInvoice=actionButton("Print cash memo · A4 / 80mm / 58mm");
+            printInvoice.setOnClickListener(v->chooseInvoicePrint(invoice,items,taxLines,customer,provisional,officialConfirmed));
+            LinearLayout.LayoutParams printLp=new LinearLayout.LayoutParams(-1,dp(44));
+            printLp.topMargin=dp(7);content.addView(printInvoice,printLp);
             Button downloadPdf=actionButton("Download / Share PDF · Creator only");
             downloadPdf.setOnClickListener(v->exportInvoicePdf(invoice,items,taxLines,customer,provisional,officialConfirmed));
             LinearLayout.LayoutParams downloadLp=new LinearLayout.LayoutParams(-1,dp(44));
             downloadLp.topMargin=dp(7);content.addView(downloadPdf,downloadLp);
         }else{
             TextView viewOnly=new TextView(activity);
-            viewOnly.setText("View-only access. In Android, only the account that created this cash memo can download or share its PDF.");
+            viewOnly.setText("View-only access. In Android, only the account that created this cash memo can print, download or share its PDF.");
             viewOnly.setTextColor(MUTED);viewOnly.setTextSize(9);viewOnly.setLineSpacing(dp(2),1f);
             LinearLayout.LayoutParams viewOnlyLp=new LinearLayout.LayoutParams(-1,-2);
             viewOnlyLp.topMargin=dp(8);content.addView(viewOnly,viewOnlyLp);
@@ -2811,6 +2824,307 @@ public class NativeWorkspaceView extends LinearLayout {
             activity.startActivity(Intent.createChooser(send,"Download / share your PRIME TRADE invoice PDF"));
         }catch(Exception error){
             Toast.makeText(activity,"Invoice PDF could not be downloaded: "+(error.getMessage()==null?"Try again.":error.getMessage()),Toast.LENGTH_LONG).show();
+        }
+    }
+
+
+    private void chooseInvoicePrint(JSONObject invoice,JSONArray items,JSONArray taxLines,JSONObject customer,
+                                    boolean provisional,boolean officialConfirmed) {
+        final String[] paperSizes={"A4 document","80 mm thermal receipt","58 mm mini thermal receipt"};
+        new AlertDialog.Builder(activity)
+                .setTitle("Choose cash memo paper size")
+                .setItems(paperSizes,(dialog,which)->{
+                    String paper=which==0?"A4":which==1?"80mm":"58mm";
+                    startInvoicePrint(invoice,items,taxLines,customer,provisional,officialConfirmed,paper);
+                })
+                .setNegativeButton("Cancel",null)
+                .show();
+    }
+
+    private int countReceiptLines(String value,Paint paint,float maxWidth) {
+        String remaining=value==null?"":value.trim();
+        if(remaining.isEmpty())return 1;
+        int lines=0;
+        while(!remaining.isEmpty()) {
+            int fit=paint.breakText(remaining,true,maxWidth,null);
+            if(fit<=0)fit=1;
+            if(fit<remaining.length()) {
+                int word=remaining.lastIndexOf(' ',Math.min(fit,remaining.length())-1);
+                if(word>0)fit=word;
+            }
+            fit=Math.min(fit,remaining.length());
+            remaining=remaining.substring(fit).trim();
+            lines++;
+        }
+        return Math.max(1,lines);
+    }
+
+    private float drawReceiptWrappedText(Canvas canvas,Paint paint,String value,float x,float y,
+                                         float maxWidth,float lineHeight) {
+        String remaining=value==null?"":value.trim();
+        if(remaining.isEmpty())remaining="—";
+        while(!remaining.isEmpty()) {
+            int fit=paint.breakText(remaining,true,maxWidth,null);
+            if(fit<=0)fit=1;
+            if(fit<remaining.length()) {
+                int word=remaining.lastIndexOf(' ',Math.min(fit,remaining.length())-1);
+                if(word>0)fit=word;
+            }
+            fit=Math.min(fit,remaining.length());
+            String line=remaining.substring(0,fit).trim();
+            if(line.isEmpty()) {
+                line=remaining.substring(0,1);
+                fit=1;
+            }
+            canvas.drawText(line,x,y,paint);
+            y+=lineHeight;
+            remaining=remaining.substring(fit).trim();
+        }
+        return y;
+    }
+
+    private float drawReceiptSummaryRow(Canvas canvas,Paint paint,String label,String value,
+                                        float left,float right,float y,float lineHeight,boolean bold) {
+        paint.setTextSize(8f);
+        paint.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
+        paint.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText(label,left,y,paint);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText(value,right,y,paint);
+        paint.setTextAlign(Paint.Align.LEFT);
+        return y+lineHeight;
+    }
+
+    private int thermalReceiptHeightPoints(JSONObject invoice,JSONArray items,JSONArray taxLines,boolean narrow58) {
+        int width=narrow58?164:227;
+        float margin=narrow58?7f:9f;
+        float fontSize=narrow58?7f:8f;
+        float lineHeight=fontSize*1.48f;
+        float textWidth=width-margin*2;
+        Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
+        measure.setTextSize(fontSize);
+        int lines=18;
+        lines+=countReceiptLines("Invoice: "+invoice.optString("invoice_no","—"),measure,textWidth);
+        lines+=countReceiptLines("Customer: "+invoice.optString("customer_name","Customer"),measure,textWidth);
+        lines+=countReceiptLines("Invoice date: "+invoice.optString("invoice_date","—"),measure,textWidth);
+        lines+=countReceiptLines("Due date: "+invoice.optString("due_date","—"),measure,textWidth);
+        if(items.length()==0)lines+=2;
+        for(int i=0;i<items.length();i++) {
+            JSONObject item=items.optJSONObject(i);
+            if(item==null)continue;
+            String name=item.optString("product_name",item.optString("name","Item"));
+            lines+=countReceiptLines(name,measure,textWidth)+3;
+        }
+        for(int i=0;i<taxLines.length();i++) {
+            JSONObject tax=taxLines.optJSONObject(i);
+            if(tax==null)continue;
+            lines+=countReceiptLines(tax.optString("tax_name","Tax / levy"),measure,textWidth)+1;
+        }
+        return Math.max(300,(int)Math.ceil(38+lines*lineHeight+80));
+    }
+
+    private File createThermalReceiptPdfFile(JSONObject invoice,JSONArray items,JSONArray taxLines,
+                                             boolean provisional,boolean officialConfirmed,boolean narrow58) throws Exception {
+        int width=narrow58?164:227;
+        float margin=narrow58?7f:9f;
+        float right=width-margin;
+        float textWidth=width-margin*2;
+        float bodySize=narrow58?7f:8f;
+        float lineHeight=bodySize*1.48f;
+        int height=thermalReceiptHeightPoints(invoice,items,taxLines,narrow58);
+        PdfDocument document=new PdfDocument();
+        try {
+            File directory=new File(activity.getCacheDir(),"reports");
+            if(!directory.exists()&&!directory.mkdirs())throw new IllegalStateException("Could not prepare the private receipt folder.");
+            PdfDocument.Page page=document.startPage(new PdfDocument.PageInfo.Builder(width,height,1).create());
+            Canvas canvas=page.getCanvas();
+            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(NAVY);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+            paint.setTextSize(narrow58?11f:13f);
+            float y=15;
+            canvas.drawText("PRIME TRADE",width/2f,y,paint);
+            y+=lineHeight+2;
+            paint.setTextSize(narrow58?6.5f:7.2f);
+            paint.setTypeface(Typeface.DEFAULT);
+            canvas.drawText("BUSINESS MANAGEMENT · OFFICIAL",width/2f,y,paint);
+            y+=lineHeight+2;
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            canvas.drawText("CASH MEMO / INVOICE",width/2f,y,paint);
+            y+=lineHeight+3;
+            paint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawLine(margin,y,right,y,paint);
+            y+=lineHeight;
+
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTextSize(bodySize);
+            y=drawReceiptWrappedText(canvas,paint,"Invoice: "+invoice.optString("invoice_no","—"),margin,y,textWidth,lineHeight);
+            y=drawReceiptWrappedText(canvas,paint,"Customer: "+invoice.optString("customer_name","Customer"),margin,y,textWidth,lineHeight);
+            y=drawReceiptWrappedText(canvas,paint,"Invoice date: "+invoice.optString("invoice_date","—"),margin,y,textWidth,lineHeight);
+            y=drawReceiptWrappedText(canvas,paint,"Due date: "+invoice.optString("due_date","—"),margin,y,textWidth,lineHeight);
+            if(provisional) {
+                paint.setColor(0xFF8B5C18);
+                y=drawReceiptWrappedText(canvas,paint,"PENDING SYNC · NOT CONFIRMED BY OFFICIAL",margin,y,textWidth,lineHeight);
+                paint.setColor(NAVY);
+            } else if(!officialConfirmed) {
+                paint.setColor(0xFF8B5C18);
+                y=drawReceiptWrappedText(canvas,paint,"CACHED COPY · SERVER NOT RE-VERIFIED",margin,y,textWidth,lineHeight);
+                paint.setColor(NAVY);
+            }
+            y+=3;
+            canvas.drawLine(margin,y,right,y,paint);
+            y+=lineHeight;
+
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            canvas.drawText("ITEMS",margin,y,paint);
+            y+=lineHeight;
+            paint.setTypeface(Typeface.DEFAULT);
+            if(items.length()==0) {
+                y=drawReceiptWrappedText(canvas,paint,"Item details are not available in this saved copy.",margin,y,textWidth,lineHeight);
+            }
+            for(int i=0;i<items.length();i++) {
+                JSONObject item=items.optJSONObject(i);
+                if(item==null)continue;
+                String name=item.optString("product_name",item.optString("name","Item"));
+                double quantity=item.optDouble("quantity");
+                double rate=item.optDouble("unit_price",item.optDouble("rate"));
+                double line=item.optDouble("line_total",quantity*rate);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);
+                y=drawReceiptWrappedText(canvas,paint,name,margin,y,textWidth,lineHeight);
+                paint.setTypeface(Typeface.DEFAULT);
+                y=drawReceiptWrappedText(canvas,paint,"Qty "+number(quantity)+" × Rate "+String.format(Locale.US,"%.2f",rate),
+                        margin,y,textWidth,lineHeight);
+                paint.setTextAlign(Paint.Align.RIGHT);
+                canvas.drawText("Amount "+money(line),right,y,paint);
+                paint.setTextAlign(Paint.Align.LEFT);
+                y+=lineHeight+2;
+            }
+
+            y+=2;
+            canvas.drawLine(margin,y,right,y,paint);
+            y+=lineHeight;
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            canvas.drawText("SUMMARY",margin,y,paint);
+            y+=lineHeight;
+            paint.setTypeface(Typeface.DEFAULT);
+            double subtotal=invoice.optDouble("subtotal",invoice.optDouble("total")+invoice.optDouble("discount"));
+            double discount=invoice.optDouble("discount");
+            double total=invoice.optDouble("total");
+            double paid=invoice.optDouble("paid_amount");
+            y=drawReceiptSummaryRow(canvas,paint,"Subtotal",money(subtotal),margin,right,y,lineHeight,false);
+            y=drawReceiptSummaryRow(canvas,paint,"Discount",money(discount),margin,right,y,lineHeight,false);
+            for(int i=0;i<taxLines.length();i++) {
+                JSONObject tax=taxLines.optJSONObject(i);
+                if(tax==null)continue;
+                String label=tax.optString("tax_name","Tax / levy");
+                y=drawReceiptWrappedText(canvas,paint,label,margin,y,textWidth,lineHeight);
+                y=drawReceiptSummaryRow(canvas,paint,"Tax amount",money(tax.optDouble("tax_amount")),margin,right,y,lineHeight,false);
+            }
+            y+=2;
+            canvas.drawLine(margin,y,right,y,paint);
+            y+=lineHeight+1;
+            y=drawReceiptSummaryRow(canvas,paint,"TOTAL",money(total),margin,right,y,lineHeight,true);
+            y=drawReceiptSummaryRow(canvas,paint,"Received",money(paid),margin,right,y,lineHeight,false);
+            y=drawReceiptSummaryRow(canvas,paint,"Balance due",money(Math.max(0,total-paid)),margin,right,y,lineHeight,true);
+            y+=lineHeight;
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(narrow58?7f:8f);
+            canvas.drawText("PRIME TRADE Official",width/2f,y,paint);
+            y+=lineHeight;
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTextSize(narrow58?6f:7f);
+            canvas.drawText(provisional?"Saved on this phone · Awaiting sync":"Thank you",width/2f,y,paint);
+
+            document.finishPage(page);
+            String safeNumber=invoice.optString("invoice_no","cash_memo").replaceAll("[^A-Za-z0-9._-]","_");
+            File file=new File(directory,"prime_trade_receipt_"+safeNumber+"_"+System.currentTimeMillis()+".pdf");
+            try(FileOutputStream output=new FileOutputStream(file)) {
+                document.writeTo(output);
+                output.flush();
+            }
+            if(!file.isFile()||file.length()<=0)throw new IllegalStateException("The thermal receipt PDF was empty.");
+            return file;
+        } finally {
+            document.close();
+        }
+    }
+
+    private void startInvoicePrint(JSONObject invoice,JSONArray items,JSONArray taxLines,JSONObject customer,
+                                   boolean provisional,boolean officialConfirmed,String paper) {
+        File printFile=null;
+        try {
+            if(!canDownloadInvoicePdf(invoice)) {
+                Toast.makeText(activity,"Only the account that created this cash memo can print it in the Android app.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            boolean a4="A4".equals(paper);
+            boolean narrow58="58mm".equals(paper);
+            printFile=a4
+                    ?createInvoicePdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed)
+                    :createThermalReceiptPdfFile(invoice,items,taxLines,provisional,officialConfirmed,narrow58);
+            PrintManager printManager=(PrintManager)activity.getSystemService(Context.PRINT_SERVICE);
+            if(printManager==null)throw new IllegalStateException("Android print service is not available on this device.");
+            int widthMils=a4?PrintAttributes.MediaSize.ISO_A4.getWidthMils():(narrow58?2283:3150);
+            int heightMils=a4?PrintAttributes.MediaSize.ISO_A4.getHeightMils()
+                    :(int)Math.ceil(thermalReceiptHeightPoints(invoice,items,taxLines,narrow58)*1000.0/72.0);
+            PrintAttributes.MediaSize mediaSize=a4?PrintAttributes.MediaSize.ISO_A4
+                    :new PrintAttributes.MediaSize(narrow58?"PRIME_TRADE_58MM":"PRIME_TRADE_80MM",
+                            narrow58?"58 mm mini receipt":"80 mm thermal receipt",widthMils,heightMils);
+            PrintAttributes attributes=new PrintAttributes.Builder()
+                    .setMediaSize(mediaSize)
+                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                    .build();
+            final File queuedFile=printFile;
+            final String jobName="PRIME TRADE "+invoice.optString("invoice_no","Cash Memo")+" · "+paper;
+            PrintDocumentAdapter adapter=new PrintDocumentAdapter() {
+                @Override public void onLayout(PrintAttributes oldAttributes,PrintAttributes newAttributes,
+                                               CancellationSignal cancellationSignal,LayoutResultCallback callback,
+                                               Bundle extras) {
+                    if(cancellationSignal.isCanceled()) {
+                        callback.onLayoutCancelled();
+                        return;
+                    }
+                    PrintDocumentInfo info=new PrintDocumentInfo.Builder(jobName+".pdf")
+                            .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                            .setPageCount(1)
+                            .build();
+                    callback.onLayoutFinished(info,true);
+                }
+
+                @Override public void onWrite(PageRange[] pages,ParcelFileDescriptor destination,
+                                              CancellationSignal cancellationSignal,WriteResultCallback callback) {
+                    if(cancellationSignal.isCanceled()) {
+                        callback.onWriteCancelled();
+                        return;
+                    }
+                    try(FileInputStream input=new FileInputStream(queuedFile)) {
+                        OutputStream output=new FileOutputStream(destination.getFileDescriptor());
+                        byte[] buffer=new byte[8192];
+                        int count;
+                        while((count=input.read(buffer))!=-1) {
+                            if(cancellationSignal.isCanceled()) {
+                                callback.onWriteCancelled();
+                                return;
+                            }
+                            output.write(buffer,0,count);
+                        }
+                        output.flush();
+                        callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+                    } catch(Exception error) {
+                        callback.onWriteFailed("Could not send the cash memo to the selected printer.");
+                    }
+                }
+
+                @Override public void onFinish() {
+                    queuedFile.delete();
+                }
+            };
+            printManager.print(jobName,adapter,attributes);
+        } catch(Exception error) {
+            if(printFile!=null)printFile.delete();
+            Toast.makeText(activity,"Print setup failed: "+(error.getMessage()==null?"Choose a compatible Android printer service and try again.":error.getMessage()),Toast.LENGTH_LONG).show();
         }
     }
 
