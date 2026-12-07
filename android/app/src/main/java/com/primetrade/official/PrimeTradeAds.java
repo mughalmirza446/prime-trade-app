@@ -177,6 +177,34 @@ public final class PrimeTradeAds {
         }
     }
 
+    /** True when UMP says the user must have a persistent privacy-options entry point. */
+    public static boolean isPrivacyOptionsRequired() {
+        ConsentInformation info = consentInformation;
+        return info != null &&
+                info.getPrivacyOptionsRequirementStatus() ==
+                        ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+    }
+
+    /** Shows Google's privacy options form when UMP requires/allows it. */
+    public static void showPrivacyOptions(Activity activity) {
+        ConsentInformation info = consentInformation;
+        if (activity == null || info == null || !isPrivacyOptionsRequired()) {
+            if (activity != null) {
+                android.widget.Toast.makeText(activity,
+                        "No additional ad privacy choices are required for this account/region right now.",
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> {
+            if (formError != null) {
+                Log.w(TAG, "Privacy options form returned an error: " + formError.getMessage());
+            } else {
+                initialiseIfAllowed(activity, info);
+            }
+        });
+    }
+
     private static boolean hasValidatedInternet(Context context) {
         try {
             ConnectivityManager manager =
