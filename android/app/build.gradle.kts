@@ -17,13 +17,13 @@ android {
         minSdk = 24
         targetSdk = 36
         // Includes the PUS Tax and mandatory financial-proof native flows.
-        versionCode = 32
-        versionName = "1.4.0"
+        versionCode = 33
+        versionName = "1.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".v140"
+            applicationIdSuffix = ".v141"
             versionNameSuffix = "-test"
         }
         release {
