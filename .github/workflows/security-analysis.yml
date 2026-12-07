@@ -61,6 +61,10 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Resolve and lock Android dependencies for CodeQL
+        working-directory: android
+        run: ./gradlew :app:dependencies --write-locks --no-daemon
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
         with:
