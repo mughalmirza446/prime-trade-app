@@ -20,17 +20,38 @@ android {
         versionCode = 37
         versionName = "1.4.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+        buildConfigField("boolean", "PT_ADS_ENABLED", "false")
+        buildConfigField("String", "PT_ADS_APP_ID", "\"\"")
+        buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"\"")
     }
     buildTypes {
         debug {
             applicationIdSuffix = ".v144"
             versionNameSuffix = "-test"
+            // Google sample App ID + Next-Gen sample interstitial. Test inventory only; no earnings.
+            manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+            buildConfigField("boolean", "PT_ADS_ENABLED", "true")
+            buildConfigField("String", "PT_ADS_APP_ID", "\"ca-app-pub-3940256099942544~3347511713\"")
+            buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"/21775744923/example/interstitial\"")
         }
         release {
             isDebuggable = false
             isMinifyEnabled = false
+            val ownerAdMobAppId = providers.gradleProperty("PT_ADMOB_APP_ID").orElse("").get()
+            val ownerSnakeAdUnitId = providers.gradleProperty("PT_SNAKE_AD_UNIT_ID").orElse("").get()
+            val validAppId = Regex("ca-app-pub-[0-9]{16}~[0-9]{10}").matches(ownerAdMobAppId)
+            val validAdUnit = ownerSnakeAdUnitId.isNotBlank() && ownerSnakeAdUnitId.length <= 160
+            val liveAdsConfigured = validAppId && validAdUnit
+            manifestPlaceholders["ptAdmobAppId"] = if (validAppId) ownerAdMobAppId else ""
+            buildConfigField("boolean", "PT_ADS_ENABLED", liveAdsConfigured.toString())
+            buildConfigField("String", "PT_ADS_APP_ID", "\""+(if (validAppId) ownerAdMobAppId else "")+"\"")
+            buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\""+(if (validAdUnit) ownerSnakeAdUnitId else "")+"\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -41,6 +62,12 @@ android {
             excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
         }
     }
+}
+
+// Avoid duplicate classes if any transitive dependency introduces legacy Ads artifacts.
+configurations.configureEach {
+    exclude(group = "com.google.android.gms", module = "play-services-ads")
+    exclude(group = "com.google.android.gms", module = "play-services-ads-lite")
 }
 
 dependencyLocking {
@@ -144,6 +171,10 @@ dependencies {
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // Preferred Google Mobile Ads Next-Gen SDK and UMP consent management.
+    implementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
