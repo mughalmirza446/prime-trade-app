@@ -92,7 +92,7 @@ public class NativeWorkspaceView extends LinearLayout {
     public interface DocumentUploadAction { void upload(String documentType,DocumentUploadCallback callback); }
     public interface ProfilePhotoCallback { void complete(String avatarUrl,String error); }
     public interface ProfilePhotoAction { void choose(ProfilePhotoCallback callback); }
-    private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
+    private static final int NAVY=0xFF173344, GOLD=0xFFCBA568, BG=0xFFF3F6F7, MUTED=0xFF71818B;
     private final FragmentActivity activity;
     private final OfflineStore store;
     private final Runnable syncAction;
@@ -341,10 +341,10 @@ public class NativeWorkspaceView extends LinearLayout {
         appBar.setOrientation(HORIZONTAL);
         appBar.setGravity(Gravity.CENTER_VERTICAL);
         appBar.setPadding(dp(12),dp(7),dp(12),dp(7));
-        appBar.setBackground(gradient(0xFF071C3F,0xFF103F78,0,0));
+        appBar.setBackground(gradient(0xFF102B3A,0xFF1D4650,0,0));
         appBar.setElevation(dp(4));
 
-        SmartIconView menu=new SmartIconView(activity,"menu",Color.WHITE,0x223B78B9);
+        SmartIconView menu=new SmartIconView(activity,"menu",Color.WHITE,0x22FFFFFF);
         menu.setContentDescription("Open PRIME TRADE modules");
         appBar.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(46)));
         menu.setOnClickListener(v->showModuleMenu());
@@ -374,12 +374,12 @@ public class NativeWorkspaceView extends LinearLayout {
         brandText.addView(brandSub);
         appBar.addView(brandText,new LinearLayout.LayoutParams(0,-2,1));
 
-        SmartIconView alerts=new SmartIconView(activity,"bell",Color.WHITE,0x223B78B9);
+        SmartIconView alerts=new SmartIconView(activity,"bell",Color.WHITE,0x22FFFFFF);
         alerts.setContentDescription("Notifications");
         appBar.addView(alerts,new LinearLayout.LayoutParams(dp(46),dp(46)));
         alerts.setOnClickListener(v->render("notifications"));
 
-        lockControl=new SmartIconView(activity,"lock",0xFFFFE4A8,0x263B78B9);
+        lockControl=new SmartIconView(activity,"lock",0xFFFFE4A8,0x22FFFFFF);
         lockControl.setContentDescription("Lock PRIME TRADE app");
         LinearLayout.LayoutParams lockLp=new LinearLayout.LayoutParams(dp(46),dp(46));
         lockLp.leftMargin=dp(5);
@@ -394,13 +394,13 @@ public class NativeWorkspaceView extends LinearLayout {
         statusCard.setOrientation(HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
         statusCard.setPadding(dp(12),dp(6),dp(8),dp(6));
-        statusCard.setBackground(gradient(0xFF0A2D68,0xFF174D8B,13,0x334E88D2));
+        statusCard.setBackground(outlined(Color.WHITE,13,0xFFE1E7E9));
         LinearLayout.LayoutParams statusCardLp=new LinearLayout.LayoutParams(-1,-2);
         statusCardLp.setMargins(dp(12),dp(8),dp(12),dp(5));
-        statusCard.setElevation(dp(2));
+        statusCard.setElevation(dp(1));
         status=new TextView(activity);
-        status.setTextColor(0xFFFFF7E7);
-        status.setTextSize(10);
+        status.setTextColor(0xFF526874);
+        status.setTextSize(9);
         status.setMaxLines(3);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setLineSpacing(dp(2),1f);
@@ -431,7 +431,7 @@ public class NativeWorkspaceView extends LinearLayout {
         scroll.setClipToPadding(false);
         body=new LinearLayout(activity);
         body.setOrientation(VERTICAL);
-        body.setPadding(dp(12),dp(10),dp(12),dp(22));
+        body.setPadding(dp(16),dp(12),dp(16),dp(24));
         scroll.addView(body);
         LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,0,1);
         scrollLp.topMargin=dp(1);
@@ -441,7 +441,7 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.setOrientation(HORIZONTAL);
         bottomNav.setGravity(Gravity.CENTER);
         bottomNav.setPadding(dp(8),dp(5),dp(8),dp(5));
-        bottomNav.setBackground(gradient(0xFF061F55,0xFF0C4387,16,0xFF274768));
+        bottomNav.setBackground(outlined(Color.WHITE,16,0xFFE2E8EB));
         bottomNav.setElevation(dp(8));
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
@@ -579,7 +579,7 @@ public class NativeWorkspaceView extends LinearLayout {
         welcome.setOrientation(HORIZONTAL);
         welcome.setGravity(Gravity.CENTER_VERTICAL);
         welcome.setPadding(dp(15),dp(14),dp(14),dp(14));
-        welcome.setBackground(gradient(0xFF061B3D,0xFF15539A,18,0x66D9B36D));
+        welcome.setBackground(gradient(0xFF173744,0xFF28515A,18,0x55CBA568));
         welcome.setElevation(dp(4));
         welcome.setMinimumHeight(dp(88));
 
@@ -1014,7 +1014,7 @@ public class NativeWorkspaceView extends LinearLayout {
         account.setOrientation(HORIZONTAL);
         account.setGravity(Gravity.CENTER_VERTICAL);
         account.setPadding(dp(14),dp(13),dp(12),dp(13));
-        account.setBackground(gradient(0xFF08265F,0xFF14529A,17,0x55D9B36D));
+        account.setBackground(gradient(0xFF173744,0xFF28515A,17,0x55CBA568));
 
         FrameLayout avatarFrame=new FrameLayout(activity);
         avatarFrame.setBackground(round(0xFFFFE6A8,17));
@@ -1295,7 +1295,7 @@ public class NativeWorkspaceView extends LinearLayout {
         item.setPadding(dp(3),dp(3),dp(3),dp(2));
         item.setTag(page);
         String iconName="dashboard".equals(page)?"home":"notifications".equals(page)?"bell":"settings";
-        SmartIconView icon=new SmartIconView(activity,iconName,0xFFC5D3E4,Color.TRANSPARENT);
+        SmartIconView icon=new SmartIconView(activity,iconName,0xFF84939B,Color.TRANSPARENT);
         TextView title=new TextView(activity);
         title.setText(label);
         title.setTextSize(9);
@@ -1314,8 +1314,8 @@ public class NativeWorkspaceView extends LinearLayout {
             String page=String.valueOf(child.getTag());
             boolean selected=page.equals(section)
                     ||("dashboard".equals(page)&&!"notifications".equals(section)&&!"settings".equals(section));
-            int color=selected?0xFFFFD98D:0xFFC5D3E4;
-            child.setBackground(selected?round(0xFF24496F,12):round(Color.TRANSPARENT,12));
+            int color=selected?0xFF8C6B39:0xFF84939B;
+            child.setBackground(selected?round(0xFFF7F1E5,12):round(Color.TRANSPARENT,12));
             if(child instanceof LinearLayout){
                 LinearLayout item=(LinearLayout)child;
                 for(int j=0;j<item.getChildCount();j++){
@@ -3207,9 +3207,9 @@ public class NativeWorkspaceView extends LinearLayout {
         kicker.setTextColor(0xFF9B793E);kicker.setTextSize(8);kicker.setLetterSpacing(.14f);
         kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(-1,-2);kp.bottomMargin=dp(4);body.addView(kicker,kp);
-        TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(22);h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(21);h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.bottomMargin=dp(4);body.addView(h,hp);
-        TextView s=new TextView(activity);s.setText(subtitle);s.setTextColor(MUTED);s.setTextSize(11);
+        TextView s=new TextView(activity);s.setText(subtitle);s.setTextColor(MUTED);s.setTextSize(12);
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=dp(14);body.addView(s,sp);
     }
 
@@ -3217,7 +3217,7 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
         View accent=new View(activity);accent.setBackground(round(GOLD,3));
         row.addView(accent,new LinearLayout.LayoutParams(dp(4),dp(19)));
-        TextView title=new TextView(activity);title.setText(text);title.setTextColor(NAVY);title.setTextSize(14);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView title=new TextView(activity);title.setText(text);title.setTextColor(NAVY);title.setTextSize(13);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);titleLp.leftMargin=dp(8);row.addView(title,titleLp);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);lp.bottomMargin=dp(8);body.addView(row,lp);
     }
@@ -3228,14 +3228,14 @@ public class NativeWorkspaceView extends LinearLayout {
             for(int j=i;j<Math.min(i+2,metrics.length);j++){
                 LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
                 card.setPadding(dp(13),dp(12),dp(11),dp(13));
-                card.setBackground(outlined(Color.WHITE,16,0xFFE3E8EE));card.setElevation(dp(2));
+                card.setBackground(outlined(Color.WHITE,15,0xFFE3E9EA));card.setElevation(dp(1));
                 LinearLayout top=new LinearLayout(activity);top.setGravity(Gravity.CENTER_VERTICAL);
-                TextView label=new TextView(activity);label.setText(metrics[j][0]);label.setTextColor(0xFF788694);label.setTextSize(9);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                TextView label=new TextView(activity);label.setText(metrics[j][0]);label.setTextColor(0xFF71818B);label.setTextSize(10);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
                 top.addView(label,new LinearLayout.LayoutParams(0,-2,1));
                 SmartIconView icon=new SmartIconView(activity,metricIcon(metrics[j][0]),0xFF8B6934,0xFFFAF3E5);
                 top.addView(icon,new LinearLayout.LayoutParams(dp(31),dp(31)));
                 card.addView(top);
-                TextView value=new TextView(activity);value.setText(metrics[j][1]);value.setTextColor(0xFF102A48);value.setTextSize(17);value.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+                TextView value=new TextView(activity);value.setText(metrics[j][1]);value.setTextColor(NAVY);value.setTextSize(18);value.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
                 LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,-2);vlp.topMargin=dp(9);card.addView(value,vlp);
                 LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);if(j>i)clp.leftMargin=dp(8);row.addView(card,clp);
             }
@@ -3424,7 +3424,7 @@ public class NativeWorkspaceView extends LinearLayout {
         edit.setMinHeight(dp(49));
         edit.setSelectAllOnFocus(false);
         edit.setOnFocusChangeListener((view,focused)->edit.setBackground(outlined(
-                focused?0xFFF4F8FF:0xFFFBFCFE,12,focused?0xFF6D94C6:0xFFDDE5ED)));
+                focused?0xFFFFFCF5:0xFFFBFCFE,12,focused?0xFFC6A36B:0xFFDDE5ED)));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(50));
         lp.bottomMargin=dp(8);
         box.addView(edit,lp);
@@ -3434,12 +3434,12 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout shell=new LinearLayout(activity);
         shell.setOrientation(VERTICAL);
         shell.setPadding(dp(12),dp(10),dp(12),dp(7));
-        shell.setBackground(round(Color.WHITE,18));
+        shell.setBackground(outlined(Color.WHITE,18,0xFFE2E8E9));
 
         LinearLayout hero=new LinearLayout(activity);
         hero.setOrientation(VERTICAL);
         hero.setPadding(dp(14),dp(12),dp(14),dp(12));
-        hero.setBackground(gradient(0xFF08265F,0xFF14529A,14,0x55D9B36D));
+        hero.setBackground(gradient(0xFF173744,0xFF28515A,14,0x55CBA568));
         TextView kicker=new TextView(activity);
         kicker.setText("PRIME TRADE  ·  SECURE DATA ENTRY");
         kicker.setTextColor(0xFFFFE2A2);
