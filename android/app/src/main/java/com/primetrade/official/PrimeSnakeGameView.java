@@ -578,7 +578,11 @@ public final class PrimeSnakeGameView extends LinearLayout {
     }
 
     private int tickMillisForLevel() {
-        int levelReduction = (engine.level() - 1) * 5;
+        return tickMillisForLevel(engine.level(), baseTickMillis);
+    }
+
+    static int tickMillisForLevel(int level, int baseTickMillis) {
+        int levelReduction = Math.max(0, level - 1) * 5;
         return Math.max(76, baseTickMillis - levelReduction);
     }
 
