@@ -5,8 +5,8 @@
 ## 1. Current build information
 
 - Application ID: `com.primetrade.official`
-- Debug application ID: `com.primetrade.official.debug`
-- Current source version: `1.4.2` (versionCode 34)
+- Debug test application ID: `com.primetrade.official.v142`
+- Current source version: `1.4.2` (versionCode 34; debug build label: `1.4.2-test`)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17

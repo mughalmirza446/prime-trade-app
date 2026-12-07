@@ -338,6 +338,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             else if ("Move down".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.DOWN));
             else if ("Move left".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.LEFT));
             else if ("Move right".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.RIGHT));
+            else if (centerKey) key.setOnClickListener(v -> togglePause());
             key.setLayoutParams(new LayoutParams(dp(58), dp(54)));
             cell = key;
         }
@@ -418,7 +419,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
         private float cellSize;
         private float boardLeft;
         private float boardTop;
-        private final RectF rect = new RectF();
+        private final RectF boardRect = new RectF();
+        private final RectF segmentRect = new RectF();
 
         BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
         void setOnDirection(DirectionListener value) { listener = value; }
@@ -429,12 +431,12 @@ public final class PrimeSnakeGameView extends LinearLayout {
             cellSize = size / 18f;
             boardLeft = (getWidth() - size) / 2f;
             boardTop = (getHeight() - size) / 2f;
-            rect.set(boardLeft, boardTop, boardLeft + size, boardTop + size);
+            boardRect.set(boardLeft, boardTop, boardLeft + size, boardTop + size);
             paint.setColor(BOARD);
             paint.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(rect, dp(20), dp(20), paint);
+            canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
             canvas.save();
-            canvas.clipRect(rect);
+            canvas.clipRect(boardRect);
             paint.setColor(0xFF1C3D46);
             paint.setStrokeWidth(dp(0.7f));
             paint.setStyle(Paint.Style.STROKE);
@@ -463,9 +465,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 float inset = i == 0 ? cellSize * .07f : cellSize * .12f;
                 float l = boardLeft + part.x * cellSize + inset;
                 float t = boardTop + part.y * cellSize + inset;
-                rect.set(l, t, l + cellSize - inset * 2, t + cellSize - inset * 2);
+                segmentRect.set(l, t, l + cellSize - inset * 2, t + cellSize - inset * 2);
                 paint.setColor(i == 0 ? GOLD : i < 3 ? 0xFF56E69B : GREEN);
-                canvas.drawRoundRect(rect, cellSize * .24f, cellSize * .24f, paint);
+                canvas.drawRoundRect(segmentRect, cellSize * .24f, cellSize * .24f, paint);
             }
             if (!running) drawOverlay(canvas, !started ? "READY" :
                     engine.isGameOver() ? "GAME OVER" : "PAUSED",
@@ -477,13 +479,13 @@ public final class PrimeSnakeGameView extends LinearLayout {
         private void drawOverlay(Canvas canvas, String title, String subtitle) {
             paint.setColor(0xB8071A29);
             paint.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(rect, dp(20), dp(20), paint);
+            canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
             paint.setTextSize(dp(24));
             paint.setColor(Color.WHITE);
-            float centerX = rect.centerX();
-            float centerY = rect.centerY();
+            float centerX = boardRect.centerX();
+            float centerY = boardRect.centerY();
             canvas.drawText(title, centerX, centerY, paint);
             paint.setTypeface(Typeface.DEFAULT);
             paint.setTextSize(dp(11));

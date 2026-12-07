@@ -97,6 +97,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final TextView status;
     private SmartIconView lockControl;
     private final Runnable appLockAction;
+    // Legacy Official API and SharedPreferences keys remain "pus_tax_*" for compatibility; the product label is POS Tax.
     private boolean posTaxEnabled=true;
     private double posTaxAmount=1.0;
     private final LinearLayout body;
