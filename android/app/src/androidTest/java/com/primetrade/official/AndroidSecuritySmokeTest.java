@@ -221,6 +221,22 @@ public final class AndroidSecuritySmokeTest {
     }
 
     @Test
+    public void barcodeScannerOptionalModuleIsDeclaredForInstallTimeDelivery() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        PackageInfo info = context.getPackageManager().getPackageInfo(
+                context.getPackageName(),
+                PackageManager.GET_META_DATA | PackageManager.GET_PERMISSIONS);
+
+        assertNotNull("The application metadata must be present", info.applicationInfo.metaData);
+        assertEquals("barcode_ui",
+                info.applicationInfo.metaData.getString("com.google.mlkit.vision.DEPENDENCIES"));
+
+        String[] requested = info.requestedPermissions == null ? new String[0] : info.requestedPermissions;
+        assertFalse("Google Code Scanner must not require direct camera permission",
+                contains(requested, android.Manifest.permission.CAMERA));
+    }
+
+    @Test
     public void appStartsWithNativeLoginAndRestrictedHiddenWebBridge() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         AuthVault.clear(context);
