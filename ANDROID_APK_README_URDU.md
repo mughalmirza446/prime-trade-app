@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug application ID: `com.primetrade.official.debug`
-- Current source version: `1.2.6` (versionCode 27)
+- Current source version: `1.4.2` (versionCode 34)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -18,12 +18,12 @@
 - Business Dashboard اور quick module navigation
 - Customer book، customer ledger اور searchable customer records
 - Sales/Cash Memos، invoice search، invoice item details، payment summary اور PDF sharing
-- Products، SKU/barcode search اور barcode/QR scanning
+- Products، SKU/barcode search، barcode/QR scanning اور Cash Memo کے اندر direct barcode lookup
 - Warehouse، stock IN/OUT اور searchable stock snapshot
 - Payments اور Expenses، searchable saved records
 - Supplier accounts، purchase bills، supplier payments اور supplier ledger
 - Business Reports، date range، permission-aware CSV summary
-- Notifications/Sync status، failed queue actions، profile، security settings اور safe diagnostics
+- Notifications/Sync status، failed queue actions، profile، security settings، safe diagnostics اور Prime Snake offline mini-game
 
 Role-based navigation signed-in employee کی saved permissions کے مطابق business modules دکھاتی ہے۔ Official backend ہر online operation پر اپنی permission check بھی کرتا ہے؛ app-side menu filtering کو server security کا متبادل نہیں سمجھنا چاہیے۔
 
@@ -110,9 +110,9 @@ Play Store upload key یا user keystore password کو public Git repository م�
 Customer, invoice, payment, product, stock or supplier records manually delete نہ کریں تاکہ test clean ہو سکے۔ Official records server of record ہیں۔ Offline queue clear کرنے، app data clear کرنے یا uninstall کرنے سے پہلے confirm کریں کہ تمام queued entries Official server پر acknowledged ہیں۔
 
 
-## 10. Financial evidence and PUS Tax — source baseline 1.2.6 / build 27
+## 10. Financial evidence and POS Tax — source baseline 1.4.2 / build 34
 
-- Every new customer cash memo receives the Official workspace's fixed **PUS Tax** amount. The current Owner default is PKR 1.00; only the Owner may change the amount or disable it. The Official server recalculates the tax and total, so an employee or mobile client cannot remove or override the configured PUS Tax.
+- Every new customer cash memo receives the Official workspace's fixed **POS Tax** amount. The current Owner default is PKR 1.00; only the Owner may change the amount or disable it. The Official server recalculates the tax and total, so an employee or mobile client cannot remove or override the configured POS Tax.
 - Up to eight additional tax/levy rows may be added separately. Tax is included in the invoice balance and invoice receipt/PDF/email calculations.
 - Cash payments may be recorded without a slip. Every non-cash customer payment requires an original bank/wallet proof before server save. The initial amount received on a cash memo follows the same rule.
 - Every supplier purchase requires the original supplier bill/invoice attachment. If an initial supplier payment is non-cash, it requires a separate bank/wallet receipt. Later non-cash supplier payments also require a receipt.

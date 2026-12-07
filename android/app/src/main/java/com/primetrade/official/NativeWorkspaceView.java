@@ -97,8 +97,8 @@ public class NativeWorkspaceView extends LinearLayout {
     private final TextView status;
     private SmartIconView lockControl;
     private final Runnable appLockAction;
-    private boolean pusTaxEnabled=true;
-    private double pusTaxAmount=1.0;
+    private boolean posTaxEnabled=true;
+    private double posTaxAmount=1.0;
     private final LinearLayout body;
     private final LinearLayout bottomNav;
     private String section="dashboard";
@@ -228,6 +228,12 @@ public class NativeWorkspaceView extends LinearLayout {
                     path(canvas,15,10,18,10,21,14,21,17,15,17);
                     circle(canvas,7,18,1.8f);circle(canvas,18,18,1.8f);
                     line(canvas,5,10,11,10);break;
+                case "game":
+                    canvas.drawRoundRect(3,7,21,18,4,4,paint);
+                    circle(canvas,8,12,1.2f);circle(canvas,8,15,1.2f);
+                    line(canvas,8,10,8,17);line(canvas,5,13.5f,11,13.5f);
+                    fill();circle(canvas,16,11,1.1f);circle(canvas,18.5f,14,1.1f);
+                    stroke();break;
                 case "settings":
                     circle(canvas,12,12,3.2f);
                     for(int i=0;i<8;i++){
@@ -314,8 +320,8 @@ public class NativeWorkspaceView extends LinearLayout {
         this.profilePhotoAction=profilePhotoAction;
         this.appLockAction=appLockAction;
         SharedPreferences workspacePrefs=activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE);
-        this.pusTaxEnabled=workspacePrefs.getBoolean("pus_tax_enabled",true);
-        this.pusTaxAmount=Math.max(0,workspacePrefs.getFloat("pus_tax_amount",1.0f));
+        this.posTaxEnabled=workspacePrefs.getBoolean("pus_tax_enabled",true);
+        this.posTaxAmount=Math.max(0,workspacePrefs.getFloat("pus_tax_amount",1.0f));
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
         setPadding(0,0,0,0);
@@ -465,6 +471,7 @@ public class NativeWorkspaceView extends LinearLayout {
             case "profile": renderProfile(); break;
             case "settings": renderSettings(); break;
             case "notifications": renderNotifications(); break;
+            case "game": renderPrimeSnake(); break;
             default: renderDashboard();
         }
     }
@@ -692,6 +699,38 @@ public class NativeWorkspaceView extends LinearLayout {
         actionGap3.leftMargin=dp(6);
         actions.addView(quickAction("sync","Sync","Sync saved records with Official",true,()->syncAction.run()),actionGap3);
         body.addView(actions);
+
+        LinearLayout gameCard = new LinearLayout(activity);
+        gameCard.setOrientation(HORIZONTAL);
+        gameCard.setGravity(Gravity.CENTER_VERTICAL);
+        gameCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        gameCard.setBackground(outlined(0xFFFCFAF5, 15, 0xFFE8DCC3));
+        LinearLayout.LayoutParams gameCardLp = new LinearLayout.LayoutParams(-1, -2);
+        gameCardLp.topMargin = dp(10);
+        gameCardLp.bottomMargin = dp(4);
+        SmartIconView gameIcon = new SmartIconView(activity, "game", 0xFF8D672E, 0xFFFFEFCF);
+        gameCard.addView(gameIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout gameCopy = new LinearLayout(activity);
+        gameCopy.setOrientation(VERTICAL);
+        gameCopy.setPadding(dp(10), 0, dp(8), 0);
+        TextView gameTitle = new TextView(activity);
+        gameTitle.setText("Need a quick break?");
+        gameTitle.setTextColor(NAVY);
+        gameTitle.setTextSize(12);
+        gameTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView gameDescription = new TextView(activity);
+        gameDescription.setText("Play Prime Snake · works offline");
+        gameDescription.setTextColor(MUTED);
+        gameDescription.setTextSize(9);
+        gameCopy.addView(gameTitle);
+        gameCopy.addView(gameDescription);
+        gameCard.addView(gameCopy, new LinearLayout.LayoutParams(0, -2, 1));
+        Button playGame = smallButton("PLAY");
+        playGame.setContentDescription("Open the offline Prime Snake game");
+        playGame.setOnClickListener(v -> render("game"));
+        gameCard.addView(playGame, new LinearLayout.LayoutParams(dp(74), dp(40)));
+        gameCard.setOnClickListener(v -> render("game"));
+        body.addView(gameCard, gameCardLp);
 
         cardTitle("Business modules");
         String[][] moduleRows={
@@ -1189,6 +1228,11 @@ public class NativeWorkspaceView extends LinearLayout {
         }).start();
     }
 
+    private void renderPrimeSnake() {
+        heading("Prime Snake", "A small portrait-mode arcade game. It works offline and never uses business records.");
+        body.addView(new PrimeSnakeGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+    }
+
     private void renderNotifications() {
         heading("Notifications & activity","In-app sync alerts and recent changes saved in this workspace.");
         int pending=store.pendingCount();
@@ -1288,7 +1332,8 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts"},
                 {"My Profile","profile","","profile","Personal details & profile photo"},
                 {"App Settings","settings","","settings","Security and app preferences"},
-                {"Notifications & Sync","notifications","","bell","Offline queue and sync status"}
+                {"Notifications & Sync","notifications","","bell","Offline queue and sync status"},
+                {"Prime Snake","game","","game","A quick offline mobile game"}
         };
         List<String[]> visible=new ArrayList<>();
         for(String[] module:modules){
@@ -3096,10 +3141,6 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void scanBarcode(EditText target) {
-        if(!androidOnline()){
-            Toast.makeText(activity,"Connect to the internet before installing the barcode scanner component.",Toast.LENGTH_LONG).show();
-            return;
-        }
         GmsBarcodeScannerOptions options=new GmsBarcodeScannerOptions.Builder()
                 .setBarcodeFormats(
                         Barcode.FORMAT_EAN_13,Barcode.FORMAT_EAN_8,
@@ -3116,6 +3157,8 @@ public class NativeWorkspaceView extends LinearLayout {
                 .addOnSuccessListener(availability->{
                     if(availability.areModulesAvailable()){
                         launchBarcodeScanner(scanner,target);
+                    }else if(!androidOnline()){
+                        Toast.makeText(activity,"The barcode scanner is not installed yet. Connect once to install it; after that, scanning can also work offline.",Toast.LENGTH_LONG).show();
                     }else{
                         installBarcodeScannerModule(installer,scanner,target);
                     }
@@ -3436,6 +3479,29 @@ public class NativeWorkspaceView extends LinearLayout {
         picker.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));
         card.addView(picker,new LinearLayout.LayoutParams(-1,dp(46)));
         EditText name=field(card,"Custom item name (when not selecting a product)",InputType.TYPE_CLASS_TEXT);
+        EditText barcode=field(card,"Product barcode / SKU (optional)",InputType.TYPE_CLASS_TEXT);
+        Button scan=actionButton("Scan barcode / QR");
+        LinearLayout.LayoutParams scanLp=new LinearLayout.LayoutParams(-1,dp(42));
+        scanLp.bottomMargin=dp(6);
+        card.addView(scan,scanLp);
+        scan.setOnClickListener(v->scanBarcode(barcode));
+        barcode.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){
+                String code=s==null?"":s.toString().trim();
+                if(code.isEmpty())return;
+                for(int i=0;i<products.size();i++){
+                    JSONObject product=products.get(i);
+                    String productBarcode=product.optString("barcode","").trim();
+                    String productSku=product.optString("sku","").trim();
+                    if(code.equalsIgnoreCase(productBarcode)||code.equalsIgnoreCase(productSku)){
+                        picker.setSelection(i+1);
+                        return;
+                    }
+                }
+            }
+            @Override public void afterTextChanged(Editable editable){}
+        });
         EditText quantity=field(card,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);quantity.setText("1");
         EditText rate=field(card,"Sale rate per unit (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
@@ -3466,10 +3532,10 @@ public class NativeWorkspaceView extends LinearLayout {
             if(data!=null){
                 JSONObject settings=data.optJSONObject("settings");
                 if(settings!=null){
-                    pusTaxEnabled=settings.optBoolean("pus_tax_enabled",true);
-                    pusTaxAmount=Math.max(0,Math.round(settings.optDouble("pus_tax_amount",1.0)*100.0)/100.0);
+                    posTaxEnabled=settings.optBoolean("pus_tax_enabled",true);
+                    posTaxAmount=Math.max(0,Math.round(settings.optDouble("pus_tax_amount",1.0)*100.0)/100.0);
                     activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE).edit()
-                            .putBoolean("pus_tax_enabled",pusTaxEnabled).putFloat("pus_tax_amount",(float)pusTaxAmount).apply();
+                            .putBoolean("pus_tax_enabled",posTaxEnabled).putFloat("pus_tax_amount",(float)posTaxAmount).apply();
                 }
             }
             buildInvoiceForm();
@@ -3499,9 +3565,9 @@ public class NativeWorkspaceView extends LinearLayout {
         addTax.setOnClickListener(v->addInvoiceTaxLine(taxHost,taxInputs));
         TextView taxHelp=new TextView(activity);taxHelp.setText("Enter your applicable Fuel Tax, GST or another charge. Percentage is calculated after discount; fixed tax is a PKR amount. No tax rate is pre-filled.");taxHelp.setTextColor(MUTED);taxHelp.setTextSize(9);box.addView(taxHelp);
         EditText discount=field(box,"Total discount (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);discount.setText("0");
-        TextView pusTaxInfo=new TextView(activity);
-        pusTaxInfo.setText(pusTaxEnabled?"PUS Tax · Owner setting: "+money(pusTaxAmount)+" (fixed)":"PUS Tax · Disabled by Owner");
-        pusTaxInfo.setTextColor(MUTED);pusTaxInfo.setTextSize(10);box.addView(pusTaxInfo);
+        TextView posTaxInfo=new TextView(activity);
+        posTaxInfo.setText(posTaxEnabled?"POS Tax · Owner setting: "+money(posTaxAmount)+" (fixed)":"POS Tax · Disabled by Owner");
+        posTaxInfo.setTextColor(MUTED);posTaxInfo.setTextSize(10);box.addView(posTaxInfo);
         EditText paid=field(box,"Amount received now (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
         TextView paidMethodLabel=new TextView(activity);paidMethodLabel.setText("PAYMENT METHOD FOR AMOUNT RECEIVED");paidMethodLabel.setTextColor(MUTED);paidMethodLabel.setTextSize(9);paidMethodLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);box.addView(paidMethodLabel);
         Spinner paidMethod=paymentMethodSpinner(box);
@@ -3557,16 +3623,18 @@ public class NativeWorkspaceView extends LinearLayout {
                 String taxLabel=text(taxInput.name),valueText=text(taxInput.value);
                 if(taxLabel.isEmpty()&&valueText.isEmpty())continue;
                 if(taxLabel.isEmpty()||valueText.isEmpty())throw new IllegalArgumentException("Each tax / levy needs both a name and a value.");
+                if("pos tax".equalsIgnoreCase(taxLabel)||"pus tax".equalsIgnoreCase(taxLabel))
+                    throw new IllegalArgumentException("POS Tax is reserved for the Owner's single workspace setting and is added automatically.");
                 double rate=decimal(taxInput.value);String taxMode=taxInput.method.getSelectedItemPosition()==0?"percent":"fixed";
                 if(rate<0||(taxMode.equals("percent")&&rate>100))throw new IllegalArgumentException("Tax must be non-negative and a percentage cannot exceed 100.");
                 double taxAmount=Math.round((taxMode.equals("percent")?taxableBase*rate/100.0:rate)*100.0)/100.0;
                 JSONObject taxLine=new JSONObject();jsonPut(taxLine,"tax_name",taxLabel);jsonPut(taxLine,"calculation_method",taxMode);jsonPut(taxLine,"rate_value",rate);jsonPut(taxLine,"taxable_amount",taxableBase);jsonPut(taxLine,"tax_amount",taxAmount);taxArray.put(taxLine);
                 taxTotal=Math.round((taxTotal+taxAmount)*100.0)/100.0;
             }
-            if(pusTaxEnabled){
-                JSONObject pusLine=new JSONObject();jsonPut(pusLine,"tax_name","PUS Tax");jsonPut(pusLine,"calculation_method","fixed");
-                jsonPut(pusLine,"rate_value",pusTaxAmount);jsonPut(pusLine,"taxable_amount",taxableBase);jsonPut(pusLine,"tax_amount",pusTaxAmount);
-                taxArray.put(pusLine);taxTotal=Math.round((taxTotal+pusTaxAmount)*100.0)/100.0;
+            if(posTaxEnabled){
+                JSONObject posLine=new JSONObject();jsonPut(posLine,"tax_name","POS Tax");jsonPut(posLine,"calculation_method","fixed");
+                jsonPut(posLine,"rate_value",posTaxAmount);jsonPut(posLine,"taxable_amount",taxableBase);jsonPut(posLine,"tax_amount",posTaxAmount);
+                taxArray.put(posLine);taxTotal=Math.round((taxTotal+posTaxAmount)*100.0)/100.0;
             }
             double received=decimal(paid),total=Math.round((taxableBase+taxTotal)*100.0)/100.0;
             String initialMethod=String.valueOf(paidMethod.getSelectedItem());

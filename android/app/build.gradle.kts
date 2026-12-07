@@ -16,14 +16,14 @@ android {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        // Includes the PUS Tax and mandatory financial-proof native flows.
-        versionCode = 33
-        versionName = "1.4.1"
+        // Includes the Owner-controlled POS Tax and mandatory financial-proof native flows.
+        versionCode = 34
+        versionName = "1.4.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".v141"
+            applicationIdSuffix = ".v142"
             versionNameSuffix = "-test"
         }
         release {

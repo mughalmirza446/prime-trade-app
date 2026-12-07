@@ -1,0 +1,55 @@
+package com.primetrade.official;
+
+import org.junit.Test;
+import java.util.Random;
+import static org.junit.Assert.*;
+
+public final class PrimeSnakeGameEngineTest {
+    @Test
+    public void snakeMovesForwardAndCannotReverseIntoItsBody() {
+        PrimeSnakeGameView.GameEngine game =
+                new PrimeSnakeGameView.GameEngine(18, 18, new Random(7));
+
+        game.turn(PrimeSnakeGameView.Direction.LEFT);
+        assertEquals(PrimeSnakeGameView.Direction.RIGHT, game.direction());
+
+        game.step();
+        assertEquals(10, game.headX());
+        assertEquals(9, game.headY());
+
+        game.turn(PrimeSnakeGameView.Direction.UP);
+        game.step();
+        assertEquals(10, game.headX());
+        assertEquals(8, game.headY());
+        assertEquals(4, game.length());
+    }
+
+    @Test
+    public void hittingBoardEdgeEndsTheGame() {
+        PrimeSnakeGameView.GameEngine game =
+                new PrimeSnakeGameView.GameEngine(8, 8, new Random(11));
+
+        int moves = 0;
+        while (!game.isGameOver() && moves < 32) {
+            game.step();
+            moves++;
+        }
+
+        assertTrue("The snake must stop when it reaches a wall.", game.isGameOver());
+        assertTrue(moves <= 32);
+    }
+
+    @Test
+    public void resetStartsANewRoundWithZeroScoreAndFourSegments() {
+        PrimeSnakeGameView.GameEngine game =
+                new PrimeSnakeGameView.GameEngine(18, 18, new Random(19));
+
+        game.step();
+        game.reset();
+
+        assertEquals(0, game.score());
+        assertEquals(4, game.length());
+        assertFalse(game.isGameOver());
+        assertEquals(PrimeSnakeGameView.Direction.RIGHT, game.direction());
+    }
+}

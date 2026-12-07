@@ -103,6 +103,12 @@ The app already has encrypted local storage, a pending mutation outbox, a WorkMa
 - Invoice detail shows item rows, subtotal, discount, total, received amount and remaining balance.
 - Invoice PDF sharing uses a private app-scoped FileProvider. The PDF distinguishes server-confirmed invoices, cached summaries and provisional offline drafts. Missing cached item detail is explicitly labelled.
 
+### Implemented in 1.4.2 Android source
+- Cash Memo item lines can scan a product barcode / SKU and select the matching cached product.
+- If the Google Code Scanner module is already installed, scanning is available offline. A first-time component install still requires internet.
+- Prime Snake is a self-contained offline mini-game with a portrait board, swipe gestures, large directional controls, pause/resume, restart, three speeds and a device-local best score. It does not read or write business records.
+- The workspace's fixed POS Tax is displayed and stored in the invoice as **POS Tax**. The existing Official setting/API keys remain compatible; one POS Tax line is inserted automatically, and attempts to add a second custom POS Tax are rejected.
+
 ### Remaining refinements
 - Add status and date filters to each transaction list, plus pagination/incremental loading for very large histories.
 - Add a full invoice edit/void/reversal workflow only through auditable Official server operations. Never silently rewrite a confirmed invoice.
@@ -164,7 +170,7 @@ For the next major engineering phase, split the large activity/view classes into
 
 ## 12. Release and Play Store readiness
 
-Current baseline: minSdk 24, targetSdk 36, version 1.2.3 / versionCode 24. The recent CI build verifies the debug APK, compiles a release APK and runs Android lint, unit/emulator tests, dependency scanning, MobSF analysis and ClamAV scanning.
+Current baseline: minSdk 24, targetSdk 36, version 1.4.2 / versionCode 34. The recent CI build verifies the debug APK, compiles a release APK and runs Android lint, unit/emulator tests, dependency scanning, MobSF analysis and ClamAV scanning.
 
 Still required for a public Play Store release:
 1. Create and securely store the production upload keystore; keep passwords in protected CI secrets.
@@ -194,7 +200,7 @@ Google Play requires new apps and app updates to target Android 16 (API 36) or h
 
 ## 14. Financial proof and Owner-controlled cash-memo tax
 
-- Cash memos include a server-calculated, fixed PUS Tax configured by the workspace Owner. The current default is PKR 1.00; the Owner can change or disable it. Client-provided PUS Tax values are not trusted.
+- Cash memos include a server-calculated, fixed POS Tax configured by the workspace Owner. The current default is PKR 1.00; the Owner can change or disable it. Client-provided POS Tax values are not trusted.
 - Cash payments may be posted without evidence; all non-cash customer payments must have an uploaded original bank/wallet receipt before the transaction commits.
 - The amount received while creating a cash memo is subject to the same online-payment receipt rule.
 - Supplier purchase bills require an attached original source invoice. A non-cash supplier payment—whether paid at purchase time or later—requires its own payment receipt, separate from the supplier's bill.
