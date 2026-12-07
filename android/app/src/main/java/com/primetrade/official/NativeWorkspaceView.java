@@ -1992,7 +1992,8 @@ public class NativeWorkspaceView extends LinearLayout {
         CheckBox taxInStockCost=new CheckBox(activity);taxInStockCost.setText("Include tax in inventory cost (non-recoverable tax only)");taxInStockCost.setTextColor(NAVY);taxInStockCost.setTextSize(10);form.addView(taxInStockCost);
         EditText paid=field(form,"Initial payment (PKR)",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);paid.setText("0");
         EditText paymentDate=field(form,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);paymentDate.setText(today());
-        EditText method=field(form,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        TextView methodLabel=new TextView(activity);methodLabel.setText("PAYMENT METHOD");methodLabel.setTextColor(MUTED);methodLabel.setTextSize(9);methodLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);form.addView(methodLabel);
+        Spinner method=paymentMethodSpinner(form);
         final long[] initialPaymentProofId={0};
         TextView initialPaymentProofStatus=new TextView(activity);initialPaymentProofStatus.setText("Cash initial payment needs no slip. Online initial payment needs a separate bank / wallet receipt.");initialPaymentProofStatus.setTextColor(MUTED);initialPaymentProofStatus.setTextSize(9);form.addView(initialPaymentProofStatus);
         Button attachInitialPaymentProof=actionButton("Attach initial supplier payment slip");
@@ -2010,7 +2011,8 @@ public class NativeWorkspaceView extends LinearLayout {
             if(billDocumentId[0]<=0)throw new IllegalArgumentException("Upload the original supplier bill / invoice before saving this purchase.");
             if(lines.isEmpty())throw new IllegalArgumentException("Add at least one purchase item.");
             double initial=decimal(paid);if(initial>0&&!supplierFinanceAccess())throw new IllegalArgumentException("Payments permission is required for an initial supplier payment.");
-            boolean initialOnline=initial>0&&!text(method).trim().equalsIgnoreCase("cash");
+            String initialMethod=String.valueOf(method.getSelectedItem());
+            boolean initialOnline=initial>0&&!initialMethod.equalsIgnoreCase("cash");
             if(initialOnline&&initialPaymentProofId[0]<=0)throw new IllegalArgumentException("Upload the separate bank / wallet slip for the initial online supplier payment.");
             JSONArray itemArray=new JSONArray();
             for(SupplierLineInput line:lines){
@@ -2030,7 +2032,7 @@ public class NativeWorkspaceView extends LinearLayout {
             String taxLabel=text(taxName);double taxRate=decimal(taxValue);String taxMode=taxMethod.getSelectedItemPosition()==0?"percent":"fixed";
             if(taxRate<0||(taxMode.equals("percent")&&taxRate>100))throw new IllegalArgumentException("Supplier tax must be non-negative and a percentage cannot exceed 100.");
             if(taxRate>0&&taxLabel.isEmpty())throw new IllegalArgumentException("Enter a name for the supplier tax / levy.");
-            JSONObject request=new JSONObject();jsonPut(request,"action","purchase");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));jsonPut(request,"bill_no",text(billNo));jsonPut(request,"bill_date",dateOrToday(text(billDate)));jsonPut(request,"due_date",text(dueDate).isEmpty()?JSONObject.NULL:dateOrToday(text(dueDate)));jsonPut(request,"items",itemArray);jsonPut(request,"discount",decimal(discount));jsonPut(request,"tax_name",taxLabel);jsonPut(request,"tax_method",taxMode);jsonPut(request,"tax_rate",taxRate);jsonPut(request,"tax_in_stock_cost",taxInStockCost.isChecked());jsonPut(request,"paid_amount",initial);jsonPut(request,"payment_date",dateOrToday(text(paymentDate)));jsonPut(request,"method",text(method));if(initialOnline)jsonPut(request,"initial_payment_document_id",initialPaymentProofId[0]);jsonPut(request,"notes",text(notes));jsonPut(request,"document_id",billDocumentId[0]);
+            JSONObject request=new JSONObject();jsonPut(request,"action","purchase");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));jsonPut(request,"bill_no",text(billNo));jsonPut(request,"bill_date",dateOrToday(text(billDate)));jsonPut(request,"due_date",text(dueDate).isEmpty()?JSONObject.NULL:dateOrToday(text(dueDate)));jsonPut(request,"items",itemArray);jsonPut(request,"discount",decimal(discount));jsonPut(request,"tax_name",taxLabel);jsonPut(request,"tax_method",taxMode);jsonPut(request,"tax_rate",taxRate);jsonPut(request,"tax_in_stock_cost",taxInStockCost.isChecked());jsonPut(request,"paid_amount",initial);jsonPut(request,"payment_date",dateOrToday(text(paymentDate)));jsonPut(request,"method",initialMethod);if(initialOnline)jsonPut(request,"initial_payment_document_id",initialPaymentProofId[0]);jsonPut(request,"notes",text(notes));jsonPut(request,"document_id",billDocumentId[0]);
             requestSupplierOperation("Save supplier purchase","/api/suppliers",request);
         });
     }
@@ -2081,7 +2083,8 @@ public class NativeWorkspaceView extends LinearLayout {
         Spinner supplier=new Spinner(activity);supplier.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,names));form.addView(supplier,new LinearLayout.LayoutParams(-1,dp(46)));
         Spinner bill=new Spinner(activity);bill.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,billNames));form.addView(bill,new LinearLayout.LayoutParams(-1,dp(46)));
         EditText amount=field(form,"Payment amount (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText method=field(form,"Payment method",InputType.TYPE_CLASS_TEXT);method.setText("Cash");
+        TextView methodLabel=new TextView(activity);methodLabel.setText("PAYMENT METHOD");methodLabel.setTextColor(MUTED);methodLabel.setTextSize(9);methodLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);form.addView(methodLabel);
+        Spinner method=paymentMethodSpinner(form);
         EditText date=field(form,"Payment date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);date.setText(today());
         EditText note=field(form,"Payment note",InputType.TYPE_CLASS_TEXT);
         final long[] proofId={0};
@@ -2109,7 +2112,7 @@ public class NativeWorkspaceView extends LinearLayout {
         showForm("Record supplier payment",form,"Save payment",()->{
             if(!androidOnline())throw new IllegalStateException("Internet is required to validate the supplier payment.");
             double value=decimal(amount);if(value<=0)throw new IllegalArgumentException("Enter a payment greater than zero.");
-            String paymentMethod=text(method).trim().isEmpty()?"Cash":text(method).trim();
+            String paymentMethod=String.valueOf(method.getSelectedItem());
             boolean onlinePayment=!paymentMethod.equalsIgnoreCase("cash");
             if(onlinePayment&&proofId[0]<=0)throw new IllegalArgumentException("Upload the original bank / wallet slip before saving an online supplier payment.");
             JSONObject request=new JSONObject();jsonPut(request,"action","payment");jsonPut(request,"supplier_id",suppliers.get(supplier.getSelectedItemPosition()).optLong("id"));
@@ -2860,10 +2863,13 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private String pendingLabel(JSONObject row) {
-        if(row.optBoolean("local_pending")) {
-            return row.optString("sync_error").isEmpty()?"PENDING · Saved on phone":"SYNC ERROR · "+row.optString("sync_error");
-        }
-        return "";
+        String error=row.optString("sync_error",row.optString("last_sync_error","")).trim();
+        String syncStatus=row.optString("sync_status",row.optString("local_sync_status","")).toLowerCase(Locale.ROOT);
+        boolean pending=row.optBoolean("local_pending")||row.optLong("id")<0||syncStatus.contains("pending");
+        if(error.isEmpty()&&!(syncStatus.contains("reject")||syncStatus.contains("conflict")||syncStatus.contains("failed"))&&!pending)return "";
+        if(!error.isEmpty())return "SYNC ERROR · "+error;
+        if(syncStatus.contains("reject")||syncStatus.contains("conflict")||syncStatus.contains("failed"))return "SYNC ERROR · "+syncStatus.toUpperCase(Locale.ROOT);
+        return pending?"PENDING · Saved on phone":"";
     }
 
     private String dateOf(JSONObject row,String type) {
