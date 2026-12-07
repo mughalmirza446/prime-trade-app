@@ -23,8 +23,8 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            applicationIdSuffix = ".v130"
+            versionNameSuffix = "-test"
         }
         release {
             isDebuggable = false
