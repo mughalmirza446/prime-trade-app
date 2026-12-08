@@ -106,6 +106,12 @@ public class NativeWorkspaceView extends LinearLayout {
     private final TextView status;
     private SmartIconView lockControl;
     private final Runnable appLockAction;
+    private final Runnable checkAppUpdateAction;
+    private final Runnable installAppUpdateAction;
+    private String appUpdateStatus = "Connect to the internet to check for updates.";
+    private String latestAppVersion = "";
+    private String appUpdateNotes = "";
+    private boolean appUpdateAvailable = false;
     // POS Tax is the canonical setting; legacy aliases are read only for older installations.
     private boolean posTaxEnabled=true;
     private double posTaxAmount=1.0;
@@ -315,7 +321,8 @@ public class NativeWorkspaceView extends LinearLayout {
     public NativeWorkspaceView(FragmentActivity activity, OfflineStore store, Runnable syncAction,
                                Runnable retryAction, Runnable onlineAction, Runnable signOutAction,
                                LedgerAction ledgerAction, RemoteAction remoteAction, DocumentUploadAction documentUploadAction,
-                               ProfilePhotoAction profilePhotoAction, Runnable appLockAction) {
+                               ProfilePhotoAction profilePhotoAction, Runnable appLockAction,
+                               Runnable checkAppUpdateAction, Runnable installAppUpdateAction) {
         super(activity);
         this.activity=activity;
         applyPreferredDirection();
@@ -329,6 +336,8 @@ public class NativeWorkspaceView extends LinearLayout {
         this.documentUploadAction=documentUploadAction;
         this.profilePhotoAction=profilePhotoAction;
         this.appLockAction=appLockAction;
+        this.checkAppUpdateAction=checkAppUpdateAction;
+        this.installAppUpdateAction=installAppUpdateAction;
         SharedPreferences workspacePrefs=activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE);
         this.posTaxEnabled=workspacePrefs.getBoolean("pos_tax_enabled",workspacePrefs.getBoolean("pus_tax_enabled",true));
         this.posTaxAmount=Math.max(0,workspacePrefs.getFloat("pos_tax_amount",workspacePrefs.getFloat("pus_tax_amount",1.0f)));
@@ -451,6 +460,14 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     public void setAppLockEnabled(boolean enabled) {
+    public void setAppUpdateInfo(String statusText, String latestVersion, String releaseNotes, boolean available) {
+        appUpdateStatus = statusText == null ? "Update status unavailable." : statusText;
+        latestAppVersion = latestVersion == null ? "" : latestVersion;
+        appUpdateNotes = releaseNotes == null ? "" : releaseNotes;
+        appUpdateAvailable = available;
+        if ("dashboard".equals(section) || "settings".equals(section)) render(section);
+    }
+
         if(lockControl==null)return;
         lockControl.setIcon(enabled?"lock":"unlock");
         lockControl.setContentDescription(enabled?"Lock PRIME TRADE app":"App lock is disabled");
@@ -632,6 +649,7 @@ public class NativeWorkspaceView extends LinearLayout {
         connection.setContentDescription(internetAvailable?"Validated internet connection":"Offline mode");
         welcome.addView(connection,new LinearLayout.LayoutParams(-2,dp(32)));
         body.addView(welcome);
+        if (appUpdateAvailable) renderDashboardUpdateCard();
 
         JSONArray invoices=sortedNewestFirst(store.rows("invoices"),"invoices");
         JSONArray customers=sortedNewestFirst(store.rows("customers"),"customers");
@@ -2270,8 +2288,65 @@ public class NativeWorkspaceView extends LinearLayout {
         activity.getWindow().getDecorView().setLayoutDirection(direction);
     }
 
+    private void renderDashboardUpdateCard() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(14),dp(12),dp(14),dp(11));
+        card.setBackground(gradient(0xFF102B3D,0xFF28616B,17,0xFFD6AA61));
+        card.setElevation(dp(3));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin = dp(10);
+        lp.bottomMargin = dp(4);
+        TextView kicker = new TextView(activity);
+        kicker.setText("PRIME TRADE UPDATE AVAILABLE");
+        kicker.setTextColor(0xFFFFE2A2);
+        kicker.setTextSize(8);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView title = new TextView(activity);
+        title.setText("New version " + latestAppVersion);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(15);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView note = new TextView(activity);
+        note.setText(appUpdateNotes.isEmpty()?appUpdateStatus:appUpdateNotes);
+        note.setTextColor(0xFFDCE9ED);
+        note.setTextSize(10);
+        note.setMaxLines(3);
+        note.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1,-2);
+        titleLp.topMargin = dp(4);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin = dp(3);
+        card.addView(kicker);
+        card.addView(title,titleLp);
+        card.addView(note,noteLp);
+        Button update = smallButton("DOWNLOAD & INSTALL UPDATE");
+        update.setTextColor(0xFF173247);
+        update.setBackground(gradient(0xFFF5D99B,0xFFD6AA61,12,0xFFFFE9B8));
+        LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(-1,dp(43));
+        buttonLp.topMargin = dp(9);
+        card.addView(update,buttonLp);
+        update.setOnClickListener(v->{ if(installAppUpdateAction!=null)installAppUpdateAction.run(); });
+        body.addView(card,lp);
+    }
+
     private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
+
+        cardTitle("Automatic app updates");
+        addListRow("Installed app version",appVersionLabel(),"THIS PHONE");
+        addListRow("Update service",appUpdateStatus,appUpdateAvailable?"UPDATE AVAILABLE":"CHECKS WHEN ONLINE");
+        if(!latestAppVersion.isEmpty())addListRow("Latest published version",latestAppVersion,"GITHUB SIGNED RELEASE");
+        if(!appUpdateNotes.isEmpty())addListRow("Release notes",appUpdateNotes,"LATEST RELEASE");
+        Button checkUpdates=actionButton("↻  Check for updates now");
+        checkUpdates.setOnClickListener(v->{if(checkAppUpdateAction!=null)checkAppUpdateAction.run();});
+        body.addView(checkUpdates);
+        if(appUpdateAvailable){
+            Button installUpdate=primaryButton("Download & install "+latestAppVersion);
+            installUpdate.setOnClickListener(v->{if(installAppUpdateAction!=null)installAppUpdateAction.run();});
+            body.addView(installUpdate);
+        }
+
 
         cardTitle("Global language & regional preferences");
         SharedPreferences globalPrefs=activity.getSharedPreferences("pt_global_preferences",Context.MODE_PRIVATE);
@@ -2363,7 +2438,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 "Keep Google Play Protect enabled. It checks installed apps for harmful behaviour. PRIME TRADE does not claim to scan or remove malware from other apps on your phone.",
                 "");
         addListRow("App permissions",
-                "Only internet, network status and biometric unlock are requested. No GPS/location, camera, contacts, SMS, phone, microphone, overlay or all-files permission is requested.",
+                "Internet, network status, biometric unlock and Android install-unknown-apps permission are used. Install permission is only needed after you choose an APK update; no GPS/location, camera, contacts, SMS, phone, microphone, overlay or all-files access is requested.",
                 "MINIMAL PERMISSIONS");
         addListRow("Backup & recovery",
                 "Android cloud backup and device transfer are disabled for this app so the private local cache / outbox is not copied into consumer backups. Official server backups remain the recovery source for records already synced.",
