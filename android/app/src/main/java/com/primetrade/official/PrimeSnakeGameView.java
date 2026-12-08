@@ -294,6 +294,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
     private boolean adShownThisRun;
     private int baseTickMillis = 175;
     private int bestScore;
+    private int arcadeSkin;
     private int runStartBestScore;
     private long runStartedAt;
     private boolean currentRunNewRecord;
@@ -301,12 +302,15 @@ public final class PrimeSnakeGameView extends LinearLayout {
     private final Runnable gameTick = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            int previousScore=engine.score();
             boolean ended = engine.step();
+            if(engine.score()>previousScore)performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
             updateScores();
             updateLevelProgress();
             boardView.invalidate();
             if (ended || engine.isGameOver()) {
                 running = false;
+                performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
                 saveRunRecord();
                 stateText.setText(engine.isVictory()
                         ? "🏆 20 LEVELS COMPLETE  ·  CHAMPION!"
@@ -316,6 +320,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 return;
             }
             if (engine.consumeLevelAdvanced()) {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 stateText.setText("LEVEL " + engine.level() + " UNLOCKED  ·  GET READY");
                 recordNotice.setText("LEVEL UP! Difficulty increased. Keep your total score going.");
                 recordNotice.setVisibility(View.VISIBLE);
@@ -349,6 +354,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         if (context instanceof Activity) PrimeTradeAds.refreshConsentAndPrepare((Activity) context);
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         bestScore = preferences.getInt("best_score", 0);
+        arcadeSkin = normalizeArcadeSkin(preferences.getInt("arcade_skin", 0));
         setOrientation(VERTICAL);
         setPadding(dp(12), dp(10), dp(12), dp(16));
         setBackgroundColor(0xFFF3F6FA);
@@ -417,6 +423,32 @@ public final class PrimeSnakeGameView extends LinearLayout {
         LayoutParams speedLp = new LayoutParams(dp(92), dp(42));
         speedLp.leftMargin = dp(4);
         stats.addView(speed, speedLp);
+
+        LinearLayout skinRow=new LinearLayout(context);
+        skinRow.setOrientation(HORIZONTAL);
+        skinRow.setGravity(Gravity.CENTER_VERTICAL);
+        skinRow.setPadding(dp(12),dp(5),dp(12),dp(5));
+        skinRow.setBackground(gradientPanel(0xFFFFFFFF,0xFFF5F8FB,14,0xFFDCE5ED));
+        LayoutParams skinRowLp=new LayoutParams(-1,dp(48));
+        skinRowLp.topMargin=dp(8);
+        addView(skinRow,skinRowLp);
+        TextView skinLabel=label(context,"ARCADE SKIN",9,0xFF6B7C8C);
+        skinLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        skinRow.addView(skinLabel,new LayoutParams(0,-2,1));
+        Spinner skinSpinner=new Spinner(context);
+        skinSpinner.setAdapter(new ArrayAdapter<>(context,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Emerald Luxe","Solar Gold","Cyber Neon"}));
+        skinSpinner.setSelection(arcadeSkin);
+        skinSpinner.setContentDescription("Choose Prime Snake arcade colour theme");
+        skinSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+                arcadeSkin=normalizeArcadeSkin(position);
+                preferences.edit().putInt("arcade_skin",arcadeSkin).apply();
+                boardView.invalidate();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent){}
+        });
+        skinRow.addView(skinSpinner,new LayoutParams(dp(158),dp(39)));
 
         levelProgress = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
         levelProgress.setMax(FOOD_PER_LEVEL);
@@ -625,6 +657,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
         return tickMillisForLevel(engine.level(), baseTickMillis);
     }
 
+    static int normalizeArcadeSkin(int value) { return value>=0&&value<=2?value:0; }
+
     static int tickMillisForLevel(int level, int baseTickMillis) {
         int levelReduction = Math.max(0, level - 1) * 5;
         return Math.max(76, baseTickMillis - levelReduction);
@@ -744,6 +778,10 @@ public final class PrimeSnakeGameView extends LinearLayout {
         private final RectF foodRect = new RectF();
 
         BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        private int skinColor(int emerald,int solar,int cyber){return arcadeSkin==1?solar:arcadeSkin==2?cyber:emerald;}
+        private int[] skinColors(int e1,int e2,int e3,int s1,int s2,int s3,int c1,int c2,int c3){
+            return arcadeSkin==1?new int[]{s1,s2,s3}:arcadeSkin==2?new int[]{c1,c2,c3}:new int[]{e1,e2,e3};
+        }
         void setOnDirection(DirectionListener value) { listener = value; }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -768,10 +806,10 @@ public final class PrimeSnakeGameView extends LinearLayout {
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(1.4f));
-            paint.setColor(0xFFD0A65D);
+            paint.setColor(skinColor(0xFFD0A65D,0xFFE0B35E,0xFF51DDF4));
             canvas.drawRoundRect(boardRect, dp(21), dp(21), paint);
             paint.setStrokeWidth(dp(.7f));
-            paint.setColor(0x667FE6C0);
+            paint.setColor(skinColor(0x667FE6C0,0x66FFE0A0,0x665CEBFF));
             canvas.drawRoundRect(boardRect.left + dp(3), boardRect.top + dp(3),
                     boardRect.right - dp(3), boardRect.bottom - dp(3), dp(18), dp(18), paint);
 
@@ -795,7 +833,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             // Precise grid and a quiet inset border.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(.65f));
-            paint.setColor(0x302B8190);
+            paint.setColor(skinColor(0x302B8190,0x30C18A3B,0x3059D8F4));
             for (int i = 1; i < 18; i++) {
                 float x = boardLeft + i * cellSize;
                 float y = boardTop + i * cellSize;
@@ -816,15 +854,17 @@ public final class PrimeSnakeGameView extends LinearLayout {
                         segmentRect.right, segmentRect.bottom + dp(1.5f),
                         cellSize * .20f, cellSize * .20f, paint);
                 paint.setShader(new LinearGradient(left, top, left, segmentRect.bottom,
-                        new int[]{0xFF6A8790, 0xFF315566, 0xFF19394B}, null, Shader.TileMode.CLAMP));
+                        skinColors(0xFF6A8790,0xFF315566,0xFF19394B,
+                                0xFFFFD78A,0xFFB9823D,0xFF67421F,
+                                0xFF79E8F7,0xFF277D9F,0xFF123B62), null, Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(segmentRect, cellSize * .20f, cellSize * .20f, paint);
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(.9f));
-                paint.setColor(0xFFD7B36D);
+                paint.setColor(skinColor(0xFFD7B36D,0xFFF2C66E,0xFF6DEBFF));
                 canvas.drawRoundRect(segmentRect, cellSize * .20f, cellSize * .20f, paint);
                 paint.setStrokeWidth(dp(.7f));
-                paint.setColor(0xFFB9D5D3);
+                paint.setColor(skinColor(0xFFB9D5D3,0xFFFFE6B8,0xFFB4F6FF));
                 canvas.drawLine(segmentRect.left + cellSize * .12f, segmentRect.top + dp(1.5f),
                         segmentRect.right - cellSize * .12f, segmentRect.top + dp(1.5f), paint);
                 paint.setStyle(Paint.Style.FILL);
@@ -836,18 +876,20 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 float cx = boardLeft + (food.x + .5f) * cellSize;
                 float cy = boardTop + (food.y + .5f) * cellSize;
                 paint.setShader(null);
-                paint.setColor(0x22FF725F);
+                paint.setColor(skinColor(0x22FF725F,0x22FFB33F,0x2254E7FF));
                 canvas.drawCircle(cx, cy, cellSize * .72f, paint);
-                paint.setColor(0x38FF725F);
+                paint.setColor(skinColor(0x38FF725F,0x38FFB33F,0x3854E7FF));
                 canvas.drawCircle(cx, cy, cellSize * .54f, paint);
                 foodRect.set(cx - cellSize * .34f, cy - cellSize * .29f,
                         cx + cellSize * .34f, cy + cellSize * .34f);
                 paint.setShader(new LinearGradient(foodRect.left, foodRect.top, foodRect.right,
-                        foodRect.bottom, new int[]{0xFFFFA18C, 0xFFE94C54, 0xFFA91F3A},
+                        foodRect.bottom, skinColors(0xFFFFA18C,0xFFE94C54,0xFFA91F3A,
+                                0xFFFFE09B,0xFFFFA72F,0xFFB75A1C,
+                                0xFFB7FBFF,0xFF37C7F1,0xFF2466CE),
                         null, Shader.TileMode.CLAMP));
                 canvas.drawOval(foodRect, paint);
                 paint.setShader(null);
-                paint.setColor(0xFFFFD6C8);
+                paint.setColor(skinColor(0xFFFFD6C8,0xFFFFE9C6,0xFFE1FCFF));
                 canvas.drawOval(cx - cellSize * .20f, cy - cellSize * .17f,
                         cx - cellSize * .06f, cy + cellSize * .06f, paint);
                 paint.setColor(0xFF7B4A32);
@@ -855,7 +897,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 canvas.drawLine(cx + cellSize * .01f, cy - cellSize * .27f,
                         cx + cellSize * .07f, cy - cellSize * .47f, paint);
-                paint.setColor(0xFF80D99A);
+                paint.setColor(skinColor(0xFF80D99A,0xFF7DCB5B,0xFF58E7D6));
                 canvas.drawOval(cx + cellSize * .03f, cy - cellSize * .48f,
                         cx + cellSize * .30f, cy - cellSize * .30f, paint);
             }
@@ -881,12 +923,20 @@ public final class PrimeSnakeGameView extends LinearLayout {
                     canvas.drawCircle(segmentRect.centerX(), segmentRect.centerY(), cellSize * .67f, paint);
                     paint.setShader(new LinearGradient(segmentRect.left, segmentRect.top,
                             segmentRect.right, segmentRect.bottom,
-                            new int[]{0xFFFFF0B6, 0xFFFFD16C, 0xFFB8782E},
+                            skinColors(0xFFFFF0B6,0xFFFFD16C,0xFFB8782E,
+                                    0xFFFFFFE0,0xFFF0BC53,0xFF9D5C21,
+                                    0xFFE2FFFF,0xFF7CEBFF,0xFF277AB9),
                             null, Shader.TileMode.CLAMP));
                 } else {
-                    int topColor = i < 3 ? 0xFF9AF4C6 : 0xFF54DDA7;
-                    int midColor = i < 3 ? 0xFF38C98B : 0xFF15996F;
-                    int bottomColor = i < 3 ? 0xFF168D68 : 0xFF08614F;
+                    int topColor = i < 3
+                            ? skinColor(0xFF9AF4C6,0xFFFFE1A2,0xFFB9F8FF)
+                            : skinColor(0xFF54DDA7,0xFFFFBE62,0xFF5ADFF7);
+                    int midColor = i < 3
+                            ? skinColor(0xFF38C98B,0xFFE7A84F,0xFF2EB9E9)
+                            : skinColor(0xFF15996F,0xFFB8752E,0xFF1677BC);
+                    int bottomColor = i < 3
+                            ? skinColor(0xFF168D68,0xFF96602A,0xFF14618F)
+                            : skinColor(0xFF08614F,0xFF70451F,0xFF0E3D76);
                     paint.setShader(new LinearGradient(segmentRect.left, segmentRect.top,
                             segmentRect.left, segmentRect.bottom,
                             new int[]{topColor, midColor, bottomColor}, null, Shader.TileMode.CLAMP));
@@ -963,7 +1013,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(1.2f));
-            paint.setColor(0xFFD5AE67);
+            paint.setColor(skinColor(0xFFD5AE67,0xFFF0C66E,0xFF58E7FF));
             canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight,
                     dp(17), dp(17), paint);
             paint.setStyle(Paint.Style.FILL);

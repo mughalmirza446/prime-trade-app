@@ -2497,6 +2497,14 @@ public class NativeWorkspaceView extends LinearLayout {
         addListRow("Safe support diagnostics",
                 "A user-initiated report includes version/device, connection state, last sync label and local queue health. It excludes customer records, invoices, payment details, passwords, cookies and authentication tokens.",
                 "PRIVATE BY DESIGN");
+        Button smartCheck=primaryButton("◈  Run smart device checks");
+        smartCheck.setOnClickListener(v->runSmartDeviceChecks());
+        body.addView(smartCheck);
+        TextView smartCheckNote=new TextView(activity);
+        smartCheckNote.setText("Local database, encryption, app lock, APK signature, offline outbox and Official API are checked without opening or changing customer records.");
+        smartCheckNote.setTextColor(MUTED);smartCheckNote.setTextSize(9);smartCheckNote.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams smartNoteLp=new LinearLayout.LayoutParams(-1,-2);
+        smartNoteLp.topMargin=dp(5);smartNoteLp.bottomMargin=dp(8);body.addView(smartCheckNote,smartNoteLp);
         Button diagnostics=primaryButton("Share safe diagnostics");
         diagnostics.setOnClickListener(v->shareDiagnosticSummary());
         body.addView(diagnostics);
@@ -2525,6 +2533,104 @@ public class NativeWorkspaceView extends LinearLayout {
         } catch(Exception ignored) {
             return "Version information unavailable";
         }
+    }
+
+    private void runSmartDeviceChecks() {
+        boolean databaseOk=store.verifyDatabaseIntegrity();
+        int pending=store.pendingCount(),failed=store.failedCount(),integrity=store.integrityIssueCount();
+        boolean cipherOk=false;
+        try {
+            String proof="PRIME-TRADE-LOCAL-SELF-TEST";
+            String encrypted=LocalDataCipher.encrypt(proof);
+            cipherOk=LocalDataCipher.isEncrypted(encrypted)&&proof.equals(LocalDataCipher.decrypt(encrypted));
+        } catch(Exception ignored) { cipherOk=false; }
+        boolean authVaultOk=AuthVault.hasCredentials(activity);
+        boolean secureWindow=(activity.getWindow().getAttributes().flags
+                & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0;
+        boolean apkSigned=false;
+        String signingDetail="Not verified";
+        try {
+            PackageInfo info;
+            if(Build.VERSION.SDK_INT>=28){
+                info=activity.getPackageManager().getPackageInfo(activity.getPackageName(),
+                        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                apkSigned=info.signingInfo!=null&&info.signingInfo.getApkContentsSigners()!=null
+                        &&info.signingInfo.getApkContentsSigners().length>0;
+            }else{
+                info=activity.getPackageManager().getPackageInfo(activity.getPackageName(),
+                        android.content.pm.PackageManager.GET_SIGNATURES);
+                apkSigned=info.signatures!=null&&info.signatures.length>0;
+            }
+            signingDetail=apkSigned?"Android package has a valid signing certificate.":"No package signer was returned.";
+        }catch(Exception error){signingDetail="Package signing details unavailable: "+error.getMessage();}
+        String queueState=pending<0||failed<0?"UNVERIFIED":failed>0?failed+" NEED REVIEW":pending>0?pending+" WAITING":"CLEAR";
+        StringBuilder report=new StringBuilder();
+        report.append("PRIME TRADE · SMART DEVICE CHECK\n\n");
+        report.append("App: ").append(appVersionLabel()).append("\n");
+        report.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                .append(" · Android ").append(Build.VERSION.RELEASE).append("\n\n");
+        report.append(databaseOk?"PASS":"REVIEW").append(" · SQLite quick_check\n");
+        report.append(cipherOk?"PASS":"ACTION REQUIRED").append(" · AES-256-GCM / Android Keystore round-trip\n");
+        report.append(authVaultOk?"PASS":"INFO").append(" · Encrypted sign-in vault ")
+                .append(authVaultOk?"has saved credentials":"has no saved session").append("\n");
+        report.append(secureWindow?"PASS":"ACTION REQUIRED").append(" · Screenshot / screen-recording protection\n");
+        report.append(apkSigned?"PASS":"ACTION REQUIRED").append(" · APK package signature · ").append(signingDetail).append("\n");
+        report.append(androidOnline()?"PASS":"REVIEW").append(" · Validated internet connectivity\n");
+        report.append("INFO · Local outbox: ").append(queueState).append("\n");
+        report.append("INFO · Pending: ").append(pending<0?"Unknown":pending)
+                .append(" · Failed/quarantined: ").append(failed<0?"Unknown":failed)
+                .append(" · Integrity warnings: ").append(integrity<0?"Unknown":integrity).append("\n");
+        report.append("INFO · Last successful refresh: ").append(store.latestSyncLabel()).append("\n");
+        report.append("\nPrivacy: no customer names, invoice numbers, amounts, payment slips, passwords or session tokens are included.");
+        if(!androidOnline()||remoteAction==null){
+            report.append("\n\nOfficial API checks skipped: connect to the internet to verify the shared workspace settings.");
+            showSmartDeviceCheckDialog(report.toString());
+            return;
+        }
+        try{
+            remoteAction.request("/api/workspace-settings","GET",null,(settings,error)->{
+                if(error!=null&&!error.isEmpty()||settings==null){
+                    report.append("\n").append("REVIEW · Official workspace settings API: ")
+                            .append(error==null||error.isEmpty()?"No response":error);
+                    showSmartDeviceCheckDialog(report.toString());
+                    return;
+                }
+                JSONObject values=settings.optJSONObject("settings");
+                if(values==null){
+                    report.append("\nREVIEW · Workspace settings returned no settings object.");
+                }else{
+                    boolean taxEnabled=values.optBoolean("pos_tax_enabled",values.optBoolean("pus_tax_enabled",true));
+                    double taxAmount=values.optDouble("pos_tax_amount",values.optDouble("pus_tax_amount",1.0));
+                    boolean valid=Double.isFinite(taxAmount)&&taxAmount>=0&&taxAmount<=1000000;
+                    report.append("\n").append(valid?"PASS":"REVIEW").append(" · Official workspace settings API");
+                    report.append("\n").append(valid?"PASS":"ACTION REQUIRED").append(" · POS Tax: ")
+                            .append(taxEnabled?"Enabled · PKR "+String.format(Locale.ROOT,"%.2f",taxAmount):"Disabled by Owner");
+                }
+                if(allowed("dashboard")||allowed("reports")){
+                    remoteAction.request("/api/summary","GET",null,(summary,summaryError)->{
+                        report.append("\n").append(summaryError==null&&summary!=null?"PASS":"REVIEW")
+                                .append(" · Read-only Official summary API");
+                        if(summaryError!=null&&!summaryError.isEmpty())report.append(": ").append(summaryError);
+                        showSmartDeviceCheckDialog(report.toString());
+                    });
+                }else{
+                    report.append("\nINFO · Summary API test skipped because Dashboard / Reports are not assigned to this account.");
+                    showSmartDeviceCheckDialog(report.toString());
+                }
+            });
+        }catch(Exception error){
+            report.append("\nREVIEW · Official API test could not start: ").append(error.getMessage());
+            showSmartDeviceCheckDialog(report.toString());
+        }
+    }
+
+    private void showSmartDeviceCheckDialog(String report){
+        activity.runOnUiThread(()->new AlertDialog.Builder(activity)
+                .setTitle("PRIME TRADE · Smart device health")
+                .setMessage(report)
+                .setPositiveButton("Share safe report",(dialog,which)->shareDiagnosticSummary())
+                .setNegativeButton("Close",null)
+                .show());
     }
 
     private void shareDiagnosticSummary() {

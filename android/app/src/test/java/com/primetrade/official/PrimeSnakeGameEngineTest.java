@@ -6,6 +6,15 @@ import static org.junit.Assert.*;
 
 public final class PrimeSnakeGameEngineTest {
     @Test
+    public void arcadeSkinSelectionAcceptsOnlySupportedThemes() {
+        assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(-1));
+        assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(0));
+        assertEquals(1, PrimeSnakeGameView.normalizeArcadeSkin(1));
+        assertEquals(2, PrimeSnakeGameView.normalizeArcadeSkin(2));
+        assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(3));
+    }
+
+    @Test
     public void snakeMovesForwardAndCannotReverseIntoItsBody() {
         PrimeSnakeGameView.GameEngine game =
                 new PrimeSnakeGameView.GameEngine(18, 18, new Random(7));
