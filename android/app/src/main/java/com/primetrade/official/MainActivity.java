@@ -1,6 +1,8 @@
 package com.primetrade.official;
 
 import android.app.Dialog;
+import android.os.Build;
+import android.content.pm.PackageManager;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
@@ -59,6 +61,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.FragmentActivity;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
@@ -1174,14 +1177,6 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
-    @Override protected void onDestroy(){
-        if(appUpdateReceiver!=null){
-            try{unregisterReceiver(appUpdateReceiver);}catch(Exception ignored){}
-            appUpdateReceiver=null;
-        }
-        super.onDestroy();
-    }
-
     // Re-lock after the app has stayed outside the foreground for 15 seconds.
     // Authentication system UI is excluded so biometric / device-PIN prompts
     // do not cause a re-lock loop.
@@ -1538,6 +1533,10 @@ public class MainActivity extends FragmentActivity {
     }
 
     @Override protected void onDestroy(){
+        if(appUpdateReceiver!=null){
+            try{unregisterReceiver(appUpdateReceiver);}catch(Exception ignored){}
+            appUpdateReceiver=null;
+        }
         stopNativePresenceHeartbeat();
         if(web!=null){
             web.stopLoading();
