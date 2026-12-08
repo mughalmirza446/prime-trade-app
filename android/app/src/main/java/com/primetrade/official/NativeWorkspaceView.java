@@ -3584,7 +3584,7 @@ public class NativeWorkspaceView extends LinearLayout {
             if(scanLaunched[0])return;
             scanLaunched[0]=true;
             closeDialog.run();
-            launchBarcodeScanner(scanner,target);
+            launchBarcodeScanner(scanner,target,afterScan);
         };
         InstallStatusListener listener=new InstallStatusListener(){
             @Override public void onInstallStatusUpdated(ModuleInstallStatusUpdate update){
@@ -3843,6 +3843,60 @@ public class NativeWorkspaceView extends LinearLayout {
         InvoiceTaxInput(LinearLayout card,EditText name,Spinner method,EditText value){this.card=card;this.name=name;this.method=method;this.value=value;}
     }
 
+    private void refreshInvoiceDraftSummary(LinearLayout lineHost,LinearLayout taxHost,EditText discount,EditText paid,TextView summary){
+        double subtotal=0,additionalTax=0;boolean taxValid=true;int activeItems=0;
+        for(int i=0;i<lineHost.getChildCount();i++){
+            View child=lineHost.getChildAt(i);
+            if(!(child instanceof LinearLayout))continue;
+            LinearLayout card=(LinearLayout)child;
+            if(card.getChildCount()<7)continue;
+            View qView=card.getChildAt(5),rateView=card.getChildAt(6);
+            if(!(qView instanceof EditText)||!(rateView instanceof EditText))continue;
+            double quantity=decimal((EditText)qView),rate=decimal((EditText)rateView);
+            if(quantity>0&&rate>0){subtotal+=quantity*rate;activeItems++;}
+        }
+        subtotal=Math.round(subtotal*100.0)/100.0;
+        double taxableBeforeDiscount=Math.max(0,subtotal-Math.max(0,decimal(discount)));
+        for(int i=0;i<taxHost.getChildCount();i++){
+            View child=taxHost.getChildAt(i);
+            if(!(child instanceof LinearLayout))continue;
+            LinearLayout card=(LinearLayout)child;
+            if(card.getChildCount()<4)continue;
+            View nameView=card.getChildAt(1),methodView=card.getChildAt(2),valueView=card.getChildAt(3);
+            if(!(nameView instanceof EditText)||!(methodView instanceof Spinner)||!(valueView instanceof EditText))continue;
+            String label=text((EditText)nameView),raw=text((EditText)valueView);
+            if(label.isEmpty()&&raw.isEmpty())continue;
+            if(label.isEmpty()||raw.isEmpty()){taxValid=false;continue;}
+            double amount=decimal((EditText)valueView);
+            if(((Spinner)methodView).getSelectedItemPosition()==0){
+                if(amount>100){taxValid=false;continue;}
+                additionalTax+=taxableBeforeDiscount*amount/100.0;
+            }else additionalTax+=amount;
+        }
+        additionalTax=Math.round(additionalTax*100.0)/100.0;
+        double discountValue=Math.max(0,Math.min(subtotal,decimal(discount)));
+        double taxableBase=Math.max(0,subtotal-discountValue);
+        double posTax=posTaxEnabled?posTaxAmount:0;
+        double taxTotal=Math.round((additionalTax+posTax)*100.0)/100.0;
+        double total=Math.round((taxableBase+taxTotal)*100.0)/100.0;
+        double received=Math.max(0,decimal(paid)),balance=Math.max(0,total-received);
+        String taxLabel=taxValid?money(taxTotal):"Check tax entries";
+        summary.setText("LIVE CASH MEMO PREVIEW  ·  "+activeItems+" item line(s)\n"+
+                "Subtotal: "+money(subtotal)+"    Discount: "+money(discountValue)+"\n"+
+                "Additional tax: "+money(additionalTax)+"    POS Tax: "+money(posTax)+"\n"+
+                "TAX TOTAL: "+taxLabel+"\n"+
+                "GRAND TOTAL: "+money(total)+"\n"+
+                "Received: "+money(received)+"    BALANCE DUE: "+money(balance));
+    }
+
+    private void wireDraftSummaryWatcher(EditText field,LinearLayout lineHost,LinearLayout taxHost,EditText discount,EditText paid,TextView summary){
+        field.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){refreshInvoiceDraftSummary(lineHost,taxHost,discount,paid,summary);}
+            @Override public void afterTextChanged(Editable editable){}
+        });
+    }
+
     private void addInvoiceTaxLine(LinearLayout host,List<InvoiceTaxInput> lines){
         if(lines.size()>=8){Toast.makeText(activity,"A cash memo can contain up to 8 taxes / levies.",Toast.LENGTH_LONG).show();return;}
         LinearLayout card=formBox();
@@ -3852,9 +3906,21 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText value=field(card,"Tax value",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         Button remove=actionButton("Remove tax / levy");
         InvoiceTaxInput input=new InvoiceTaxInput(card,name,method,value);
-        remove.setOnClickListener(v->{lines.remove(input);host.removeView(card);for(int i=0;i<lines.size();i++){View first=lines.get(i).card.getChildAt(0);if(first instanceof TextView)((TextView)first).setText("TAX / LEVY "+(i+1));}});
+        Runnable updater=host.getTag() instanceof Runnable?(Runnable)host.getTag():null;
+        TextWatcher taxWatcher=new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){if(updater!=null)updater.run();}
+            @Override public void afterTextChanged(Editable editable){}
+        };
+        name.addTextChangedListener(taxWatcher);value.addTextChangedListener(taxWatcher);
+        method.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){if(updater!=null)updater.run();}
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        remove.setOnClickListener(v->{lines.remove(input);host.removeView(card);for(int i=0;i<lines.size();i++){View first=lines.get(i).card.getChildAt(0);if(first instanceof TextView)((TextView)first).setText("TAX / LEVY "+(i+1));}if(updater!=null)updater.run();});
         card.addView(remove,new LinearLayout.LayoutParams(-1,dp(36)));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);host.addView(card,lp);lines.add(input);
+        if(updater!=null)updater.run();
     }
 
     private boolean addInvoiceProductByLookup(String query,List<JSONObject> products,LinearLayout host,List<InvoiceLineInput> lines){
@@ -3948,15 +4014,24 @@ public class NativeWorkspaceView extends LinearLayout {
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
         InvoiceLineInput input=new InvoiceLineInput(card,picker,name,quantity,rate);
+        Runnable updater=host.getTag() instanceof Runnable?(Runnable)host.getTag():null;
+        TextWatcher draftWatcher=new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){if(updater!=null)updater.run();}
+            @Override public void afterTextChanged(Editable editable){}
+        };
+        name.addTextChangedListener(draftWatcher);quantity.addTextChangedListener(draftWatcher);rate.addTextChangedListener(draftWatcher);
         Button remove=actionButton("Remove this item");
         remove.setOnClickListener(v->{
             if(lines.size()<=1){Toast.makeText(activity,"An invoice needs at least one item.",Toast.LENGTH_SHORT).show();return;}
             lines.remove(input);host.removeView(card);
             for(int i=0;i<lines.size();i++)((TextView)lines.get(i).card.getChildAt(0)).setText("ITEM "+(i+1));
+            if(updater!=null)updater.run();
         });
         card.addView(remove,new LinearLayout.LayoutParams(-1,dp(40)));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(9);
         host.addView(card,lp);lines.add(input);
+        if(updater!=null)updater.run();
     }
 
     private void addInvoice() {
@@ -3994,7 +4069,6 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams quickScanLp=new LinearLayout.LayoutParams(-1,dp(42));quickScanLp.topMargin=dp(5);box.addView(quickScan,quickScanLp);
         quickAdd.setOnClickListener(v->{if(addInvoiceProductByLookup(text(quickLookup),products,lineHost,lines))quickLookup.setText("");});
         quickScan.setOnClickListener(v->scanBarcode(quickLookup,()->{if(addInvoiceProductByLookup(text(quickLookup),products,lineHost,lines))quickLookup.setText("");}));
-        addInvoiceLine(lineHost,products,lines);
         Button addItem=actionButton("＋  Add another item");
         box.addView(addItem,new LinearLayout.LayoutParams(-1,dp(44)));
         addItem.setOnClickListener(v->addInvoiceLine(lineHost,products,lines));
@@ -4026,6 +4100,18 @@ public class NativeWorkspaceView extends LinearLayout {
         });
         EditText dueDate=field(box,"Due date (YYYY-MM-DD)",InputType.TYPE_CLASS_DATETIME);dueDate.setText(dateAfterDays(7));
         EditText note=field(box,"Invoice note (optional)",InputType.TYPE_CLASS_TEXT);
+        TextView draftSummary=new TextView(activity);
+        draftSummary.setTextColor(NAVY);draftSummary.setTextSize(12);draftSummary.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        draftSummary.setPadding(dp(14),dp(13),dp(14),dp(13));
+        draftSummary.setBackground(gradient(0xFFF2F7F6,0xFFFFFFFF,14,0xFFDDE8E5));
+        LinearLayout.LayoutParams draftLp=new LinearLayout.LayoutParams(-1,-2);draftLp.topMargin=dp(10);draftLp.bottomMargin=dp(7);
+        box.addView(draftSummary,draftLp);
+        Runnable draftUpdater=()->refreshInvoiceDraftSummary(lineHost,taxHost,discount,paid,draftSummary);
+        lineHost.setTag(draftUpdater);taxHost.setTag(draftUpdater);
+        wireDraftSummaryWatcher(discount,lineHost,taxHost,discount,paid,draftSummary);
+        wireDraftSummaryWatcher(paid,lineHost,taxHost,discount,paid,draftSummary);
+        addInvoiceLine(lineHost,products,lines);
+        draftUpdater.run();
         showForm("Create multi-item cash memo",box,"Save on phone",()->{
             String customerName=text(customer);if(customerName.isEmpty())throw new IllegalArgumentException("Customer / shop name is required.");
             JSONArray items=new JSONArray();double subtotal=0;
