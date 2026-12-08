@@ -1498,6 +1498,22 @@ public class MainActivity extends FragmentActivity {
         return JSONObject.quote(s==null?"":s);
     }
 
+    private void cacheStaffProfile(JSONObject response){
+        if(response==null||offlineStore==null)return;
+        JSONObject incoming=response.optJSONObject("profile");
+        if(incoming!=null&&incoming.optString("avatar_url","").trim().isEmpty()){
+            JSONObject cached=offlineStore.readCache("staff_profile");
+            JSONObject previous=cached==null?null:cached.optJSONObject("profile");
+            String incomingId=incoming.optString("user_id","");
+            String previousId=previous==null?"":previous.optString("user_id","");
+            String url=previous==null?"":previous.optString("avatar_url","").trim();
+            if(url.startsWith("https://")&&!incomingId.isEmpty()&&incomingId.equals(previousId)){
+                try{incoming.put("avatar_url",url);}catch(Exception ignored){}
+            }
+        }
+        offlineStore.saveCache("staff_profile",response);
+    }
+
     private class Bridge{
         void handleMessage(String raw){
             try{
@@ -1568,22 +1584,6 @@ public class MainActivity extends FragmentActivity {
                 }
             });
         }
-        private void cacheStaffProfile(JSONObject response){
-        if(response==null||offlineStore==null)return;
-        JSONObject incoming=response.optJSONObject("profile");
-        if(incoming!=null&&incoming.optString("avatar_url","").trim().isEmpty()){
-            JSONObject cached=offlineStore.readCache("staff_profile");
-            JSONObject previous=cached==null?null:cached.optJSONObject("profile");
-            String incomingId=incoming.optString("user_id","");
-            String previousId=previous==null?"":previous.optString("user_id","");
-            String url=previous==null?"":previous.optString("avatar_url","").trim();
-            if(url.startsWith("https://")&&(!incomingId.isEmpty()&&incomingId.equals(previousId))){
-                try{incoming.put("avatar_url",url);}catch(Exception ignored){}
-            }
-        }
-        offlineStore.saveCache("staff_profile",response);
-    }
-
     private void onBootstrapData(String json){
             if(json==null||json.length()>8_000_000)return;
             try{
