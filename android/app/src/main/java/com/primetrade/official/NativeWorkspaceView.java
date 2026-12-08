@@ -592,8 +592,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 profile.optString("full_name",profile.optString("name","PRIME TRADE Member")));
         if(displayName==null||displayName.trim().isEmpty())displayName="PRIME TRADE Member";
         displayName=displayName.trim();
-        String staffCode=profile.optString("staff_code",
-                profile.optString("employee_code",profile.optString("application_code","")));
+        String appId=profile.optString("app_id","");
         String avatarUrl=profile.optString("avatar_url","");
 
         if(!dashboardProfileRefreshRequested&&androidOnline()&&remoteAction!=null){
@@ -656,14 +655,13 @@ public class NativeWorkspaceView extends LinearLayout {
         name.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
         name.setMaxLines(1);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        TextView role=new TextView(activity);
-        String designation=profile.optString("designation",profile.optString("role","PRIME TRADE account"));
-        role.setText(staffCode.isEmpty()?designation:"STAFF  ·  "+staffCode);
-        role.setTextColor(0xFFFFE0A0);
-        role.setTextSize(9);
+        TextView appIdentity=new TextView(activity);
+        appIdentity.setText("PRIME TRADE ID  ·  "+(appId.isEmpty()?"Sync to load":appId));
+        appIdentity.setTextColor(0xFFFFE0A0);
+        appIdentity.setTextSize(9);
         identity.addView(hello);
         identity.addView(name);
-        identity.addView(role);
+        identity.addView(appIdentity);
         welcome.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
 
         boolean internetAvailable=androidOnline();
@@ -725,7 +723,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }else{
             List<String[]> metrics=new ArrayList<>();
             if(allowed("customers"))metrics.add(new String[]{"Customers",String.valueOf(customers.length())});
-            if(allowed("products"))metrics.add(new String[]{"Products",String.valueOf(products.length())});
+            if(allowed("products"))metrics.add(new String[]{"Menu Editor",String.valueOf(products.length())});
             if(allowed("cash_memos"))metrics.add(new String[]{"Orders today",String.valueOf(ordersToday)});
             int queued=store.pendingCount();
             metrics.add(new String[]{"Pending sync",queued<0?"Check status":String.valueOf(queued)});
@@ -1052,11 +1050,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 profile.optString("full_name",profile.optString("name","PRIME TRADE Member")));
         if(displayName.trim().isEmpty())displayName="PRIME TRADE Member";
         String email=profile.optString("email","Not available");
-        String staffCode=profile.optString("staff_code",
-                profile.optString("employee_code",profile.optString("application_code","Not assigned")));
-        String accountNo=profile.optString("account_no",staffCode);
-        String designation=profile.optString("position",
-                profile.optString("role_label",profile.optString("role","Not specified")));
+        String appId=profile.optString("app_id","");
         String phone=profile.optString("phone","");
         String avatarUrl=profile.optString("avatar_url","");
 
@@ -1098,12 +1092,12 @@ public class NativeWorkspaceView extends LinearLayout {
         name.setTextSize(15);
         name.setMaxLines(2);
         name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        TextView role=new TextView(activity);
-        role.setText(designation);
-        role.setTextColor(0xFFFFE2A2);
-        role.setTextSize(10);
+        TextView appIdentity=new TextView(activity);
+        appIdentity.setText("PRIME TRADE ID  ·  "+(appId.isEmpty()?"Sync to load":appId));
+        appIdentity.setTextColor(0xFFFFE2A2);
+        appIdentity.setTextSize(9);
         info.addView(name);
-        info.addView(role);
+        info.addView(appIdentity);
         account.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         body.addView(account);
 
@@ -1149,7 +1143,7 @@ public class NativeWorkspaceView extends LinearLayout {
         EditText editablePhone=field(editBox,"Phone number",InputType.TYPE_CLASS_PHONE);
         editablePhone.setText(phone);
         TextView editNote=new TextView(activity);
-        editNote.setText("Your email and Employee / Staff ID are protected account identifiers. Contact the Owner if either one needs a correction.");
+        editNote.setText("Your email and PRIME TRADE App ID are protected account identifiers. Contact business support if either one needs a correction.");
         editNote.setTextColor(MUTED);
         editNote.setTextSize(9);
         editNote.setLineSpacing(dp(2),1f);
@@ -1208,15 +1202,13 @@ public class NativeWorkspaceView extends LinearLayout {
         });
 
         cardTitle("PROTECTED ACCOUNT INFORMATION");
-        addListRow("Email address",email,"Sign-in identity · Owner controlled");
-        addListRow("Employee / Staff ID",staffCode,"Permanent PRIME TRADE identifier");
-        if(!accountNo.isEmpty()&&!accountNo.equals(staffCode))addListRow("Account number",accountNo,"Read-only account reference");
-        addListRow("Role / designation",designation,"Assigned by PRIME TRADE Owner");
+        addListRow("Email address",email,"Sign-in identity");
+        addListRow("PRIME TRADE App ID",appId.isEmpty()?"Assigning…":appId,"Permanent role-neutral app identity");
 
         JSONArray permissions=profile.optJSONArray("permissions");
         StringBuilder access=new StringBuilder();
         if("owner".equalsIgnoreCase(profile.optString("role"))){
-            access.append("Owner access");
+            access.append("All PRIME TRADE modules");
         }else if(permissions!=null&&permissions.length()>0){
             for(int i=0;i<permissions.length();i++){
                 if(access.length()>0)access.append(" · ");
@@ -1406,7 +1398,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Payments","payments","payments","payment","Receipts and balances","SALES & FINANCE"},
                 {"Expenses","expenses","expenses","expense","Record business expenses","SALES & FINANCE"},
                 {"Reports","reports","reports","report","Sales, cash and stock reports","SALES & FINANCE"},
-                {"Products & Stock","products","products","product","Catalogue, SKUs & barcodes","INVENTORY & SUPPLY"},
+                {"Menu Editor","products","products","product","Catalogue, SKUs & barcodes","MENU & INVENTORY"},
                 {"Warehouse","warehouse","warehouse","warehouse","Stock in, out & movements","INVENTORY & SUPPLY"},
                 {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts","INVENTORY & SUPPLY"},
                 {"My Profile","profile","","profile","Personal details & profile photo","YOUR WORKSPACE"},
@@ -1731,9 +1723,9 @@ public class NativeWorkspaceView extends LinearLayout {
         renderInvoiceRows(results,filtered);
     }
     private void renderProducts() {
-        heading("Products & stock","Catalogue and stock snapshot stored on this phone.");
+        heading("Menu Editor","Manage the approved item catalogue, SKUs and barcodes.");
         Button add=primaryButton("＋  Add product");add.setOnClickListener(v->addProduct());body.addView(add);
-        cardTitle("Product catalogue");
+        cardTitle("Menu Editor catalogue");
         LinearLayout results=searchableResults("Search product, SKU or barcode");
         JSONArray rows=store.rows("products");
         for(int i=rows.length()-1;i>=0;i--){
@@ -3813,7 +3805,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addProduct() {
-        if(!allowed("products")){Toast.makeText(activity,"Your Owner has not enabled Products access.",Toast.LENGTH_LONG).show();return;}
+        if(!allowed("products")){Toast.makeText(activity,"Menu Editor access has not been enabled for this account.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText name=field(box,"Product name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText sku=field(box,"SKU / product code",InputType.TYPE_CLASS_TEXT);
