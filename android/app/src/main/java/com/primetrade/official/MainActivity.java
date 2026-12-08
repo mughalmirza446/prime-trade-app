@@ -1328,8 +1328,7 @@ public class MainActivity extends FragmentActivity {
             }
         };
         IntentFilter filter=new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        if(Build.VERSION.SDK_INT>=33)registerReceiver(appUpdateReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(appUpdateReceiver,filter);
+        ContextCompat.registerReceiver(this,appUpdateReceiver,filter,ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     private void finishAppUpdateDownload(long downloadId){
