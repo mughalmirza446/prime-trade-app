@@ -357,7 +357,7 @@ public class NativeWorkspaceView extends LinearLayout {
         appBar.setOrientation(HORIZONTAL);
         appBar.setGravity(Gravity.CENTER_VERTICAL);
         appBar.setPadding(dp(12),dp(7),dp(12),dp(7));
-        appBar.setBackground(gradient(0xFF0B1F34,0xFF245762,0,0));
+        appBar.setBackground(gradient(0xFF071A2D,0xFF17645E,0,0));
         appBar.setElevation(dp(4));
 
         SmartIconView menu=new SmartIconView(activity,"menu",Color.WHITE,0x22FFFFFF);
@@ -410,7 +410,7 @@ public class NativeWorkspaceView extends LinearLayout {
         statusCard.setOrientation(HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
         statusCard.setPadding(dp(12),dp(6),dp(8),dp(6));
-        statusCard.setBackground(outlined(0xFFFCFDFE,16,0xFFDCE5EB));
+        statusCard.setBackground(gradient(0xFFFBFDFE,0xFFECF5F5,16,0xFFCADDE0));
         LinearLayout.LayoutParams statusCardLp=new LinearLayout.LayoutParams(-1,-2);
         statusCardLp.setMargins(dp(12),dp(8),dp(12),dp(5));
         statusCard.setElevation(dp(2));
@@ -447,7 +447,7 @@ public class NativeWorkspaceView extends LinearLayout {
         scroll.setClipToPadding(false);
         body=new LinearLayout(activity);
         body.setOrientation(VERTICAL);
-        body.setPadding(dp(18),dp(14),dp(18),dp(28));
+        body.setPadding(dp(compactUiEnabled()?13:18),dp(compactUiEnabled()?10:14),dp(compactUiEnabled()?13:18),dp(28));
         scroll.addView(body);
         LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,0,1);
         scrollLp.topMargin=dp(1);
@@ -457,7 +457,7 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.setOrientation(HORIZONTAL);
         bottomNav.setGravity(Gravity.CENTER);
         bottomNav.setPadding(dp(8),dp(5),dp(8),dp(5));
-        bottomNav.setBackground(outlined(0xFFFCFDFE,20,0xFFDCE5EB));
+        bottomNav.setBackground(gradient(0xFF091D31,0xFF183F4D,20,0xFFD4B06E));
         bottomNav.setElevation(dp(8));
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
@@ -1356,18 +1356,17 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout item=new LinearLayout(activity);
         item.setOrientation(VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(3),dp(3),dp(3),dp(2));
+        item.setPadding(dp(3),dp(4),dp(3),dp(3));
         item.setTag(page);
         String iconName="dashboard".equals(page)?"home":"notifications".equals(page)?"bell":"settings";
-        SmartIconView icon=new SmartIconView(activity,iconName,0xFF84939B,Color.TRANSPARENT);
+        SmartIconView icon=new SmartIconView(activity,iconName,0xFFC2D2DC,0x18FFFFFF);
         TextView title=new TextView(activity);
-        title.setText(label);
-        title.setTextSize(9);
-        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        title.setGravity(Gravity.CENTER);
+        title.setText(label);title.setTextSize(8.5f);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setGravity(Gravity.CENTER);
         item.addView(icon,new LinearLayout.LayoutParams(dp(25),dp(25)));
-        item.addView(title,new LinearLayout.LayoutParams(-1,dp(18)));
+        item.addView(title,new LinearLayout.LayoutParams(-1,dp(17)));
         item.setOnClickListener(v->render(page));
+        item.setHapticFeedbackEnabled(hapticsEnabled());
         return item;
     }
 
@@ -1378,8 +1377,8 @@ public class NativeWorkspaceView extends LinearLayout {
             String page=String.valueOf(child.getTag());
             boolean selected=page.equals(section)
                     ||("dashboard".equals(page)&&!"notifications".equals(section)&&!"settings".equals(section));
-            int color=selected?0xFF8C6B39:0xFF84939B;
-            child.setBackground(selected?round(0xFFF7F1E5,12):round(Color.TRANSPARENT,12));
+            int color=selected?0xFFFFDFA1:0xFFC5D5DE;
+            child.setBackground(selected?gradient(0xFF245362,0xFF176861,13,0x66E4BF79):round(0x12FFFFFF,13));
             if(child instanceof LinearLayout){
                 LinearLayout item=(LinearLayout)child;
                 for(int j=0;j<item.getChildCount();j++){
@@ -2373,6 +2372,10 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
+        cardTitle("Ultra Pro appearance & interaction");
+        addPremiumToggle("Compact workspace","Tighter spacing and denser cards across the native app. Display only; records and calculations are unchanged.","compact_ui",false);
+        addPremiumToggle("Reduced motion","Use calmer screen transitions and remove decorative entrance movement.","reduced_motion",false);
+        addPremiumToggle("Haptic touch feedback","Enable or disable tactile feedback for supported buttons and Prime Snake events.","haptics_enabled",true);
 
         cardTitle("Automatic app updates");
         addListRow("Installed app version",appVersionLabel(),"THIS PHONE");
@@ -3450,45 +3453,176 @@ public class NativeWorkspaceView extends LinearLayout {
         if(rows.length()==0)empty("No records available offline yet. Connect once to download your workspace data.");
     }
 
+    private boolean uiPreference(String key,boolean fallback) {
+        return activity.getSharedPreferences("pt_global_preferences",Context.MODE_PRIVATE).getBoolean(key,fallback);
+    }
+    private boolean compactUiEnabled(){return uiPreference("compact_ui",false);}
+    private boolean reducedMotionEnabled(){return uiPreference("reduced_motion",false);}
+    private boolean hapticsEnabled(){return uiPreference("haptics_enabled",true);}
+
+    private String sectionIcon(String page) {
+        switch(page==null?"":page){
+            case "customers": return "customer";
+            case "invoices": return "memo";
+            case "payments": return "payment";
+            case "expenses": return "expense";
+            case "products": return "product";
+            case "warehouse": return "warehouse";
+            case "suppliers": return "supplier";
+            case "reports": return "chart";
+            case "profile": return "profile";
+            case "settings": return "settings";
+            case "notifications": return "bell";
+            case "game": return "game";
+            default: return "home";
+        }
+    }
+
+    private void animatePremiumEntrance(View view) {
+        if(view==null)return;
+        if(reducedMotionEnabled()){
+            view.setAlpha(1f);view.setTranslationY(0f);return;
+        }
+        view.setAlpha(0f);view.setTranslationY(dp(7));
+        view.animate().alpha(1f).translationY(0f).setDuration(190L).start();
+    }
+
+    private void addPremiumToggle(String title,String description,String key,boolean defaultValue) {
+        LinearLayout card=new LinearLayout(activity);
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(13),dp(10),dp(13),dp(10));
+        card.setBackground(gradient(Color.WHITE,0xFFF4F8FA,15,0xFFD9E4E9));
+        LinearLayout top=new LinearLayout(activity);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading=new TextView(activity);
+        heading.setText(title);heading.setTextColor(NAVY);heading.setTextSize(12);
+        heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        CheckBox toggle=new CheckBox(activity);
+        toggle.setText("On");toggle.setTextSize(10);toggle.setTextColor(0xFF315766);
+        toggle.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF148A7E));
+        toggle.setChecked(uiPreference(key,defaultValue));
+        toggle.setContentDescription(title+" preference");
+        top.addView(toggle,new LinearLayout.LayoutParams(-2,-2));
+        card.addView(top);
+        TextView note=new TextView(activity);
+        note.setText(description);note.setTextColor(MUTED);note.setTextSize(9);
+        note.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin=dp(2);card.addView(note,noteLp);
+        toggle.setOnCheckedChangeListener((button,checked)->{
+            activity.getSharedPreferences("pt_global_preferences",Context.MODE_PRIVATE)
+                    .edit().putBoolean(key,checked).apply();
+            Toast.makeText(activity,title+(checked?" enabled.":" disabled."),Toast.LENGTH_SHORT).show();
+            render("settings");
+        });
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(7);body.addView(card,lp);
+    }
+
     private void heading(String title,String subtitle) {
+        LinearLayout hero=new LinearLayout(activity);
+        hero.setOrientation(VERTICAL);
+        hero.setPadding(dp(compactUiEnabled()?12:16),dp(compactUiEnabled()?11:15),
+                dp(compactUiEnabled()?12:16),dp(compactUiEnabled()?10:14));
+        hero.setBackground(gradient(0xFF0A2238,0xFF17655F,18,0x88D7B36D));
+        hero.setElevation(dp(4));
+
+        LinearLayout top=new LinearLayout(activity);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        SmartIconView icon=new SmartIconView(activity,sectionIcon(section),0xFFFFDFA1,0x24FFFFFF);
+        top.addView(icon,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        LinearLayout copy=new LinearLayout(activity);
+        copy.setOrientation(VERTICAL);
+        LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);
+        copyLp.leftMargin=dp(10);top.addView(copy,copyLp);
         TextView kicker=new TextView(activity);
-        kicker.setText("PRIME TRADE  /  BUSINESS WORKSPACE");
-        kicker.setTextColor(0xFF9A7337);kicker.setTextSize(8);kicker.setLetterSpacing(.14f);
-        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(-1,-2);kp.bottomMargin=dp(4);body.addView(kicker,kp);
-        TextView h=new TextView(activity);h.setText(title);h.setTextColor(NAVY);h.setTextSize(22);h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.bottomMargin=dp(4);body.addView(h,hp);
-        TextView s=new TextView(activity);s.setText(subtitle);s.setTextColor(MUTED);s.setTextSize(12);
-        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.bottomMargin=dp(14);body.addView(s,sp);
+        kicker.setText("PRIME TRADE  /  ULTRA PRO WORKSPACE");
+        kicker.setTextColor(0xFFFFDFA1);kicker.setTextSize(7.5f);
+        kicker.setLetterSpacing(.13f);kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView h=new TextView(activity);
+        h.setText(title);h.setTextColor(Color.WHITE);h.setTextSize(compactUiEnabled()?19:21);
+        h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        h.setMaxLines(2);h.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        copy.addView(kicker);copy.addView(h);top.addView(copy);hero.addView(top);
+        TextView s=new TextView(activity);
+        s.setText(subtitle);s.setTextColor(0xFFD8E7E8);s.setTextSize(10.5f);
+        s.setLineSpacing(dp(2),1f);s.setMaxLines(3);
+        LinearLayout.LayoutParams subtitleLp=new LinearLayout.LayoutParams(-1,-2);
+        subtitleLp.topMargin=dp(9);hero.addView(s,subtitleLp);
+        TextView statusChip=new TextView(activity);
+        statusChip.setText(androidOnline()?"●  ONLINE · OFFLINE-READY WORKSPACE":"●  OFFLINE MODE · LOCAL WORKSPACE");
+        statusChip.setTextColor(0xFFFFE6B4);statusChip.setTextSize(7.5f);
+        statusChip.setTypeface(Typeface.DEFAULT,Typeface.BOLD);statusChip.setLetterSpacing(.06f);
+        statusChip.setBackground(round(0x22FFFFFF,20));
+        statusChip.setPadding(dp(9),dp(5),dp(9),dp(5));
+        LinearLayout.LayoutParams chipLp=new LinearLayout.LayoutParams(-2,-2);
+        chipLp.topMargin=dp(9);hero.addView(statusChip,chipLp);
+        LinearLayout.LayoutParams heroLp=new LinearLayout.LayoutParams(-1,-2);
+        heroLp.bottomMargin=dp(compactUiEnabled()?10:15);body.addView(hero,heroLp);
+        animatePremiumEntrance(hero);
     }
 
     private void cardTitle(String text) {
-        LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
-        View accent=new View(activity);accent.setBackground(round(GOLD,3));
-        row.addView(accent,new LinearLayout.LayoutParams(dp(4),dp(19)));
-        TextView title=new TextView(activity);title.setText(text);title.setTextColor(NAVY);title.setTextSize(13);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);titleLp.leftMargin=dp(8);row.addView(title,titleLp);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);lp.bottomMargin=dp(8);body.addView(row,lp);
+        LinearLayout row=new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        SmartIconView icon=new SmartIconView(activity,metricIcon(text),0xFF8F6A35,0xFFFFF4DF);
+        row.addView(icon,new LinearLayout.LayoutParams(dp(27),dp(27)));
+        TextView title=new TextView(activity);
+        title.setText(text);title.setTextColor(NAVY);title.setTextSize(12.5f);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);
+        titleLp.leftMargin=dp(8);row.addView(title,titleLp);
+        View line=new View(activity);
+        line.setBackground(gradient(0xFFD2A65D,0x00D2A65D,2,0));
+        LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(dp(36),dp(2));
+        lineLp.leftMargin=dp(8);row.addView(line,lineLp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(compactUiEnabled()?8:12);lp.bottomMargin=dp(8);body.addView(row,lp);
     }
 
     private void metricGrid(String[][] metrics) {
         for(int i=0;i<metrics.length;i+=2){
             LinearLayout row=new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
             for(int j=i;j<Math.min(i+2,metrics.length);j++){
-                LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
-                card.setPadding(dp(13),dp(12),dp(11),dp(13));
-                card.setBackground(gradient(Color.WHITE,0xFFF7FAFC,17,0xFFDCE5EC));card.setElevation(dp(2));
-                LinearLayout top=new LinearLayout(activity);top.setGravity(Gravity.CENTER_VERTICAL);
-                TextView label=new TextView(activity);label.setText(metrics[j][0]);label.setTextColor(0xFF71818B);label.setTextSize(10);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                LinearLayout card=new LinearLayout(activity);
+                card.setOrientation(VERTICAL);
+                card.setPadding(dp(12),dp(11),dp(11),dp(12));
+                card.setBackground(gradient(Color.WHITE,0xFFF1F6F8,17,0xFFD7E2E9));
+                card.setElevation(dp(3));
+                View accent=new View(activity);
+                accent.setBackground(gradient(0xFF0C8D80,0xFFD8AE68,3,0));
+                card.addView(accent,new LinearLayout.LayoutParams(-1,dp(3)));
+                LinearLayout top=new LinearLayout(activity);
+                top.setGravity(Gravity.CENTER_VERTICAL);
+                TextView label=new TextView(activity);
+                label.setText(metrics[j][0]);label.setTextColor(0xFF667C89);
+                label.setTextSize(9);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 top.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-                SmartIconView icon=new SmartIconView(activity,metricIcon(metrics[j][0]),0xFF976F32,0xFFFFF6E4);
-                top.addView(icon,new LinearLayout.LayoutParams(dp(31),dp(31)));
-                card.addView(top);
-                TextView value=new TextView(activity);value.setText(metrics[j][1]);value.setTextColor(NAVY);value.setTextSize(18);value.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-                LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,-2);vlp.topMargin=dp(9);card.addView(value,vlp);
-                LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);if(j>i)clp.leftMargin=dp(8);row.addView(card,clp);
+                SmartIconView icon=new SmartIconView(activity,metricIcon(metrics[j][0]),0xFF956D31,0xFFFFF3DC);
+                top.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));
+                LinearLayout.LayoutParams topLp=new LinearLayout.LayoutParams(-1,-2);
+                topLp.topMargin=dp(7);card.addView(top,topLp);
+                TextView value=new TextView(activity);
+                value.setText(metrics[j][1]);value.setTextColor(NAVY);
+                value.setTextSize(compactUiEnabled()?16:18);
+                value.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+                value.setMaxLines(2);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams valueLp=new LinearLayout.LayoutParams(-1,-2);
+                valueLp.topMargin=dp(8);card.addView(value,valueLp);
+                TextView foot=new TextView(activity);
+                foot.setText("WORKSPACE SNAPSHOT");foot.setTextColor(0xFF8A9AA4);
+                foot.setTextSize(7);foot.setLetterSpacing(.10f);
+                LinearLayout.LayoutParams footLp=new LinearLayout.LayoutParams(-1,-2);
+                footLp.topMargin=dp(4);card.addView(foot,footLp);
+                LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);
+                if(j>i)clp.leftMargin=dp(8);row.addView(card,clp);
+                animatePremiumEntrance(card);
             }
-            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);rlp.bottomMargin=dp(9);body.addView(row,rlp);
+            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);
+            rlp.bottomMargin=dp(9);body.addView(row,rlp);
         }
     }
 
@@ -3583,9 +3717,20 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void empty(String message) {
-        TextView text=new TextView(activity);text.setText(message);text.setTextColor(0xFF7F725C);text.setTextSize(11);text.setGravity(Gravity.CENTER);
-        text.setPadding(dp(18),dp(20),dp(18),dp(20));text.setBackground(outlined(0xFFFBF7EE,13,0xFFEADFC9));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);body.addView(text,lp);
+        LinearLayout card=new LinearLayout(activity);
+        card.setOrientation(VERTICAL);card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(18),dp(21),dp(18),dp(21));
+        card.setBackground(gradient(0xFFFAFCFD,0xFFF0F6F7,16,0xFFD8E5E8));
+        SmartIconView icon=new SmartIconView(activity,"report",0xFF8B6B38,0xFFFFF3DB);
+        card.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        TextView text=new TextView(activity);
+        text.setText(message);text.setTextColor(0xFF6F7F8B);text.setTextSize(10.5f);
+        text.setGravity(Gravity.CENTER);text.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(-1,-2);
+        textLp.topMargin=dp(9);card.addView(text,textLp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(8);body.addView(card,lp);
+        animatePremiumEntrance(card);
     }
 
     private String pendingLabel(JSONObject row) {
@@ -3638,47 +3783,59 @@ public class NativeWorkspaceView extends LinearLayout {
     private String number(double value){return String.format(java.util.Locale.US,"%,.3f",value).replaceAll("\\.?0+$","");}
 
     private Button primaryButton(String label){
-        Button b=actionButton(label);b.setTextColor(NAVY);b.setTextSize(12);
-        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        b.setBackground(gradient(0xFFE8C985,0xFFD2A357,15,0xFFF0DCAF));
-        b.setElevation(dp(2));b.setPadding(dp(14),0,dp(14),0);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(49));lp.bottomMargin=dp(9);b.setLayoutParams(lp);return b;
+        Button b=actionButton(label);
+        b.setTextColor(Color.WHITE);b.setTextSize(12);
+        b.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        b.setBackground(gradient(0xFF103849,0xFF167365,15,0xFFD6B16B));
+        b.setElevation(dp(3));b.setPadding(dp(14),0,dp(14),0);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(compactUiEnabled()?44:49));
+        lp.bottomMargin=dp(9);b.setLayoutParams(lp);return b;
     }
     private Button actionButton(String label){
-        Button b=new Button(activity);b.setText(label);b.setTextSize(11);b.setAllCaps(false);
-        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setTextColor(NAVY);
-        b.setBackground(outlined(Color.WHITE,14,0xFFDCE5EC));b.setElevation(dp(2));
-        b.setPadding(dp(8),0,dp(8),0);return b;
+        Button b=new Button(activity);b.setText(label);b.setTextSize(10.5f);b.setAllCaps(false);
+        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setTextColor(0xFF244252);
+        b.setBackground(gradient(0xFFFFFBF2,0xFFF0E2C5,14,0xFFE4D0A7));
+        b.setElevation(dp(2));b.setPadding(dp(9),0,dp(9),0);
+        b.setHapticFeedbackEnabled(hapticsEnabled());
+        return b;
     }
     private Button smallButton(String label){
         Button b=actionButton(label);b.setTextSize(10);b.setTextColor(0xFF70552D);
         b.setBackground(outlined(0xFFFFF7E9,13,0xFFE9D8B8));return b;
     }
+
     private LinearLayout formBox(){
         LinearLayout box=new LinearLayout(activity);
         box.setOrientation(VERTICAL);
-        box.setPadding(dp(5),dp(4),dp(5),dp(4));
+        box.setPadding(dp(compactUiEnabled()?9:12),dp(compactUiEnabled()?7:10),
+                dp(compactUiEnabled()?9:12),dp(compactUiEnabled()?7:10));
+        box.setBackground(gradient(0xFFFDFEFE,0xFFF3F7F9,16,0xFFD9E4EA));
+        box.setElevation(dp(1));
         return box;
     }
+
     private EditText field(LinearLayout box,String hint,int inputType){
         EditText edit=new EditText(activity);
         edit.setSingleLine(true);
-        edit.setTextSize(13);
+        edit.setTextSize(compactUiEnabled()?12:13);
         edit.setTextColor(NAVY);
-        edit.setHintTextColor(0xFF8B99A6);
+        edit.setHintTextColor(0xFF8496A2);
         edit.setHint(hint);
         edit.setInputType(inputType);
         edit.setPadding(dp(13),0,dp(13),0);
-        edit.setBackground(outlined(Color.WHITE,14,0xFFD7E1EA));
-        edit.setMinHeight(dp(51));
+        edit.setBackground(outlined(0xFFFCFEFF,14,0xFFD1DEE6));
+        edit.setMinHeight(dp(compactUiEnabled()?46:51));
         edit.setSelectAllOnFocus(false);
-        edit.setOnFocusChangeListener((view,focused)->edit.setBackground(outlined(
-                focused?0xFFFFFCF5:0xFFFBFCFE,12,focused?0xFFC6A36B:0xFFDDE5ED)));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(50));
-        lp.bottomMargin=dp(8);
-        box.addView(edit,lp);
+        edit.setOnFocusChangeListener((view,focused)->{
+            edit.setBackground(outlined(focused?0xFFF2FAF8:0xFFFCFEFF,12,
+                    focused?0xFF188B7D:0xFFD1DEE6));
+            view.setElevation(focused?dp(1):0f);
+        });
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(compactUiEnabled()?46:50));
+        lp.bottomMargin=dp(8);box.addView(edit,lp);
         return edit;
     }
+
     private void showForm(String title,LinearLayout form,String action,Runnable save) {
         LinearLayout shell=new LinearLayout(activity);
         shell.setOrientation(VERTICAL);
