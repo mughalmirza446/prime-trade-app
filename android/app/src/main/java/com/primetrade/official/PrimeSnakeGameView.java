@@ -740,32 +740,62 @@ public final class PrimeSnakeGameView extends LinearLayout {
         private float boardTop;
         private final RectF boardRect = new RectF();
         private final RectF segmentRect = new RectF();
+        private final RectF highlightRect = new RectF();
+        private final RectF foodRect = new RectF();
 
         BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
         void setOnDirection(DirectionListener value) { listener = value; }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float size = Math.min(getWidth(), getHeight()) - dp(4);
+            float size = Math.max(0f, Math.min(getWidth(), getHeight()) - dp(8));
+            if (size <= 0f) return;
             cellSize = size / 18f;
             boardLeft = (getWidth() - size) / 2f;
             boardTop = (getHeight() - size) / 2f;
             boardRect.set(boardLeft, boardTop, boardLeft + size, boardTop + size);
+
+            // Deep arcade cabinet: a soft shadow, layered midnight-blue enamel and a fine gold rim.
             paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new LinearGradient(boardRect.left,boardRect.top,boardRect.right,boardRect.bottom,
-                    new int[]{0xFF081B2B,0xFF143F4D,0xFF0B2639},null,Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
+            paint.setShader(null);
+            paint.setColor(0x65000000);
+            canvas.drawRoundRect(boardRect.left, boardRect.top + dp(4), boardRect.right,
+                    boardRect.bottom + dp(4), dp(22), dp(22), paint);
+            paint.setShader(new LinearGradient(boardRect.left, boardRect.top, boardRect.right,
+                    boardRect.bottom, new int[]{0xFF061723, 0xFF10394A, 0xFF0A2638, 0xFF061B2A},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(boardRect, dp(21), dp(21), paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(0xFFB98D4E);
-            canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
-            paint.setStyle(Paint.Style.FILL);
+            paint.setStrokeWidth(dp(1.4f));
+            paint.setColor(0xFFD0A65D);
+            canvas.drawRoundRect(boardRect, dp(21), dp(21), paint);
+            paint.setStrokeWidth(dp(.7f));
+            paint.setColor(0x667FE6C0);
+            canvas.drawRoundRect(boardRect.left + dp(3), boardRect.top + dp(3),
+                    boardRect.right - dp(3), boardRect.bottom - dp(3), dp(18), dp(18), paint);
+
             canvas.save();
-            canvas.clipRect(boardRect);
-            paint.setColor(0xFF254657);
-            paint.setStrokeWidth(dp(0.7f));
+            canvas.clipRect(boardRect.left + dp(2), boardRect.top + dp(2),
+                    boardRect.right - dp(2), boardRect.bottom - dp(2));
+
+            // Subtle alternating floor tiles keep the 18 x 18 board readable without visual noise.
+            paint.setStyle(Paint.Style.FILL);
+            for (int row = 0; row < 18; row++) {
+                for (int col = 0; col < 18; col++) {
+                    if (((row + col) & 1) == 0) {
+                        float left = boardLeft + col * cellSize;
+                        float top = boardTop + row * cellSize;
+                        paint.setColor(0x0C8EDCC5);
+                        canvas.drawRect(left, top, left + cellSize, top + cellSize, paint);
+                    }
+                }
+            }
+
+            // Precise grid and a quiet inset border.
             paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(.65f));
+            paint.setColor(0x302B8190);
             for (int i = 1; i < 18; i++) {
                 float x = boardLeft + i * cellSize;
                 float y = boardTop + i * cellSize;
@@ -774,67 +804,141 @@ public final class PrimeSnakeGameView extends LinearLayout {
             }
             paint.setStyle(Paint.Style.FILL);
 
+            // Obstacles: raised teal metal blocks with a warm bevel and a darker lower edge.
             for (Cell obstacle : engine.obstacles()) {
-                float inset = cellSize * .13f;
+                float inset = cellSize * .12f;
                 float left = boardLeft + obstacle.x * cellSize + inset;
                 float top = boardTop + obstacle.y * cellSize + inset;
                 segmentRect.set(left, top, left + cellSize - inset * 2, top + cellSize - inset * 2);
-                paint.setColor(0xFF31546A);
-                canvas.drawRoundRect(segmentRect, cellSize * .18f, cellSize * .18f, paint);
-                paint.setColor(0xFFD8B16C);
-                paint.setStrokeWidth(dp(1));
+                paint.setShader(null);
+                paint.setColor(0x70000000);
+                canvas.drawRoundRect(segmentRect.left, segmentRect.top + dp(1.5f),
+                        segmentRect.right, segmentRect.bottom + dp(1.5f),
+                        cellSize * .20f, cellSize * .20f, paint);
+                paint.setShader(new LinearGradient(left, top, left, segmentRect.bottom,
+                        new int[]{0xFF6A8790, 0xFF315566, 0xFF19394B}, null, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(segmentRect, cellSize * .20f, cellSize * .20f, paint);
+                paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE);
-                canvas.drawRoundRect(segmentRect, cellSize * .18f, cellSize * .18f, paint);
+                paint.setStrokeWidth(dp(.9f));
+                paint.setColor(0xFFD7B36D);
+                canvas.drawRoundRect(segmentRect, cellSize * .20f, cellSize * .20f, paint);
+                paint.setStrokeWidth(dp(.7f));
+                paint.setColor(0xFFB9D5D3);
+                canvas.drawLine(segmentRect.left + cellSize * .12f, segmentRect.top + dp(1.5f),
+                        segmentRect.right - cellSize * .12f, segmentRect.top + dp(1.5f), paint);
                 paint.setStyle(Paint.Style.FILL);
             }
 
+            // Food: a polished ruby fruit, stem, leaf and a layered glow.
             Cell food = engine.food();
             if (food != null) {
                 float cx = boardLeft + (food.x + .5f) * cellSize;
                 float cy = boardTop + (food.y + .5f) * cellSize;
-                paint.setColor(0x44FF7468);
-                canvas.drawCircle(cx,cy,cellSize*.68f,paint);
-                paint.setColor(0xFFFF6E62);
-                canvas.drawCircle(cx, cy, cellSize * .34f, paint);
-                paint.setColor(Color.WHITE);
-                canvas.drawCircle(cx-cellSize*.10f,cy-cellSize*.10f,cellSize*.07f,paint);
-                paint.setColor(0xFF8EDB8E);
-                canvas.drawOval(cx, cy - cellSize * .48f, cx + cellSize * .18f,
-                        cy - cellSize * .20f, paint);
+                paint.setShader(null);
+                paint.setColor(0x22FF725F);
+                canvas.drawCircle(cx, cy, cellSize * .72f, paint);
+                paint.setColor(0x38FF725F);
+                canvas.drawCircle(cx, cy, cellSize * .54f, paint);
+                foodRect.set(cx - cellSize * .34f, cy - cellSize * .29f,
+                        cx + cellSize * .34f, cy + cellSize * .34f);
+                paint.setShader(new LinearGradient(foodRect.left, foodRect.top, foodRect.right,
+                        foodRect.bottom, new int[]{0xFFFFA18C, 0xFFE94C54, 0xFFA91F3A},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawOval(foodRect, paint);
+                paint.setShader(null);
+                paint.setColor(0xFFFFD6C8);
+                canvas.drawOval(cx - cellSize * .20f, cy - cellSize * .17f,
+                        cx - cellSize * .06f, cy + cellSize * .06f, paint);
+                paint.setColor(0xFF7B4A32);
+                paint.setStrokeWidth(dp(1.6f));
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                canvas.drawLine(cx + cellSize * .01f, cy - cellSize * .27f,
+                        cx + cellSize * .07f, cy - cellSize * .47f, paint);
+                paint.setColor(0xFF80D99A);
+                canvas.drawOval(cx + cellSize * .03f, cy - cellSize * .48f,
+                        cx + cellSize * .30f, cy - cellSize * .30f, paint);
             }
 
+            // Smooth, layered body segments. The head receives the strongest gold highlight.
             List<Cell> snake = engine.snake();
             for (int i = snake.size() - 1; i >= 0; i--) {
                 Cell part = snake.get(i);
-                float inset = i == 0 ? cellSize * .06f : cellSize * .12f;
+                float inset = i == 0 ? cellSize * .055f : cellSize * .115f;
                 float left = boardLeft + part.x * cellSize + inset;
                 float top = boardTop + part.y * cellSize + inset;
                 segmentRect.set(left, top, left + cellSize - inset * 2, top + cellSize - inset * 2);
-                if(i==0){
-                    paint.setColor(0x55FFD27A);
-                    canvas.drawCircle(segmentRect.centerX(),segmentRect.centerY(),cellSize*.66f,paint);
-                }
-                paint.setColor(i == 0 ? GOLD : i < 3 ? 0xFF56E69B : GREEN);
-                canvas.drawRoundRect(segmentRect, cellSize * .24f, cellSize * .24f, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dp(.8f));
-                paint.setColor(i==0?0xFFFFF0C8:0xFF9CF0C3);
-                canvas.drawRoundRect(segmentRect,cellSize*.24f,cellSize*.24f,paint);
+                float radius = cellSize * (i == 0 ? .29f : .25f);
+
+                paint.setShader(null);
                 paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0x65000000);
+                canvas.drawRoundRect(segmentRect.left, segmentRect.top + dp(1.6f),
+                        segmentRect.right, segmentRect.bottom + dp(1.6f), radius, radius, paint);
+
                 if (i == 0) {
-                    paint.setColor(0xFF18333D);
-                    float eye = cellSize * .058f;
-                    float ex1=segmentRect.centerX(),ey1=segmentRect.centerY(),ex2=ex1,ey2=ey1;
-                    switch(engine.direction()){
-                        case RIGHT: ex1+=cellSize*.17f;ex2=ex1;ey1-=cellSize*.14f;ey2+=cellSize*.14f;break;
-                        case LEFT: ex1-=cellSize*.17f;ex2=ex1;ey1-=cellSize*.14f;ey2+=cellSize*.14f;break;
-                        case UP: ey1-=cellSize*.17f;ey2=ey1;ex1-=cellSize*.14f;ex2+=cellSize*.14f;break;
-                        case DOWN: ey1+=cellSize*.17f;ey2=ey1;ex1-=cellSize*.14f;ex2+=cellSize*.14f;break;
+                    paint.setColor(0x44FFD27A);
+                    canvas.drawCircle(segmentRect.centerX(), segmentRect.centerY(), cellSize * .67f, paint);
+                    paint.setShader(new LinearGradient(segmentRect.left, segmentRect.top,
+                            segmentRect.right, segmentRect.bottom,
+                            new int[]{0xFFFFF0B6, 0xFFFFD16C, 0xFFB8782E},
+                            null, Shader.TileMode.CLAMP));
+                } else {
+                    int topColor = i < 3 ? 0xFF9AF4C6 : 0xFF54DDA7;
+                    int midColor = i < 3 ? 0xFF38C98B : 0xFF15996F;
+                    int bottomColor = i < 3 ? 0xFF168D68 : 0xFF08614F;
+                    paint.setShader(new LinearGradient(segmentRect.left, segmentRect.top,
+                            segmentRect.left, segmentRect.bottom,
+                            new int[]{topColor, midColor, bottomColor}, null, Shader.TileMode.CLAMP));
+                }
+                canvas.drawRoundRect(segmentRect, radius, radius, paint);
+                paint.setShader(null);
+
+                // Thin reflective top edge and darker lower edge create a rounded 3D finish.
+                highlightRect.set(segmentRect.left + cellSize * .10f,
+                        segmentRect.top + cellSize * .08f,
+                        segmentRect.right - cellSize * .10f,
+                        segmentRect.top + cellSize * .22f);
+                paint.setColor(i == 0 ? 0xBFFFFFF0 : 0x667CFFD0);
+                canvas.drawRoundRect(highlightRect, cellSize * .07f, cellSize * .07f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(.75f));
+                paint.setColor(i == 0 ? 0xFFFFF4D6 : 0x889AF5CD);
+                canvas.drawRoundRect(segmentRect, radius, radius, paint);
+                paint.setStyle(Paint.Style.FILL);
+
+                if (i == 0) {
+                    float eyeRadius = cellSize * .075f;
+                    float ex1 = segmentRect.centerX(), ey1 = segmentRect.centerY();
+                    float ex2 = ex1, ey2 = ey1;
+                    switch (engine.direction()) {
+                        case RIGHT:
+                            ex1 += cellSize * .17f; ex2 = ex1;
+                            ey1 -= cellSize * .14f; ey2 += cellSize * .14f; break;
+                        case LEFT:
+                            ex1 -= cellSize * .17f; ex2 = ex1;
+                            ey1 -= cellSize * .14f; ey2 += cellSize * .14f; break;
+                        case UP:
+                            ey1 -= cellSize * .17f; ey2 = ey1;
+                            ex1 -= cellSize * .14f; ex2 += cellSize * .14f; break;
+                        case DOWN:
+                            ey1 += cellSize * .17f; ey2 = ey1;
+                            ex1 -= cellSize * .14f; ex2 += cellSize * .14f; break;
                     }
-                    canvas.drawCircle(ex1,ey1,eye,paint);
-                    canvas.drawCircle(ex2,ey2,eye,paint);
+                    paint.setColor(0xFFFFF8E8);
+                    canvas.drawCircle(ex1, ey1, eyeRadius, paint);
+                    canvas.drawCircle(ex2, ey2, eyeRadius, paint);
+                    paint.setColor(0xFF173B35);
+                    canvas.drawCircle(ex1, ey1, eyeRadius * .55f, paint);
+                    canvas.drawCircle(ex2, ey2, eyeRadius * .55f, paint);
+                    paint.setColor(Color.WHITE);
+                    canvas.drawCircle(ex1 - eyeRadius * .15f, ey1 - eyeRadius * .18f,
+                            eyeRadius * .19f, paint);
+                    canvas.drawCircle(ex2 - eyeRadius * .15f, ey2 - eyeRadius * .18f,
+                            eyeRadius * .19f, paint);
                 }
             }
+
             if (!running) drawOverlay(canvas, !started ? "READY" :
                     engine.isVictory() ? "CHAMPION" :
                     engine.isGameOver() ? "GAME OVER" : "PAUSED",
@@ -845,20 +949,33 @@ public final class PrimeSnakeGameView extends LinearLayout {
         }
 
         private void drawOverlay(Canvas canvas, String title, String subtitle) {
-            paint.setColor(0xD8071A29);
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            paint.setTextSize(dp(24));
-            paint.setColor(Color.WHITE);
             float centerX = boardRect.centerX();
             float centerY = boardRect.centerY();
-            canvas.drawText(title, centerX, centerY, paint);
-            paint.setTypeface(Typeface.DEFAULT);
-            paint.setTextSize(dp(11));
-            paint.setColor(0xFFE5EDF5);
-            canvas.drawText(subtitle, centerX, centerY + dp(24), paint);
+            float boxWidth = boardRect.width() * .82f;
+            float boxHeight = dp(104);
+            float left = centerX - boxWidth / 2f;
+            float top = centerY - boxHeight / 2f;
+            paint.setShader(new LinearGradient(left, top, left, top + boxHeight,
+                    new int[]{0xF20B2936, 0xF2091A29}, null, Shader.TileMode.CLAMP));
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight,
+                    dp(17), dp(17), paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1.2f));
+            paint.setColor(0xFFD5AE67);
+            canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight,
+                    dp(17), dp(17), paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            paint.setTextSize(dp(25));
+            paint.setColor(0xFFFFE3A4);
+            canvas.drawText(title, centerX, centerY - dp(4), paint);
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            paint.setTextSize(dp(10));
+            paint.setColor(0xFFE4F1EC);
+            canvas.drawText(subtitle, centerX, centerY + dp(21), paint);
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
