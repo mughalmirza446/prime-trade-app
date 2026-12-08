@@ -259,13 +259,7 @@ jobs:
           test -s "$RELEASE_APK"
           APK_SHA256=$(sha256sum "$RELEASE_APK" | awk '{print $1}')
           TAG="v$VERSION_NAME"
-          NOTES="PRIME TRADE Official Android update $VERSION_NAME.
-
-PT_PACKAGE=com.primetrade.official
-PT_VERSION_CODE=$VERSION_CODE
-PT_VERSION_NAME=$VERSION_NAME
-PT_RELEASE_NOTES=Official PRIME TRADE Android release with in-app update support.
-PT_APK_SHA256=$APK_SHA256"
+          NOTES=$(printf 'PRIME TRADE Official Android update %s.\\n\\nPT_PACKAGE=com.primetrade.official\\nPT_VERSION_CODE=%s\\nPT_VERSION_NAME=%s\\nPT_RELEASE_NOTES=Official PRIME TRADE Android release with in-app update support.\\nPT_APK_SHA256=%s' "$VERSION_NAME" "$VERSION_CODE" "$VERSION_NAME" "$APK_SHA256")
           gh release create "$TAG" "$RELEASE_APK#PRIME_TRADE_Official_$VERSION_NAME.apk" --target "$(git rev-parse HEAD)" --title "PRIME TRADE Official Android $VERSION_NAME" --notes "$NOTES"
           echo "Published signed PRIME TRADE $VERSION_NAME release."
 
