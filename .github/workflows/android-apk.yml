@@ -253,8 +253,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          VERSION_CODE=$(sed -n 's/^[[:space:]]*versionCode = \\([0-9][0-9]*\\)$/\\1/p' android/app/build.gradle.kts | head -n 1)
-          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName = "\\([^"]*\\)"$/\\1/p' android/app/build.gradle.kts | head -n 1)
+          VERSION_CODE=$(grep -m1 'versionCode = ' android/app/build.gradle.kts | awk '{print $3}')
+          VERSION_NAME=$(grep -m1 'versionName = ' android/app/build.gradle.kts | cut -d '"' -f 2)
           test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
           RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$RELEASE_APK"

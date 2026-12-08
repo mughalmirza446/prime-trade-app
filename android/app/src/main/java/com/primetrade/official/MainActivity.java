@@ -721,6 +721,7 @@ public class MainActivity extends FragmentActivity {
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
+        resumePendingAppUpdatePermission();
     }
 
     private void showNativeWorkspace(){

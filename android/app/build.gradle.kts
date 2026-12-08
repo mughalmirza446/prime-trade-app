@@ -34,7 +34,7 @@ android {
         buildConfigField("String", "PT_ADS_APP_ID", "\"\"")
         buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"\"")
     }
-    buildTypes {    signingConfigs {
+    signingConfigs {
         create("stableRelease") {
             if (stableReleaseSigningConfigured) {
                 storeFile = file(releaseKeyStorePath!!)
@@ -44,7 +44,7 @@ android {
             }
         }
     }
-    
+    buildTypes {
         debug {
             applicationIdSuffix = ".v144"
             versionNameSuffix = "-test"
