@@ -3531,7 +3531,9 @@ public class NativeWorkspaceView extends LinearLayout {
         });
     }
 
-    private void scanBarcode(EditText target) {
+    private void scanBarcode(EditText target) { scanBarcode(target,null); }
+
+    private void scanBarcode(EditText target,Runnable afterScan) {
         GmsBarcodeScannerOptions options=new GmsBarcodeScannerOptions.Builder()
                 .setBarcodeFormats(
                         Barcode.FORMAT_EAN_13,Barcode.FORMAT_EAN_8,
@@ -3547,17 +3549,17 @@ public class NativeWorkspaceView extends LinearLayout {
         installer.areModulesAvailable(scanner)
                 .addOnSuccessListener(availability->{
                     if(availability.areModulesAvailable()){
-                        launchBarcodeScanner(scanner,target);
+                        launchBarcodeScanner(scanner,target,afterScan);
                     }else if(!androidOnline()){
                         Toast.makeText(activity,"The barcode scanner is not installed yet. Connect once to install it; after that, scanning can also work offline.",Toast.LENGTH_LONG).show();
                     }else{
-                        installBarcodeScannerModule(installer,scanner,target);
+                        installBarcodeScannerModule(installer,scanner,target,afterScan);
                     }
                 })
                 .addOnFailureListener(error->showBarcodeScannerSetupHelp(error));
     }
 
-    private void installBarcodeScannerModule(ModuleInstallClient installer,GmsBarcodeScanner scanner,EditText target) {
+    private void installBarcodeScannerModule(ModuleInstallClient installer,GmsBarcodeScanner scanner,EditText target,Runnable afterScan) {
         TextView progressText=new TextView(activity);
         progressText.setText("Preparing the secure barcode scanner through Google Play services…");
         progressText.setTextColor(NAVY);
@@ -3636,7 +3638,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 });
     }
 
-    private void launchBarcodeScanner(GmsBarcodeScanner scanner,EditText target) {
+    private void launchBarcodeScanner(GmsBarcodeScanner scanner,EditText target,Runnable afterScan) {
         try{
             scanner.startScan()
                     .addOnSuccessListener(result->{
@@ -3644,7 +3646,8 @@ public class NativeWorkspaceView extends LinearLayout {
                         if(value!=null&&!value.trim().isEmpty()){
                             target.setText(value.trim());
                             target.setSelection(target.getText().length());
-                            Toast.makeText(activity,"Barcode / QR captured.",Toast.LENGTH_SHORT).show();
+                            if(afterScan!=null)target.post(afterScan);
+                            else Toast.makeText(activity,"Barcode / QR captured.",Toast.LENGTH_SHORT).show();
                         }else{
                             Toast.makeText(activity,"No readable value was found in this code. Try better light and keep the full code inside the frame.",Toast.LENGTH_LONG).show();
                         }
@@ -3854,6 +3857,45 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);host.addView(card,lp);lines.add(input);
     }
 
+    private boolean addInvoiceProductByLookup(String query,List<JSONObject> products,LinearLayout host,List<InvoiceLineInput> lines){
+        String q=query==null?"":query.trim().toLowerCase(Locale.ROOT);
+        if(q.isEmpty()){Toast.makeText(activity,"Scan a barcode or enter a product name / SKU.",Toast.LENGTH_SHORT).show();return false;}
+        List<Integer> matches=new ArrayList<>();
+        for(int i=0;i<products.size();i++){
+            JSONObject p=products.get(i);
+            if(q.equals(p.optString("barcode","").trim().toLowerCase(Locale.ROOT))||q.equals(p.optString("sku","").trim().toLowerCase(Locale.ROOT)))matches.add(i);
+        }
+        if(matches.isEmpty())for(int i=0;i<products.size();i++)if(q.equals(products.get(i).optString("name","").trim().toLowerCase(Locale.ROOT)))matches.add(i);
+        if(matches.isEmpty())for(int i=0;i<products.size();i++){
+            JSONObject p=products.get(i);
+            if(p.optString("name","").toLowerCase(Locale.ROOT).contains(q)||p.optString("sku","").toLowerCase(Locale.ROOT).contains(q)||p.optString("barcode","").toLowerCase(Locale.ROOT).contains(q))matches.add(i);
+        }
+        if(matches.size()!=1){
+            Toast.makeText(activity,matches.isEmpty()?"No product matched. Add it to Products first.":"Multiple products matched. Enter the exact barcode or SKU.",Toast.LENGTH_LONG).show();
+            return false;
+        }
+        int productIndex=matches.get(0);JSONObject product=products.get(productIndex);
+        double available=availableStock(product);
+        if(available<=0){Toast.makeText(activity,product.optString("name")+" has no available stock.",Toast.LENGTH_LONG).show();return false;}
+        double requested=0;InvoiceLineInput existing=null;
+        for(InvoiceLineInput line:lines){
+            if(line.product.getSelectedItemPosition()==productIndex+1){requested+=decimal(line.quantity);if(existing==null)existing=line;}
+        }
+        if(requested+1d>available+0.000001d){
+            Toast.makeText(activity,"Stock limit reached for "+product.optString("name")+". Available: "+number(available)+".",Toast.LENGTH_LONG).show();
+            return false;
+        }
+        if(existing!=null){existing.quantity.setText(number(requested+1d));}
+        else{
+            InvoiceLineInput target=null;
+            for(InvoiceLineInput line:lines)if(line.product.getSelectedItemPosition()==0&&text(line.customName).isEmpty()&&text(line.rate).isEmpty()){target=line;break;}
+            if(target==null){addInvoiceLine(host,products,lines);target=lines.get(lines.size()-1);}
+            target.product.setSelection(productIndex+1);
+        }
+        Toast.makeText(activity,product.optString("name")+(existing!=null?" · quantity increased":" added to cash memo"),Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
     private void addInvoiceLine(LinearLayout host,List<JSONObject> products,List<InvoiceLineInput> lines){
         if(lines.size()>=100){
             Toast.makeText(activity,"An invoice can contain up to 100 items.",Toast.LENGTH_LONG).show();
@@ -3944,6 +3986,14 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams sectionLp=new LinearLayout.LayoutParams(-1,-2);sectionLp.topMargin=dp(12);sectionLp.bottomMargin=dp(6);box.addView(sectionTitle,sectionLp);
         LinearLayout lineHost=new LinearLayout(activity);lineHost.setOrientation(VERTICAL);box.addView(lineHost);
         List<InvoiceLineInput> lines=new ArrayList<>();
+        EditText quickLookup=field(box,"Scan barcode or enter product name / SKU",InputType.TYPE_CLASS_TEXT);
+        quickLookup.setSingleLine(true);
+        Button quickAdd=actionButton("Add product to cart");
+        box.addView(quickAdd,new LinearLayout.LayoutParams(-1,dp(42)));
+        Button quickScan=actionButton("Scan barcode / QR and add");
+        LinearLayout.LayoutParams quickScanLp=new LinearLayout.LayoutParams(-1,dp(42));quickScanLp.topMargin=dp(5);box.addView(quickScan,quickScanLp);
+        quickAdd.setOnClickListener(v->{if(addInvoiceProductByLookup(text(quickLookup),products,lineHost,lines))quickLookup.setText("");});
+        quickScan.setOnClickListener(v->scanBarcode(quickLookup,()->{if(addInvoiceProductByLookup(text(quickLookup),products,lineHost,lines))quickLookup.setText("");}));
         addInvoiceLine(lineHost,products,lines);
         Button addItem=actionButton("＋  Add another item");
         box.addView(addItem,new LinearLayout.LayoutParams(-1,dp(44)));
