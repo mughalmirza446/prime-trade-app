@@ -9,7 +9,6 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.Signature;
 import android.os.Environment;
-import android.provider.Settings;
 import java.io.File;
 import java.security.MessageDigest;
 import android.app.AlertDialog;
@@ -61,7 +60,6 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
 import androidx.fragment.app.FragmentActivity;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
@@ -119,7 +117,6 @@ public class MainActivity extends FragmentActivity {
     private long backgroundedAtElapsed=0L;
     private AppUpdateManager.UpdateInfo latestAppUpdate;
     private boolean appUpdateCheckRunning=false;
-    private boolean pendingAppUpdatePermission=false;
     private long appUpdateDownloadId=-1L;
     private DownloadManager appDownloadManager;
     private BroadcastReceiver appUpdateReceiver;
@@ -724,7 +721,6 @@ public class MainActivity extends FragmentActivity {
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
-        resumePendingAppUpdatePermission();
     }
 
     private void showNativeWorkspace(){
@@ -1203,7 +1199,6 @@ public class MainActivity extends FragmentActivity {
             if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
         }
-        resumePendingAppUpdatePermission();
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
@@ -1267,30 +1262,6 @@ public class MainActivity extends FragmentActivity {
             Toast.makeText(this,"Connect to the internet before downloading the PRIME TRADE update.",Toast.LENGTH_LONG).show();
             return;
         }
-        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-            pendingAppUpdatePermission=true;
-            try{
-                Intent settings=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:"+getPackageName()));
-                startActivity(settings);
-                Toast.makeText(this,"Allow this app to install the update, then return to PRIME TRADE.",Toast.LENGTH_LONG).show();
-            }catch(Exception error){
-                pendingAppUpdatePermission=false;
-                Toast.makeText(this,"Android could not open the install-permission screen.",Toast.LENGTH_LONG).show();
-            }
-            return;
-        }
-        beginAppUpdateDownload();
-    }
-
-    private void resumePendingAppUpdatePermission(){
-        if(!pendingAppUpdatePermission||locked)return;
-        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-            pendingAppUpdatePermission=false;
-            Toast.makeText(this,"Install permission was not enabled. PRIME TRADE has not been updated.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        pendingAppUpdatePermission=false;
         beginAppUpdateDownload();
     }
 
@@ -1345,7 +1316,9 @@ public class MainActivity extends FragmentActivity {
             File folder=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             File apk=folder==null?null:new File(folder,"prime-trade-update.apk");
             if(apk==null||!apk.isFile()||apk.length()<1024)throw new IllegalStateException("Downloaded update file is missing or incomplete.");
-            int flags=PackageManager.GET_SIGNATURES;
+            int flags=Build.VERSION.SDK_INT>=28
+                    ?PackageManager.GET_SIGNING_CERTIFICATES
+                    :PackageManager.GET_SIGNATURES;
             PackageInfo archive=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),flags);
             PackageInfo installed=getPackageManager().getPackageInfo(getPackageName(),flags);
             if(archive==null||!getPackageName().equals(archive.packageName)){
@@ -1357,15 +1330,14 @@ public class MainActivity extends FragmentActivity {
             String currentSigner=firstSignerSha256(installed);
             String newSigner=firstSignerSha256(archive);
             if(currentSigner.isEmpty()||!currentSigner.equals(newSigner)){
-                throw new IllegalStateException("The APK signing certificate does not match this installation. The app was not replaced.");
+                throw new IllegalStateException("The APK signing certificate does not match this installation. The downloaded file was rejected.");
             }
-            Uri apkUri=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",apk);
-            Intent install=new Intent(Intent.ACTION_VIEW);
-            install.setDataAndType(apkUri,"application/vnd.android.package-archive");
-            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(install);
+            appUpdateDownloadId=-1L;
+            Toast.makeText(this,"PRIME TRADE update downloaded and verified. Tap the Android Downloads notification to install it; Android will ask for your final confirmation.",Toast.LENGTH_LONG).show();
         }catch(Exception error){
-            Toast.makeText(this,"PRIME TRADE update was not installed: "+(error.getMessage()==null?"unknown error":error.getMessage()),Toast.LENGTH_LONG).show();
+            if(appDownloadManager!=null&&downloadId>0)appDownloadManager.remove(downloadId);
+            appUpdateDownloadId=-1L;
+            Toast.makeText(this,"PRIME TRADE update download was rejected: "+(error.getMessage()==null?"unknown error":error.getMessage()),Toast.LENGTH_LONG).show();
         }
     }
 

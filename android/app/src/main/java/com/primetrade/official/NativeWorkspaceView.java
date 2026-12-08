@@ -2320,7 +2320,7 @@ public class NativeWorkspaceView extends LinearLayout {
         card.addView(kicker);
         card.addView(title,titleLp);
         card.addView(note,noteLp);
-        Button update = smallButton("DOWNLOAD & INSTALL UPDATE");
+        Button update = smallButton("DOWNLOAD UPDATE");
         update.setTextColor(0xFF173247);
         update.setBackground(gradient(0xFFF5D99B,0xFFD6AA61,12,0xFFFFE9B8));
         LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(-1,dp(43));
@@ -2342,7 +2342,7 @@ public class NativeWorkspaceView extends LinearLayout {
         checkUpdates.setOnClickListener(v->{if(checkAppUpdateAction!=null)checkAppUpdateAction.run();});
         body.addView(checkUpdates);
         if(appUpdateAvailable){
-            Button installUpdate=primaryButton("Download & install "+latestAppVersion);
+            Button installUpdate=primaryButton("Download "+latestAppVersion);
             installUpdate.setOnClickListener(v->{if(installAppUpdateAction!=null)installAppUpdateAction.run();});
             body.addView(installUpdate);
         }
@@ -2438,7 +2438,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 "Keep Google Play Protect enabled. It checks installed apps for harmful behaviour. PRIME TRADE does not claim to scan or remove malware from other apps on your phone.",
                 "");
         addListRow("App permissions",
-                "Internet, network status, biometric unlock and Android install-unknown-apps permission are used. Install permission is only needed after you choose an APK update; no GPS/location, camera, contacts, SMS, phone, microphone, overlay or all-files access is requested.",
+                "Update checks use internet and network status. A completed APK appears in Android Downloads; the system installer opens from its notification after you tap it. PRIME TRADE does not request direct APK-install permission. No GPS/location, camera, contacts, SMS, phone, microphone, overlay or all-files access is requested.",
                 "MINIMAL PERMISSIONS");
         addListRow("Backup & recovery",
                 "Android cloud backup and device transfer are disabled for this app so the private local cache / outbox is not copied into consumer backups. Official server backups remain the recovery source for records already synced.",

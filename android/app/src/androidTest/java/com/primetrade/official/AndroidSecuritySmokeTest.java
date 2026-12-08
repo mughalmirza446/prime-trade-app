@@ -215,7 +215,7 @@ public final class AndroidSecuritySmokeTest {
                 contains(requested, android.Manifest.permission.INTERNET));
         assertTrue("Biometric permission is required",
                 contains(requested, android.Manifest.permission.USE_BIOMETRIC));
-        assertTrue("User-confirmed in-app updates need package installer permission",
+        assertFalse("Business app must not request direct APK installation permission",
                 contains(requested, android.Manifest.permission.REQUEST_INSTALL_PACKAGES));
         assertFalse("Plain HTTP must remain blocked by network policy",
                 NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(

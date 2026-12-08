@@ -218,14 +218,13 @@ jobs:
             exit 1
           fi
           $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump permissions "$DEBUG_APK" | tee /tmp/pt-permissions.txt
-          if grep -E "ACCESS_(FINE|COARSE)_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" /tmp/pt-permissions.txt; then
+          if grep -E "ACCESS_(FINE|COARSE)_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|REQUEST_INSTALL_PACKAGES|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" /tmp/pt-permissions.txt; then
             echo "::error::Unexpected sensitive permission in PRIME TRADE APK."
             exit 1
           fi
           grep -q "android.permission.INTERNET" /tmp/pt-permissions.txt
           grep -q "android.permission.USE_BIOMETRIC" /tmp/pt-permissions.txt
           grep -q "android.permission.ACCESS_NETWORK_STATE" /tmp/pt-permissions.txt
-          grep -q "android.permission.REQUEST_INSTALL_PACKAGES" /tmp/pt-permissions.txt
           sha256sum "$DEBUG_APK" "$RELEASE_APK"
           ls -lh "$DEBUG_APK" "$RELEASE_APK"
 
