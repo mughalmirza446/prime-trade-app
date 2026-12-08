@@ -76,7 +76,7 @@ public class MainActivity extends FragmentActivity {
     private static final String URL="https://prime-trade-v14.hatchable.site/";
     private static final String BRIDGE_URL="https://prime-trade-v14.hatchable.site/native-auth-bridge.html";
     private static final String HOST="prime-trade-v14.hatchable.site";
-    private static final int NAVY=0xFF0B1F34, GOLD=0xFFD9B36D, BG=0xFFF4F6F8, MUTED=0xFF748494;
+    private static final int NAVY=0xFF112B3D, GOLD=0xFFD6AA61, BG=0xFFF3F6FA, MUTED=0xFF6F7F90;
     private static final String PREFS="prime_trade_secure_settings";
     private static final String PREF_BIOMETRIC_LOCK="biometric_app_lock";
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
@@ -219,8 +219,8 @@ public class MainActivity extends FragmentActivity {
     private View header(){
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(13),dp(5),dp(12),dp(5));
-        row.setBackgroundColor(NAVY);
+        row.setPadding(dp(14),dp(7),dp(13),dp(7));
+        row.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xFF0B1F34,0xFF245762}));
 
         ImageView logo=new ImageView(this);
         logo.setImageResource(R.drawable.prime_trade_original_logo);
@@ -285,8 +285,8 @@ public class MainActivity extends FragmentActivity {
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(7),dp(5),dp(7),dp(5));
-        android.graphics.drawable.GradientDrawable navBg=round(Color.WHITE,16);
-        navBg.setStroke(dp(1),0xFFE9DFC9);
+        android.graphics.drawable.GradientDrawable navBg=round(0xFFFCFDFE,20);
+        navBg.setStroke(dp(1),0xFFDCE5EB);
         bar.setBackground(navBg);
         bar.setElevation(dp(10));
         addNav(bar,"⌂","Home",0);

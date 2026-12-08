@@ -5,9 +5,12 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -36,10 +39,10 @@ import java.util.Set;
  * Game records stay on this device and are isolated from business records and APIs.
  */
 public final class PrimeSnakeGameView extends LinearLayout {
-    private static final int NAVY = 0xFF0B1F34;
-    private static final int GOLD = 0xFFE4BB70;
-    private static final int GREEN = 0xFF42D98A;
-    private static final int BOARD = 0xFF102B35;
+    private static final int NAVY = 0xFF102B3D;
+    private static final int GOLD = 0xFFFFD27A;
+    private static final int GREEN = 0xFF40E0A0;
+    private static final int BOARD = 0xFF0B2435;
     private static final int LEVELS = 20;
     private static final int FOOD_PER_LEVEL = 3;
     private static final int MAX_RECORDS = 20;
@@ -348,20 +351,23 @@ public final class PrimeSnakeGameView extends LinearLayout {
         bestScore = preferences.getInt("best_score", 0);
         setOrientation(VERTICAL);
         setPadding(dp(12), dp(10), dp(12), dp(16));
-        setBackgroundColor(0xFFF1F4F7);
+        setBackgroundColor(0xFFF3F6FA);
 
         TextView intro = label(context,
-                "PRIME SNAKE  /  20 CHALLENGES\nEat, survive and climb. Every level gets faster and the maze grows tougher.",
-                11, 0xFF526678);
-        intro.setLineSpacing(dp(3), 1f);
-        intro.setPadding(dp(2), dp(2), dp(2), dp(3));
+                "PRIME SNAKE  /  ARCADE EDITION\n20 levels · swipe or use the D-pad · fully offline challenge.",
+                12, Color.WHITE);
+        intro.setLineSpacing(dp(4), 1f);
+        intro.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        intro.setPadding(dp(14), dp(13), dp(14), dp(13));
+        intro.setBackground(gradientPanel(0xFF0B1F34,0xFF245762,19,0xFFD6AA61));
+        intro.setElevation(dp(3));
         addView(intro, new LayoutParams(-1, -2));
 
         LinearLayout stats = new LinearLayout(context);
         stats.setOrientation(HORIZONTAL);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(dp(12), dp(10), dp(12), dp(10));
-        stats.setBackground(panel(0xFFFFFFFF, 17, 0xFFDCE5EC));
+        stats.setBackground(gradientPanel(0xFFFFFFFF,0xFFF5F8FB,18,0xFFDCE5ED));
         stats.setElevation(dp(2));
         LayoutParams statsLp = new LayoutParams(-1, -2);
         statsLp.topMargin = dp(10);
@@ -415,7 +421,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         levelProgress = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
         levelProgress.setMax(FOOD_PER_LEVEL);
         levelProgress.setProgress(0);
-        levelProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF16A879));
+        levelProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF1AA67A));
         levelProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFDCE6E6));
         LayoutParams progressLp = new LayoutParams(-1, dp(7));
         progressLp.topMargin = dp(9);
@@ -431,6 +437,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
         stateText = label(context, "READY  ·  TAP START TO ENTER LEVEL 01", 10, NAVY);
         stateText.setGravity(Gravity.CENTER);
         stateText.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        stateText.setPadding(dp(10),dp(4),dp(10),dp(4));
+        stateText.setBackground(panel(0xFFEAF0F5,13,0xFFD9E3EB));
         LayoutParams stateLp = new LayoutParams(-1, dp(34));
         stateLp.topMargin = dp(5);
         addView(stateText, stateLp);
@@ -438,7 +446,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         recordNotice = label(context, "NEW RECORDS WILL APPEAR HERE", 10, 0xFF805A20);
         recordNotice.setGravity(Gravity.CENTER);
         recordNotice.setPadding(dp(10), dp(9), dp(10), dp(9));
-        recordNotice.setBackground(panel(0xFFFFF4DF, 13, 0xFFE8D3A9));
+        recordNotice.setBackground(gradientPanel(0xFFFFF6E6,0xFFFFEBC6,14,0xFFE9D19D));
         LayoutParams noticeLp = new LayoutParams(-1, -2);
         noticeLp.topMargin = dp(5);
         addView(recordNotice, noticeLp);
@@ -459,11 +467,13 @@ public final class PrimeSnakeGameView extends LinearLayout {
         addView(actions, actionsLp);
 
         TextView startButton = action(context, "START / NEXT", 0xFF123A5A, Color.WHITE);
+        startButton.setBackground(gradientPanel(0xFF0D2A40,0xFF1E5362,15,0xFFD6AA61));
         startButton.setContentDescription("Start or continue Prime Snake");
         startButton.setOnClickListener(v -> startOrResume());
         actions.addView(startButton, new LayoutParams(0, -1, 1));
 
         pauseButton = action(context, "PAUSE", 0xFFE8EEF3, NAVY);
+        pauseButton.setBackground(gradientPanel(0xFFEDF3F7,0xFFDCE7EE,15,0xFFD1DDE6));
         pauseButton.setContentDescription("Pause or resume Prime Snake");
         pauseButton.setOnClickListener(v -> togglePause());
         LayoutParams pauseLp = new LayoutParams(0, -1, 1);
@@ -471,13 +481,14 @@ public final class PrimeSnakeGameView extends LinearLayout {
         actions.addView(pauseButton, pauseLp);
 
         TextView restartButton = action(context, "NEW RUN", 0xFFFFF3DE, 0xFF815A21);
+        restartButton.setBackground(gradientPanel(0xFFFFF7E9,0xFFF1DDB7,15,0xFFE6D0A4));
         restartButton.setContentDescription("Start a fresh Prime Snake run from level one");
         restartButton.setOnClickListener(v -> restart());
         LayoutParams restartLp = new LayoutParams(0, -1, 1);
         restartLp.leftMargin = dp(7);
         actions.addView(restartButton, restartLp);
 
-        TextView recordTitle = label(context, "🏅  YOUR ARCADE RECORDS", 11, NAVY);
+        TextView recordTitle = label(context, "🏆  YOUR ARCADE RECORDS  ·  TOP 5", 11, NAVY);
         recordTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         LayoutParams recordTitleLp = new LayoutParams(-1, dp(28));
         recordTitleLp.topMargin = dp(13);
@@ -485,7 +496,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
         recordsList = label(context, "No runs recorded yet. Your best runs will be kept on this phone.", 10, 0xFF5F7080);
         recordsList.setPadding(dp(12), dp(11), dp(12), dp(11));
-        recordsList.setBackground(panel(Color.WHITE, 15, 0xFFDCE5EC));
+        recordsList.setBackground(gradientPanel(Color.WHITE,0xFFF6F9FC,16,0xFFDCE5ED));
         addView(recordsList, new LayoutParams(-1, -2));
 
         updateScores();
@@ -530,7 +541,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             boolean centerKey = "Pause or resume".equals(spec[1]);
             TextView key = action(context, spec[0], centerKey ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
             key.setTextSize(centerKey ? 17 : 22);
-            key.setBackground(panel(centerKey ? 0xFFE7EDF2 : 0xFFFFFFFF, 14, 0xFFD6DFE7));
+            key.setBackground(gradientPanel(centerKey ? 0xFFDDE8EF : 0xFFFFFFFF,centerKey ? 0xFFC9D9E3 : 0xFFF3F7FA,15,0xFFD0DDE7));
             key.setElevation(dp(2));
             key.setContentDescription(spec[1]);
             if ("Move up".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.UP));
@@ -740,12 +751,19 @@ public final class PrimeSnakeGameView extends LinearLayout {
             boardLeft = (getWidth() - size) / 2f;
             boardTop = (getHeight() - size) / 2f;
             boardRect.set(boardLeft, boardTop, boardLeft + size, boardTop + size);
-            paint.setColor(BOARD);
             paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(boardRect.left,boardRect.top,boardRect.right,boardRect.bottom,
+                    new int[]{0xFF081B2B,0xFF143F4D,0xFF0B2639},null,Shader.TileMode.CLAMP));
             canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(0xFFB98D4E);
+            canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
+            paint.setStyle(Paint.Style.FILL);
             canvas.save();
             canvas.clipRect(boardRect);
-            paint.setColor(0xFF1C3D46);
+            paint.setColor(0xFF254657);
             paint.setStrokeWidth(dp(0.7f));
             paint.setStyle(Paint.Style.STROKE);
             for (int i = 1; i < 18; i++) {
@@ -761,9 +779,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 float left = boardLeft + obstacle.x * cellSize + inset;
                 float top = boardTop + obstacle.y * cellSize + inset;
                 segmentRect.set(left, top, left + cellSize - inset * 2, top + cellSize - inset * 2);
-                paint.setColor(0xFF8D5B3D);
+                paint.setColor(0xFF31546A);
                 canvas.drawRoundRect(segmentRect, cellSize * .18f, cellSize * .18f, paint);
-                paint.setColor(0xFFFFC27A);
+                paint.setColor(0xFFD8B16C);
                 paint.setStrokeWidth(dp(1));
                 paint.setStyle(Paint.Style.STROKE);
                 canvas.drawRoundRect(segmentRect, cellSize * .18f, cellSize * .18f, paint);
@@ -774,8 +792,12 @@ public final class PrimeSnakeGameView extends LinearLayout {
             if (food != null) {
                 float cx = boardLeft + (food.x + .5f) * cellSize;
                 float cy = boardTop + (food.y + .5f) * cellSize;
+                paint.setColor(0x44FF7468);
+                canvas.drawCircle(cx,cy,cellSize*.68f,paint);
                 paint.setColor(0xFFFF6E62);
-                canvas.drawCircle(cx, cy, cellSize * .35f, paint);
+                canvas.drawCircle(cx, cy, cellSize * .34f, paint);
+                paint.setColor(Color.WHITE);
+                canvas.drawCircle(cx-cellSize*.10f,cy-cellSize*.10f,cellSize*.07f,paint);
                 paint.setColor(0xFF8EDB8E);
                 canvas.drawOval(cx, cy - cellSize * .48f, cx + cellSize * .18f,
                         cy - cellSize * .20f, paint);
@@ -788,15 +810,29 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 float left = boardLeft + part.x * cellSize + inset;
                 float top = boardTop + part.y * cellSize + inset;
                 segmentRect.set(left, top, left + cellSize - inset * 2, top + cellSize - inset * 2);
+                if(i==0){
+                    paint.setColor(0x55FFD27A);
+                    canvas.drawCircle(segmentRect.centerX(),segmentRect.centerY(),cellSize*.66f,paint);
+                }
                 paint.setColor(i == 0 ? GOLD : i < 3 ? 0xFF56E69B : GREEN);
                 canvas.drawRoundRect(segmentRect, cellSize * .24f, cellSize * .24f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(.8f));
+                paint.setColor(i==0?0xFFFFF0C8:0xFF9CF0C3);
+                canvas.drawRoundRect(segmentRect,cellSize*.24f,cellSize*.24f,paint);
+                paint.setStyle(Paint.Style.FILL);
                 if (i == 0) {
                     paint.setColor(0xFF18333D);
-                    float eye = cellSize * .075f;
-                    canvas.drawCircle(segmentRect.centerX() - eye * 1.6f,
-                            segmentRect.centerY() - eye * 1.2f, eye, paint);
-                    canvas.drawCircle(segmentRect.centerX() + eye * 1.6f,
-                            segmentRect.centerY() - eye * 1.2f, eye, paint);
+                    float eye = cellSize * .058f;
+                    float ex1=segmentRect.centerX(),ey1=segmentRect.centerY(),ex2=ex1,ey2=ey1;
+                    switch(engine.direction()){
+                        case RIGHT: ex1+=cellSize*.17f;ex2=ex1;ey1-=cellSize*.14f;ey2+=cellSize*.14f;break;
+                        case LEFT: ex1-=cellSize*.17f;ex2=ex1;ey1-=cellSize*.14f;ey2+=cellSize*.14f;break;
+                        case UP: ey1-=cellSize*.17f;ey2=ey1;ex1-=cellSize*.14f;ex2+=cellSize*.14f;break;
+                        case DOWN: ey1+=cellSize*.17f;ey2=ey1;ex1-=cellSize*.14f;ex2+=cellSize*.14f;break;
+                    }
+                    canvas.drawCircle(ex1,ey1,eye,paint);
+                    canvas.drawCircle(ex2,ey2,eye,paint);
                 }
             }
             if (!running) drawOverlay(canvas, !started ? "READY" :
@@ -809,7 +845,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         }
 
         private void drawOverlay(Canvas canvas, String title, String subtitle) {
-            paint.setColor(0xB8071A29);
+            paint.setColor(0xD8071A29);
             paint.setStyle(Paint.Style.FILL);
             canvas.drawRoundRect(boardRect, dp(20), dp(20), paint);
             paint.setTextAlign(Paint.Align.CENTER);
@@ -851,7 +887,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         view.setGravity(Gravity.CENTER);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setPadding(dp(5), dp(5), dp(5), dp(5));
-        view.setBackground(panel(background, 13, 0xFFD7E0E8));
+        view.setBackground(panel(background, 15, 0xFFD0DDE7));
         view.setFocusable(true);
         view.setClickable(true);
         return view;
@@ -863,6 +899,13 @@ public final class PrimeSnakeGameView extends LinearLayout {
         view.setTextColor(colour);
         view.setTextSize(size);
         return view;
+    }
+
+    private GradientDrawable gradientPanel(int start,int end,int radius,int stroke) {
+        GradientDrawable drawable=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{start,end});
+        drawable.setCornerRadius(dp(radius));
+        if(stroke!=0)drawable.setStroke(dp(1),stroke);
+        return drawable;
     }
 
     private android.graphics.drawable.GradientDrawable panel(int colour, int radius, int stroke) {

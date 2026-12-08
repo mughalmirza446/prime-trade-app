@@ -24,7 +24,7 @@ public final class NativeSignInView extends ScrollView {
         void changeEmail();
     }
 
-    private static final int NAVY=0xFF082A67, GOLD=0xFFE6B43F, MUTED=0xFF71829A, BG=0xFFF2F6FD;
+    private static final int NAVY=0xFF112B3D, GOLD=0xFFD6AA61, MUTED=0xFF6F7F90, BG=0xFFF3F6FA;
     private final Listener listener;
     private final EditText email, code, displayName, phone;
     private final TextView title, subtitle, status, pendingNote;
@@ -73,8 +73,9 @@ public final class NativeSignInView extends ScrollView {
 
         LinearLayout card=new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18),dp(19),dp(18),dp(18));
+        card.setPadding(dp(20),dp(21),dp(20),dp(20));
         card.setBackground(panel());
+        card.setElevation(dp(7));
         card.setElevation(dp(5));
         LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
         cardLp.topMargin=dp(24);
@@ -362,8 +363,8 @@ public final class NativeSignInView extends ScrollView {
     }
 
     private GradientDrawable panel(){
-        GradientDrawable bg=round(Color.WHITE,20);
-        bg.setStroke(dp(1),0xFFE3E9EE);
+        GradientDrawable bg=round(Color.WHITE,23);
+        bg.setStroke(dp(1),0xFFDCE5EB);
         return bg;
     }
 
