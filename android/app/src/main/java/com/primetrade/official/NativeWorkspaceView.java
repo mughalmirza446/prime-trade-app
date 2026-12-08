@@ -129,6 +129,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private String invoiceFilterTo="";
     private String invoiceFilterState="All statuses";
     private boolean profileRefreshRequested=false;
+    private boolean dashboardProfileRefreshRequested=false;
 
     private static final class InvoiceLineInput {
         final LinearLayout card;
@@ -480,6 +481,7 @@ public class NativeWorkspaceView extends LinearLayout {
     public void render(String nextSection) {
         String requestedSection=nextSection==null?"dashboard":nextSection;
         if(!"profile".equals(requestedSection))profileRefreshRequested=false;
+        if(!"dashboard".equals(requestedSection))dashboardProfileRefreshRequested=false;
         section=requestedSection;
         if(sectionChangeAction!=null)sectionChangeAction.changed(section);
         body.removeAllViews();
@@ -593,6 +595,19 @@ public class NativeWorkspaceView extends LinearLayout {
         String staffCode=profile.optString("staff_code",
                 profile.optString("employee_code",profile.optString("application_code","")));
         String avatarUrl=profile.optString("avatar_url","");
+
+        if(!dashboardProfileRefreshRequested&&androidOnline()&&remoteAction!=null){
+            dashboardProfileRefreshRequested=true;
+            remoteAction.request("/api/staff/profile","GET",null,(fresh,error)->{
+                if(fresh!=null){
+                    saveProfileCache(fresh);
+                    if("dashboard".equals(section))render("dashboard");
+                }else{
+                    dashboardProfileRefreshRequested=false;
+                    if(error!=null&&!error.isEmpty())android.util.Log.w("PRIME TRADE","Dashboard profile refresh was not completed: "+error);
+                }
+            });
+        }
 
         Calendar localClock=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));
         int hour=localClock.get(Calendar.HOUR_OF_DAY);
