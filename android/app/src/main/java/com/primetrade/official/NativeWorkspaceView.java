@@ -92,6 +92,7 @@ public class NativeWorkspaceView extends LinearLayout {
     public interface DocumentUploadAction { void upload(String documentType,DocumentUploadCallback callback); }
     public interface ProfilePhotoCallback { void complete(String avatarUrl,String error); }
     public interface ProfilePhotoAction { void choose(ProfilePhotoCallback callback); }
+    public interface SectionChangeAction { void changed(String section); }
     private static final int NAVY=0xFF112B3D, GOLD=0xFFD6AA61, BG=0xFFF3F6FA, MUTED=0xFF6F7F90;
     private final FragmentActivity activity;
     private final OfflineStore store;
@@ -103,6 +104,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final RemoteAction remoteAction;
     private final DocumentUploadAction documentUploadAction;
     private final ProfilePhotoAction profilePhotoAction;
+    private final SectionChangeAction sectionChangeAction;
     private final TextView status;
     private SmartIconView lockControl;
     private final Runnable appLockAction;
@@ -322,7 +324,8 @@ public class NativeWorkspaceView extends LinearLayout {
                                Runnable retryAction, Runnable onlineAction, Runnable signOutAction,
                                LedgerAction ledgerAction, RemoteAction remoteAction, DocumentUploadAction documentUploadAction,
                                ProfilePhotoAction profilePhotoAction, Runnable appLockAction,
-                               Runnable checkAppUpdateAction, Runnable installAppUpdateAction) {
+                               Runnable checkAppUpdateAction, Runnable installAppUpdateAction,
+                               SectionChangeAction sectionChangeAction) {
         super(activity);
         this.activity=activity;
         applyPreferredDirection();
@@ -338,6 +341,7 @@ public class NativeWorkspaceView extends LinearLayout {
         this.appLockAction=appLockAction;
         this.checkAppUpdateAction=checkAppUpdateAction;
         this.installAppUpdateAction=installAppUpdateAction;
+        this.sectionChangeAction=sectionChangeAction;
         SharedPreferences workspacePrefs=activity.getSharedPreferences("pt_workspace_settings",Context.MODE_PRIVATE);
         this.posTaxEnabled=workspacePrefs.getBoolean("pos_tax_enabled",workspacePrefs.getBoolean("pus_tax_enabled",true));
         this.posTaxAmount=Math.max(0,workspacePrefs.getFloat("pos_tax_amount",workspacePrefs.getFloat("pus_tax_amount",1.0f)));
@@ -477,6 +481,7 @@ public class NativeWorkspaceView extends LinearLayout {
         String requestedSection=nextSection==null?"dashboard":nextSection;
         if(!"profile".equals(requestedSection))profileRefreshRequested=false;
         section=requestedSection;
+        if(sectionChangeAction!=null)sectionChangeAction.changed(section);
         body.removeAllViews();
         updateStatus();
         updateNavigation();
@@ -587,6 +592,7 @@ public class NativeWorkspaceView extends LinearLayout {
         displayName=displayName.trim();
         String staffCode=profile.optString("staff_code",
                 profile.optString("employee_code",profile.optString("application_code","")));
+        String avatarUrl=profile.optString("avatar_url","");
 
         Calendar localClock=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));
         int hour=localClock.get(Calendar.HOUR_OF_DAY);
@@ -604,14 +610,22 @@ public class NativeWorkspaceView extends LinearLayout {
         String initials=names.length>1
                 ?names[0].substring(0,1)+names[names.length-1].substring(0,1)
                 :displayName.substring(0,1);
-        TextView avatar=new TextView(activity);
-        avatar.setText(initials.toUpperCase(Locale.ROOT));
-        avatar.setTextColor(0xFF08265F);
-        avatar.setTextSize(18);
-        avatar.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(outlined(0xFFFFE6A8,40,0xFFFFF1C9));
-        welcome.addView(avatar,new LinearLayout.LayoutParams(dp(54),dp(54)));
+        FrameLayout avatarFrame=new FrameLayout(activity);
+        avatarFrame.setBackground(outlined(0xFFFFE6A8,40,0xFFFFF1C9));
+        avatarFrame.setClipToOutline(true);
+        ImageView avatarPhoto=new ImageView(activity);
+        avatarPhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatarPhoto.setVisibility(View.GONE);
+        TextView avatarFallback=new TextView(activity);
+        avatarFallback.setText(initials.toUpperCase(Locale.ROOT));
+        avatarFallback.setTextColor(0xFF08265F);
+        avatarFallback.setTextSize(18);
+        avatarFallback.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        avatarFallback.setGravity(Gravity.CENTER);
+        avatarFrame.addView(avatarPhoto,new FrameLayout.LayoutParams(-1,-1));
+        avatarFrame.addView(avatarFallback,new FrameLayout.LayoutParams(-1,-1));
+        welcome.addView(avatarFrame,new LinearLayout.LayoutParams(dp(54),dp(54)));
+        if(!avatarUrl.trim().isEmpty())loadProfilePhoto(avatarPhoto,avatarFallback,avatarUrl);
 
         LinearLayout identity=new LinearLayout(activity);
         identity.setOrientation(VERTICAL);
@@ -1214,6 +1228,13 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void saveProfileCache(JSONObject response) {
         if(response==null)return;
+        JSONObject incoming=response.optJSONObject("profile");
+        if(incoming!=null&&incoming.optString("avatar_url","").trim().isEmpty()){
+            JSONObject cached=store.readCache("staff_profile");
+            JSONObject previous=cached==null?null:cached.optJSONObject("profile");
+            String oldUrl=previous==null?"":previous.optString("avatar_url","").trim();
+            if(oldUrl.startsWith("https://"))jsonPut(incoming,"avatar_url",oldUrl);
+        }
         store.saveCache("staff_profile",response);
     }
 
@@ -1224,26 +1245,37 @@ public class NativeWorkspaceView extends LinearLayout {
             HttpsURLConnection connection=null;
             Bitmap bitmap=null;
             try{
-                URL url=new URL(source);
-                connection=(HttpsURLConnection)url.openConnection();
-                connection.setInstanceFollowRedirects(false);
-                connection.setConnectTimeout(12000);
-                connection.setReadTimeout(15000);
-                connection.setUseCaches(false);
-                connection.setRequestProperty("Accept","image/jpeg,image/png,image/webp");
-                int code=connection.getResponseCode();
-                String mime=connection.getContentType()==null?"":connection.getContentType().toLowerCase(Locale.ROOT);
-                if(code<200||code>=300||!mime.startsWith("image/"))throw new IllegalStateException("Profile image response was not a valid image.");
-                int declared=connection.getContentLength();
-                if(declared>2*1024*1024)throw new IllegalStateException("Profile image exceeds the allowed size.");
-                try(InputStream input=connection.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
-                    byte[] buffer=new byte[8192];int count;
-                    while((count=input.read(buffer))!=-1){
-                        if(output.size()+count>2*1024*1024)throw new IllegalStateException("Profile image exceeds the allowed size.");
-                        output.write(buffer,0,count);
+                URL currentUrl=new URL(source);
+                for(int redirect=0;redirect<=3;redirect++){
+                    if(!"https".equalsIgnoreCase(currentUrl.getProtocol()))throw new IllegalStateException("Profile photo redirects must remain on HTTPS.");
+                    connection=(HttpsURLConnection)currentUrl.openConnection();
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setConnectTimeout(12000);
+                    connection.setReadTimeout(15000);
+                    connection.setUseCaches(false);
+                    connection.setRequestProperty("Accept","image/jpeg,image/png,image/webp");
+                    int code=connection.getResponseCode();
+                    if(code>=300&&code<400){
+                        String location=connection.getHeaderField("Location");
+                        connection.disconnect();connection=null;
+                        if(location==null||location.trim().isEmpty()||redirect==3)throw new IllegalStateException("Profile photo storage redirect could not be completed.");
+                        currentUrl=new URL(currentUrl,location);
+                        continue;
                     }
-                    byte[] bytes=output.toByteArray();
-                    bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                    String mime=connection.getContentType()==null?"":connection.getContentType().toLowerCase(Locale.ROOT);
+                    if(code<200||code>=300||!mime.startsWith("image/"))throw new IllegalStateException("Profile image response was not a valid image.");
+                    int declared=connection.getContentLength();
+                    if(declared>2*1024*1024)throw new IllegalStateException("Profile image exceeds the allowed size.");
+                    try(InputStream input=connection.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
+                        byte[] buffer=new byte[8192];int count;
+                        while((count=input.read(buffer))!=-1){
+                            if(output.size()+count>2*1024*1024)throw new IllegalStateException("Profile image exceeds the allowed size.");
+                            output.write(buffer,0,count);
+                        }
+                        byte[] bytes=output.toByteArray();
+                        bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                    }
+                    break;
                 }
             }catch(Exception ignored){
                 bitmap=null;

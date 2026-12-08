@@ -187,7 +187,7 @@ public class MainActivity extends FragmentActivity {
                 ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative(),
                 customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest,
                 this::pickFinancialDocument,this::pickProfilePhoto,this::toggleAppLock,
-                ()->checkForAppUpdate(true),this::downloadAndInstallAppUpdate);
+                ()->checkForAppUpdate(true),this::downloadAndInstallAppUpdate,this::onNativeSectionChanged);
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
@@ -211,6 +211,7 @@ public class MainActivity extends FragmentActivity {
         registerAppUpdateReceiver();
 
         if(AuthVault.hasCredentials(this)){
+            beginAndroidAppLoginSession();
             showNativeWorkspace();
         }else{
             showWebLogin();
@@ -356,6 +357,16 @@ public class MainActivity extends FragmentActivity {
             x.label.setTextColor(active?NAVY:MUTED);
             x.cell.setBackground(round(active?0x2BD9B36D:Color.TRANSPARENT,14));
         }
+    }
+
+    private void onNativeSectionChanged(String nextSection){
+        nativeSection=nextSection==null||nextSection.trim().isEmpty()?"dashboard":nextSection;
+        int index;
+        if("dashboard".equals(nativeSection))index=0;
+        else if("invoices".equals(nativeSection))index=1;
+        else if("products".equals(nativeSection)||"warehouse".equals(nativeSection)||"suppliers".equals(nativeSection))index=2;
+        else index=3;
+        select(index);
     }
 
     private void installSecureWebBridge(){
@@ -766,13 +777,98 @@ public class MainActivity extends FragmentActivity {
         if(!internet()&&nativeSignIn!=null)nativeSignIn.setAuthError("Connect to the internet to sign in. Your saved offline data is unchanged.");
     }
 
+    private String ensureAndroidAppLoginSession(){
+        if(securePrefs==null)securePrefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        String id=securePrefs.getString("pt_android_app_login_instance","");
+        if(id==null||!id.matches("[A-Za-z0-9_-]{16,64}")){
+            id=UUID.randomUUID().toString().replace("-","");
+            securePrefs.edit().putString("pt_android_app_login_instance",id).apply();
+        }
+        return id;
+    }
+
+    private void beginAndroidAppLoginSession(){
+        if(securePrefs==null)securePrefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        securePrefs.edit().putString("pt_android_app_login_instance",UUID.randomUUID().toString().replace("-","")).apply();
+    }
+
+    private String androidInstallIdHash(){
+        if(securePrefs==null)securePrefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        String installId=securePrefs.getString("pt_android_install_id","");
+        if(installId==null||installId.isEmpty()){
+            installId=UUID.randomUUID().toString();
+            securePrefs.edit().putString("pt_android_install_id",installId).apply();
+        }
+        try{
+            byte[] digest=MessageDigest.getInstance("SHA-256").digest(installId.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result=new StringBuilder();
+            for(byte value:digest)result.append(String.format(java.util.Locale.ROOT,"%02x",value&0xff));
+            return result.toString();
+        }catch(Exception ignored){return "";}
+    }
+
+    private String androidDeviceLabel(){
+        String maker=Build.MANUFACTURER==null?"Android":Build.MANUFACTURER.trim();
+        String model=Build.MODEL==null?"device":Build.MODEL.trim();
+        String value=(maker+" "+model).replaceAll("[\\r\\n]+"," ").trim();
+        return value.length()>90?value.substring(0,90):value;
+    }
+
+    private void postNativeAppPresence(String action,Runnable after){
+        JSONObject credentials=AuthVault.read(this);
+        if(credentials==null){if(after!=null)after.run();return;}
+        new Thread(()->{
+            HttpURLConnection connection=null;
+            try{
+                URL endpoint=new URL(URL+"api/staff/app-presence");
+                connection=OfficialHttp.open(endpoint.toString());
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(12000);
+                connection.setUseCaches(false);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Accept","application/json");
+                connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
+                connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
+                JSONObject report=new JSONObject();
+                report.put("action",action);
+                report.put("login_instance_id",ensureAndroidAppLoginSession());
+                report.put("install_id_hash",androidInstallIdHash());
+                report.put("device_label","PRIME TRADE Android APK · "+androidDeviceLabel());
+                report.put("android_version",Build.VERSION.RELEASE==null?"Unknown":Build.VERSION.RELEASE);
+                report.put("app_version",BuildConfig.VERSION_NAME);
+                report.put("version_code",BuildConfig.VERSION_CODE);
+                byte[] body=report.toString().getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(body.length);
+                try(OutputStream output=connection.getOutputStream()){output.write(body);}
+                int code=connection.getResponseCode();
+                if(code==404&&"heartbeat".equals(action)){
+                    connection.disconnect();connection=null;
+                    postNativeAppPresence("start",null);
+                }else if(code<200||code>=300){
+                    android.util.Log.w("PRIME TRADE","Android APK activity report was not accepted ("+code+").");
+                }
+            }catch(Exception error){
+                if(!"heartbeat".equals(action))android.util.Log.w("PRIME TRADE","Android APK login event could not be reported.",error);
+            }finally{
+                if(connection!=null)connection.disconnect();
+                if(after!=null)runOnUiThread(after);
+            }
+        },"pt-android-app-presence").start();
+    }
+
     private void startNativePresenceHeartbeat(){
         stopNativePresenceHeartbeat();
         if(!nativeMode||!AuthVault.hasCredentials(this)||!internet())return;
+        ensureAndroidAppLoginSession();
+        postNativePresence("start",null);
+        postNativeAppPresence("start",null);
         presenceHeartbeat=new Runnable(){
             @Override public void run(){
                 if(!nativeMode||!AuthVault.hasCredentials(MainActivity.this))return;
                 postNativePresence("heartbeat",null);
+                postNativeAppPresence("heartbeat",null);
                 presenceHandler.postDelayed(this,45_000L);
             }
         };
@@ -804,6 +900,10 @@ public class MainActivity extends FragmentActivity {
                 JSONObject attendance = new JSONObject();
                 attendance.put("action", action);
                 attendance.put("session_key", credentials.optString("session", ""));
+                if("start".equals(action)){
+                    attendance.put("device_label","PRIME TRADE Android APK · "+androidDeviceLabel());
+                    attendance.put("device_fingerprint_hash",androidInstallIdHash());
+                }
                 byte[] body=attendance.toString().getBytes(StandardCharsets.UTF_8);
                 connection.setFixedLengthStreamingMode(body.length);
                 try(OutputStream output=connection.getOutputStream()){output.write(body);}
@@ -1147,12 +1247,13 @@ public class MainActivity extends FragmentActivity {
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Sign out",(d,w)->{
                     stopNativePresenceHeartbeat();
-                    postNativePresence("logout",()->{
+                    postNativeAppPresence("logout",()->postNativePresence("logout",()->{
                         try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
+                        securePrefs.edit().remove("pt_android_app_login_instance").apply();
                         AuthVault.clear(this);
                         authBridgeReady=false;
                         CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
-                    });
+                    }));
                 }).show();
     }
 
@@ -1439,7 +1540,7 @@ public class MainActivity extends FragmentActivity {
                 offlineStore.saveCache("profile",profileCache);
                 JSONObject staffCache=new JSONObject();
                 staffCache.put("profile",data.optJSONObject("staff"));
-                offlineStore.saveCache("staff_profile",staffCache);
+                cacheStaffProfile(staffCache);
                 CookieManager.getInstance().flush();
                 SyncWork.schedulePeriodic(MainActivity.this);
                 runOnUiThread(()->{
@@ -1467,7 +1568,23 @@ public class MainActivity extends FragmentActivity {
                 }
             });
         }
-        private void onBootstrapData(String json){
+        private void cacheStaffProfile(JSONObject response){
+        if(response==null||offlineStore==null)return;
+        JSONObject incoming=response.optJSONObject("profile");
+        if(incoming!=null&&incoming.optString("avatar_url","").trim().isEmpty()){
+            JSONObject cached=offlineStore.readCache("staff_profile");
+            JSONObject previous=cached==null?null:cached.optJSONObject("profile");
+            String incomingId=incoming.optString("user_id","");
+            String previousId=previous==null?"":previous.optString("user_id","");
+            String url=previous==null?"":previous.optString("avatar_url","").trim();
+            if(url.startsWith("https://")&&(!incomingId.isEmpty()&&incomingId.equals(previousId))){
+                try{incoming.put("avatar_url",url);}catch(Exception ignored){}
+            }
+        }
+        offlineStore.saveCache("staff_profile",response);
+    }
+
+    private void onBootstrapData(String json){
             if(json==null||json.length()>8_000_000)return;
             try{
                 JSONObject data=new JSONObject(json);
@@ -1479,7 +1596,7 @@ public class MainActivity extends FragmentActivity {
                     if(records.optJSONObject("summary")!=null)offlineStore.saveCache("summary",records.optJSONObject("summary"));
                 }
                 JSONObject profile=new JSONObject();profile.put("profile",data.optJSONObject("profile"));profile.put("user",data.optJSONObject("user"));offlineStore.saveCache("profile",profile);
-                JSONObject staff=new JSONObject();staff.put("profile",data.optJSONObject("staff"));offlineStore.saveCache("staff_profile",staff);
+                JSONObject staff=new JSONObject();staff.put("profile",data.optJSONObject("staff"));cacheStaffProfile(staff);
             }catch(Exception e){android.util.Log.w("PRIME TRADE","Offline first snapshot could not be saved",e);}
         }
         private void onSectionChanged(String section){
