@@ -46,7 +46,7 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".v144"
+            applicationIdSuffix = ".v150"
             versionNameSuffix = "-test"
             // Google sample App ID + Next-Gen sample interstitial. Test inventory only; no earnings.
             manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
