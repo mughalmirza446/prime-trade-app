@@ -11,7 +11,10 @@ public final class PrimeSnakeGameEngineTest {
         assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(0));
         assertEquals(1, PrimeSnakeGameView.normalizeArcadeSkin(1));
         assertEquals(2, PrimeSnakeGameView.normalizeArcadeSkin(2));
-        assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(3));
+        assertEquals(3, PrimeSnakeGameView.normalizeArcadeSkin(3));
+        assertEquals(4, PrimeSnakeGameView.normalizeArcadeSkin(4));
+        assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(5));
+        assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(99));
     }
 
     @Test
