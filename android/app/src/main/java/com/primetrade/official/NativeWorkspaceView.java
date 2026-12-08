@@ -460,17 +460,17 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     public void setAppLockEnabled(boolean enabled) {
+        if(lockControl==null)return;
+        lockControl.setIcon(enabled?"lock":"unlock");
+        lockControl.setContentDescription(enabled?"Lock PRIME TRADE app":"App lock is disabled");
+    }
+
     public void setAppUpdateInfo(String statusText, String latestVersion, String releaseNotes, boolean available) {
         appUpdateStatus = statusText == null ? "Update status unavailable." : statusText;
         latestAppVersion = latestVersion == null ? "" : latestVersion;
         appUpdateNotes = releaseNotes == null ? "" : releaseNotes;
         appUpdateAvailable = available;
         if ("dashboard".equals(section) || "settings".equals(section)) render(section);
-    }
-
-        if(lockControl==null)return;
-        lockControl.setIcon(enabled?"lock":"unlock");
-        lockControl.setContentDescription(enabled?"Lock PRIME TRADE app":"App lock is disabled");
     }
 
     public void render(String nextSection) {
