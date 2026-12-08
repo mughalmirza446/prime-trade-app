@@ -27,6 +27,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+    env:
+      PT_RELEASE_KEYSTORE_BASE64: ${{ secrets.PT_RELEASE_KEYSTORE_BASE64 }}
+      PT_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.PT_RELEASE_KEYSTORE_PASSWORD }}
+      PT_RELEASE_KEY_ALIAS: ${{ secrets.PT_RELEASE_KEY_ALIAS }}
+      PT_RELEASE_KEY_PASSWORD: ${{ secrets.PT_RELEASE_KEY_PASSWORD }}
+    steps:
       - name: Check out Android project
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
 
@@ -45,6 +51,22 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
         with:
           gradle-version: '9.9.3'
+      - name: Configure stable production signing key
+        shell: bash
+        run: |
+          if [[ -n "${PT_RELEASE_KEYSTORE_BASE64:-}" ]]; then
+            if [[ -z "${PT_RELEASE_KEYSTORE_PASSWORD:-}" || -z "${PT_RELEASE_KEY_ALIAS:-}" || -z "${PT_RELEASE_KEY_PASSWORD:-}" ]]; then
+              echo "::error::All four PT_RELEASE_KEYSTORE_* GitHub Actions secrets must be configured together."
+              exit 1
+            fi
+            printf '%s' "$PT_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/prime-trade-release.jks"
+            test -s "$RUNNER_TEMP/prime-trade-release.jks"
+            echo "PT_RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/prime-trade-release.jks" >> "$GITHUB_ENV"
+            echo "Stable production signing key configured."
+          else
+            echo "::warning::Stable release signing is not configured. Tests will run, but no public signed release or in-app update can be published."
+          fi
+
 
       - name: Verify committed Gradle Wrapper
         run: |
@@ -169,19 +191,27 @@ jobs:
           # Use the distro-maintained configuration; the minimal custom file is rejected by
           # freshclam 1.5.x on Ubuntu 24.04 before it can update the signature database.
           sudo freshclam --config-file=/etc/clamav/freshclam.conf --stdout --verbose
+          RELEASE_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"; fi
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/debug/app-debug.apk
-          clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/release/app-release-unsigned.apk
+          clamscan --infected --no-summary --scan-archive=yes "$RELEASE_APK"
 
       - name: Verify debug and release APK integrity and security flags
         working-directory: android
         run: |
           DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then RELEASE_APK="app/build/outputs/apk/release/app-release.apk"; fi
           test -s "$DEBUG_APK"
           test -s "$RELEASE_APK"
           unzip -t "$DEBUG_APK" >/dev/null
           unzip -t "$RELEASE_APK" >/dev/null
           $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner verify --verbose --print-certs "$DEBUG_APK"
+          if [[ "$RELEASE_APK" != *-unsigned.apk ]]; then
+            $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner verify --verbose --print-certs "$RELEASE_APK"
+          else
+            echo "Unsigned release APK: stable release signing secrets have not been added."
+          fi
           $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$DEBUG_APK" | head -n 8
           $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$RELEASE_APK" | tee /tmp/pt-release-badging.txt
           if grep -q "application-debuggable" /tmp/pt-release-badging.txt; then
@@ -189,13 +219,14 @@ jobs:
             exit 1
           fi
           $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump permissions "$DEBUG_APK" | tee /tmp/pt-permissions.txt
-          if grep -E "ACCESS_(FINE|COARSE)_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|REQUEST_INSTALL_PACKAGES|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" /tmp/pt-permissions.txt; then
+          if grep -E "ACCESS_(FINE|COARSE)_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" /tmp/pt-permissions.txt; then
             echo "::error::Unexpected sensitive permission in PRIME TRADE APK."
             exit 1
           fi
           grep -q "android.permission.INTERNET" /tmp/pt-permissions.txt
           grep -q "android.permission.USE_BIOMETRIC" /tmp/pt-permissions.txt
           grep -q "android.permission.ACCESS_NETWORK_STATE" /tmp/pt-permissions.txt
+          grep -q "android.permission.REQUEST_INSTALL_PACKAGES" /tmp/pt-permissions.txt
           sha256sum "$DEBUG_APK" "$RELEASE_APK"
           ls -lh "$DEBUG_APK" "$RELEASE_APK"
 
@@ -207,6 +238,38 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Upload stable signed production APK artifact
+        if: env.PT_RELEASE_KEYSTORE_BASE64 != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: PRIME_TRADE_Official_Release_APK
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish signed APK as a versioned GitHub release
+        if: env.PT_RELEASE_KEYSTORE_BASE64 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          VERSION_CODE=$(sed -n 's/^[[:space:]]*versionCode = \\([0-9][0-9]*\\)$/\\1/p' android/app/build.gradle.kts | head -n 1)
+          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName = "\\([^"]*\\)"$/\\1/p' android/app/build.gradle.kts | head -n 1)
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
+          RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$RELEASE_APK"
+          APK_SHA256=$(sha256sum "$RELEASE_APK" | awk '{print $1}')
+          TAG="v$VERSION_NAME"
+          NOTES="PRIME TRADE Official Android update $VERSION_NAME.
+
+PT_PACKAGE=com.primetrade.official
+PT_VERSION_CODE=$VERSION_CODE
+PT_VERSION_NAME=$VERSION_NAME
+PT_RELEASE_NOTES=Official PRIME TRADE Android release with in-app update support.
+PT_APK_SHA256=$APK_SHA256"
+          gh release create "$TAG" "$RELEASE_APK#PRIME_TRADE_Official_$VERSION_NAME.apk" --target "$(git rev-parse HEAD)" --title "PRIME TRADE Official Android $VERSION_NAME" --notes "$NOTES"
+          echo "Published signed PRIME TRADE $VERSION_NAME release."
+
 
       - name: Upload resolved Gradle dependency lockfile
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

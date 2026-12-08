@@ -9,6 +9,15 @@ plugins {
     id("com.android.application")
 }
 
+val releaseKeyStorePath = providers.environmentVariable("PT_RELEASE_KEYSTORE_PATH").orNull
+val releaseStorePassword = providers.environmentVariable("PT_RELEASE_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("PT_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("PT_RELEASE_KEY_PASSWORD").orNull
+val stableReleaseSigningConfigured = !releaseKeyStorePath.isNullOrBlank()
+        && !releaseStorePassword.isNullOrBlank()
+        && !releaseKeyAlias.isNullOrBlank()
+        && !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.primetrade.official"
     compileSdk = 36
@@ -17,15 +26,25 @@ android {
         minSdk = 24
         targetSdk = 36
         // Includes the Owner-controlled POS Tax and mandatory financial-proof native flows.
-        versionCode = 40
-        versionName = "1.4.8"
+        versionCode = 41
+        versionName = "1.4.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
         buildConfigField("String", "PT_ADS_APP_ID", "\"\"")
         buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"\"")
     }
-    buildTypes {
+    buildTypes {    signingConfigs {
+        create("stableRelease") {
+            if (stableReleaseSigningConfigured) {
+                storeFile = file(releaseKeyStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    
         debug {
             applicationIdSuffix = ".v144"
             versionNameSuffix = "-test"
@@ -36,6 +55,9 @@ android {
             buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"/21775744923/example/interstitial\"")
         }
         release {
+            if (stableReleaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("stableRelease")
+            }
             isDebuggable = false
             isMinifyEnabled = false
             val ownerAdMobAppId = providers.gradleProperty("PT_ADMOB_APP_ID").orElse("").get()
