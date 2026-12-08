@@ -1,5 +1,7 @@
 package com.primetrade.official;
 
+// 1.5.1: User-facing identity is the permanent, role-neutral PRIME TRADE App ID.
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.net.Uri;
