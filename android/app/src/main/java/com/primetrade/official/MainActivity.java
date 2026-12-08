@@ -1,6 +1,15 @@
 package com.primetrade.official;
 
 import android.app.Dialog;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
+import android.content.pm.Signature;
+import android.os.Environment;
+import android.provider.Settings;
+import java.io.File;
+import java.security.MessageDigest;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
@@ -105,6 +114,12 @@ public class MainActivity extends FragmentActivity {
     private String pendingFinancialDocumentType="";
     private NativeWorkspaceView.ProfilePhotoCallback pendingProfilePhotoCallback;
     private long backgroundedAtElapsed=0L;
+    private AppUpdateManager.UpdateInfo latestAppUpdate;
+    private boolean appUpdateCheckRunning=false;
+    private boolean pendingAppUpdatePermission=false;
+    private long appUpdateDownloadId=-1L;
+    private DownloadManager appDownloadManager;
+    private BroadcastReceiver appUpdateReceiver;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -171,7 +186,8 @@ public class MainActivity extends FragmentActivity {
         nativeWorkspace=new NativeWorkspaceView(this,offlineStore,
                 ()->syncNow(),()->retrySync(),()->showWebLogin(),()->signOutNative(),
                 customerId->openNativeCustomerLedger(customerId),this::nativeApiRequest,
-                this::pickFinancialDocument,this::pickProfilePhoto,this::toggleAppLock);
+                this::pickFinancialDocument,this::pickProfilePhoto,this::toggleAppLock,
+                ()->checkForAppUpdate(true),this::downloadAndInstallAppUpdate);
         nativeWorkspace.setVisibility(View.GONE);
         appFrame.addView(nativeWorkspace,new FrameLayout.LayoutParams(-1,-1));
 
@@ -192,6 +208,7 @@ public class MainActivity extends FragmentActivity {
         root.addView(appFrame,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         uiReady=true;
+        registerAppUpdateReceiver();
 
         if(AuthVault.hasCredentials(this)){
             showNativeWorkspace();
@@ -720,6 +737,7 @@ public class MainActivity extends FragmentActivity {
         SyncWork.schedulePeriodic(this);
         observeNativeSync();
         SyncWork.enqueueNow(this);
+        checkForAppUpdate(false);
     }
 
     private void observeNativeSync(){
@@ -1155,6 +1173,14 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    @Override protected void onDestroy(){
+        if(appUpdateReceiver!=null){
+            try{unregisterReceiver(appUpdateReceiver);}catch(Exception ignored){}
+            appUpdateReceiver=null;
+        }
+        super.onDestroy();
+    }
+
     // Re-lock after the app has stayed outside the foreground for 15 seconds.
     // Authentication system UI is excluded so biometric / device-PIN prompts
     // do not cause a re-lock loop.
@@ -1179,7 +1205,9 @@ public class MainActivity extends FragmentActivity {
             startNativePresenceHeartbeat();
             if(internet())SyncWork.enqueueNow(this);
             if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);
+            checkForAppUpdate(false);
         }
+        resumePendingAppUpdatePermission();
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
@@ -1212,6 +1240,154 @@ public class MainActivity extends FragmentActivity {
                 if(locked)Toast.makeText(this,"Screen-lock verification was not completed.",Toast.LENGTH_SHORT).show();
             }
         }
+    }
+
+    private void checkForAppUpdate(boolean force){
+        if(appUpdateCheckRunning)return;
+        appUpdateCheckRunning=true;
+        AppUpdateManager.check(this,force,(info,error)->{
+            appUpdateCheckRunning=false;
+            latestAppUpdate=info;
+            String status=info==null
+                    ?(error==null?"Update status unavailable.":error)
+                    :info.status;
+            String version=info==null?"":info.versionName;
+            String notes=info==null?"":info.releaseNotes;
+            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,info!=null&&info.available);
+            if(force){
+                if(info!=null&&info.available)Toast.makeText(this,"PRIME TRADE "+info.versionName+" update is ready.",Toast.LENGTH_LONG).show();
+                else Toast.makeText(this,status,Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void downloadAndInstallAppUpdate(){
+        if(latestAppUpdate==null||!latestAppUpdate.available){
+            checkForAppUpdate(true);
+            Toast.makeText(this,"Check the latest version before downloading.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(!internet()){
+            Toast.makeText(this,"Connect to the internet before downloading the PRIME TRADE update.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+            pendingAppUpdatePermission=true;
+            try{
+                Intent settings=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:"+getPackageName()));
+                startActivity(settings);
+                Toast.makeText(this,"Allow this app to install the update, then return to PRIME TRADE.",Toast.LENGTH_LONG).show();
+            }catch(Exception error){
+                pendingAppUpdatePermission=false;
+                Toast.makeText(this,"Android could not open the install-permission screen.",Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        beginAppUpdateDownload();
+    }
+
+    private void resumePendingAppUpdatePermission(){
+        if(!pendingAppUpdatePermission||locked)return;
+        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+            pendingAppUpdatePermission=false;
+            Toast.makeText(this,"Install permission was not enabled. PRIME TRADE has not been updated.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        pendingAppUpdatePermission=false;
+        beginAppUpdateDownload();
+    }
+
+    private void beginAppUpdateDownload(){
+        if(latestAppUpdate==null||!latestAppUpdate.available)return;
+        try{
+            if(appDownloadManager==null)appDownloadManager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
+            if(appDownloadManager==null)throw new IllegalStateException("Android Download Manager is unavailable.");
+            File folder=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if(folder==null)throw new IllegalStateException("Android app download storage is unavailable.");
+            File previous=new File(folder,"prime-trade-update.apk");
+            if(previous.exists()&&!previous.delete())throw new IllegalStateException("Could not replace the previous update file.");
+            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(latestAppUpdate.apkUrl));
+            request.setTitle("PRIME TRADE "+latestAppUpdate.versionName);
+            request.setDescription("Downloading the official signed PRIME TRADE update.");
+            request.setMimeType("application/vnd.android.package-archive");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(false);
+            request.setDestinationInExternalFilesDir(this,Environment.DIRECTORY_DOWNLOADS,"prime-trade-update.apk");
+            appUpdateDownloadId=appDownloadManager.enqueue(request);
+            Toast.makeText(this,"PRIME TRADE update download started. Android will show its progress.",Toast.LENGTH_LONG).show();
+        }catch(Exception error){
+            Toast.makeText(this,"Update download could not start: "+(error.getMessage()==null?"unknown error":error.getMessage()),Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void registerAppUpdateReceiver(){
+        appUpdateReceiver=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){
+                if(intent==null||!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction()))return;
+                long finishedId=intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L);
+                if(finishedId<=0||finishedId!=appUpdateDownloadId)return;
+                finishAppUpdateDownload(finishedId);
+            }
+        };
+        IntentFilter filter=new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(appUpdateReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(appUpdateReceiver,filter);
+    }
+
+    private void finishAppUpdateDownload(long downloadId){
+        try{
+            if(appDownloadManager==null)appDownloadManager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
+            try(Cursor cursor=appDownloadManager.query(new DownloadManager.Query().setFilterById(downloadId))){
+                if(cursor==null||!cursor.moveToFirst())throw new IllegalStateException("Download status could not be read.");
+                int state=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                if(state!=DownloadManager.STATUS_SUCCESSFUL){
+                    int reason=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                    throw new IllegalStateException("Android download failed (code "+reason+").");
+                }
+            }
+            File folder=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            File apk=folder==null?null:new File(folder,"prime-trade-update.apk");
+            if(apk==null||!apk.isFile()||apk.length()<1024)throw new IllegalStateException("Downloaded update file is missing or incomplete.");
+            int flags=PackageManager.GET_SIGNATURES;
+            PackageInfo archive=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),flags);
+            PackageInfo installed=getPackageManager().getPackageInfo(getPackageName(),flags);
+            if(archive==null||!getPackageName().equals(archive.packageName)){
+                throw new IllegalStateException("Downloaded APK package identity does not match this installed PRIME TRADE app.");
+            }
+            long newCode=Build.VERSION.SDK_INT>=28?archive.getLongVersionCode():archive.versionCode;
+            long currentCode=Build.VERSION.SDK_INT>=28?installed.getLongVersionCode():installed.versionCode;
+            if(newCode<=currentCode)throw new IllegalStateException("The downloaded APK is not a newer version.");
+            String currentSigner=firstSignerSha256(installed);
+            String newSigner=firstSignerSha256(archive);
+            if(currentSigner.isEmpty()||!currentSigner.equals(newSigner)){
+                throw new IllegalStateException("The APK signing certificate does not match this installation. The app was not replaced.");
+            }
+            Uri apkUri=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",apk);
+            Intent install=new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(apkUri,"application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(install);
+        }catch(Exception error){
+            Toast.makeText(this,"PRIME TRADE update was not installed: "+(error.getMessage()==null?"unknown error":error.getMessage()),Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String firstSignerSha256(PackageInfo info){
+        try{
+            Signature[] signatures=info.signatures;
+            if(Build.VERSION.SDK_INT>=28&&info.signingInfo!=null){
+                signatures=info.signingInfo.hasMultipleSigners()
+                        ?info.signingInfo.getApkContentsSigners()
+                        :info.signingInfo.getSigningCertificateHistory();
+            }
+            if(signatures==null||signatures.length==0)return "";
+            byte[] digest=MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray());
+            StringBuilder value=new StringBuilder();
+            for(byte b:digest)value.append(String.format(java.util.Locale.US,"%02x",b&0xff));
+            return value.toString();
+        }catch(Exception ignored){return "";}
     }
 
     private void reload(){
