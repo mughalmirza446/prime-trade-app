@@ -73,6 +73,78 @@ main{max-width:1100px;margin:0 auto;padding:18px 14px 60px}
 .wa-note{font-size:12px;color:var(--mut);margin-top:8px}
 .code-box{background:#0d1f15;color:#b9f6ca;font-family:Consolas,monospace;font-size:11.5px;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow-y:auto;margin-top:8px}
 @media(max-width:600px){.hide-m{display:none}td,th{padding:7px 5px;font-size:12px}}
+
+/* ===== PRIME TRADE premium workspace layer ===== */
+:root{--p:#087247;--pd:#064c34;--a:#d7a64a;--bg:#edf3f1;--card:#fff;--tx:#172d27;--mut:#647b73;--rd:#bd3f49;--pt-line:rgba(13,73,52,.11);--pt-shadow:0 12px 32px rgba(13,52,39,.075)}
+body{background:radial-gradient(ellipse at 12% 0%,rgba(215,166,74,.10),transparent 32%),linear-gradient(145deg,#f4f7f6 0%,#eaf1ee 54%,#f5f6f2 100%);background-attachment:fixed;color:var(--tx)}
+header{background:linear-gradient(112deg,#052f27 0%,#07583d 52%,#0b7650 100%);border-bottom:1px solid rgba(234,198,123,.38);box-shadow:0 10px 28px rgba(4,47,36,.20);padding:12px clamp(14px,2.5vw,30px)}
+header .logo{letter-spacing:.025em;text-shadow:0 2px 12px rgba(0,0,0,.18)}
+header .logo img{border:1px solid rgba(255,255,255,.24);box-shadow:0 4px 14px rgba(0,0,0,.22)}
+header .role{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(8px);letter-spacing:.07em}
+#cloudTag{border:1px solid rgba(255,255,255,.18);box-shadow:0 3px 12px rgba(0,0,0,.12)}
+nav{position:sticky;top:62px;z-index:9;background:rgba(5,53,40,.96);border-bottom:1px solid rgba(215,166,74,.34);box-shadow:0 8px 20px rgba(5,45,35,.12);backdrop-filter:blur(12px);padding:0 10px}
+nav button{padding:15px 17px;font-weight:650;letter-spacing:.01em;transition:background .2s ease,color .2s ease,border-color .2s ease}
+nav button:hover{background:rgba(255,255,255,.09);color:#fff}
+nav button.on{background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.045));border-bottom:3px solid #e4bb68;color:#fff}
+main{max-width:1320px;padding:26px clamp(14px,2.2vw,28px) 72px}
+h2{color:#0b573d;letter-spacing:-.018em;font-weight:750}
+.card{position:relative;border:1px solid var(--pt-line);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.99),rgba(250,253,251,.96));box-shadow:var(--pt-shadow);padding:clamp(16px,2vw,22px);transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.card:hover{transform:translateY(-2px);box-shadow:0 17px 38px rgba(13,52,39,.105);border-color:rgba(13,114,71,.20)}
+.stat{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:15px;margin-bottom:20px}
+.stat .card{overflow:hidden;text-align:left;padding:19px 18px 18px 20px;min-height:104px}
+.stat .card:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 5px 5px 0;background:linear-gradient(180deg,#d7a64a,#087247)}
+.stat b{font-size:clamp(21px,2vw,27px);line-height:1.2;color:#09583e;letter-spacing:-.03em}
+.stat span{display:block;margin-top:7px;color:#6b8178;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.075em}
+.view>h2{display:flex;align-items:center;gap:9px;margin:4px 0 18px;font-size:clamp(20px,2.4vw,25px)}
+button{min-height:38px}
+.btn-p,.btn-a,.btn-o,.btn-g,.btn-r,.btn-wa{border-radius:10px;box-shadow:0 3px 9px rgba(0,0,0,.065);letter-spacing:.01em}
+.btn-p{background:linear-gradient(135deg,#087247,#075638);box-shadow:0 6px 14px rgba(8,114,71,.17)}
+.btn-a{background:linear-gradient(135deg,#efc66e,#d7a64a);color:#342506}
+.btn-o{border-color:rgba(8,114,71,.36);background:rgba(255,255,255,.82)}
+.btn-g{background:#edf2ef;color:#25473b;border:1px solid #d9e4de}
+.btn-r{background:linear-gradient(135deg,#c74750,#a92e3b)}
+input,select,textarea{border:1px solid #d5e1da;border-radius:10px;min-height:42px;background:rgba(255,255,255,.96);transition:border-color .18s ease,box-shadow .18s ease}
+input:focus,select:focus,textarea:focus{border-color:#13865b;outline:0;box-shadow:0 0 0 4px rgba(19,134,91,.12)}
+label{color:#526b60;font-weight:700;letter-spacing:.015em}
+table{border-collapse:separate;border-spacing:0;overflow:hidden;border:1px solid #e1eae5;border-radius:13px;background:#fff}
+th{background:linear-gradient(110deg,#07583d,#0a704c);letter-spacing:.035em;font-size:12px}
+td{padding:11px 10px;border-bottom:1px solid #edf1ee}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#f2f8f4}
+.tag{border:1px solid transparent;letter-spacing:.025em}
+.t-ok{background:#e0f4e9;color:#07583d;border-color:#c6e8d5}
+.t-pd{background:#fff0f0;color:#a82e39;border-color:#f5d6d8}
+.t-wn{background:#fff6df;color:#805b13;border-color:#f0e1b9}
+.login-box{border-radius:24px;box-shadow:0 28px 80px rgba(0,0,0,.30);border:1px solid rgba(226,194,128,.55)}
+.login-box h1{letter-spacing:.035em}
+.login-btn{border-radius:12px;background:linear-gradient(110deg,#087247,#064c34)}
+.modal .card{border:1px solid rgba(215,166,74,.25);box-shadow:0 24px 70px rgba(0,0,0,.24)}
+.pt-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:0 0 19px;padding:23px clamp(18px,3vw,30px);border:1px solid rgba(226,194,128,.35);border-radius:20px;background:radial-gradient(circle at 88% 15%,rgba(240,200,119,.20),transparent 29%),linear-gradient(112deg,#073e31,#0b694a 58%,#123e43);color:#fff;box-shadow:0 16px 36px rgba(5,65,45,.15)}
+.pt-hero:after{content:"";position:absolute;right:-48px;bottom:-105px;width:260px;height:260px;border:1px solid rgba(255,255,255,.13);border-radius:50%;box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 50px rgba(255,255,255,.025)}
+.pt-hero-kicker{font-size:10px;font-weight:800;letter-spacing:.19em;text-transform:uppercase;color:#f3d18d}
+.pt-hero h3{margin-top:7px;font-size:clamp(19px,2.5vw,27px);letter-spacing:-.025em;color:#fff}
+.pt-hero p{margin-top:6px;color:#d4e9df;font-size:13px}
+.pt-hero-chip{position:relative;z-index:1;border:1px solid rgba(255,255,255,.23);background:rgba(255,255,255,.10);color:#fff;padding:9px 12px;border-radius:12px;font-size:10px;font-weight:800;letter-spacing:.1em}
+.pt-security-card{position:relative;overflow:hidden;margin:0 0 18px;padding:clamp(17px,2.4vw,25px);border:1px solid rgba(184,54,67,.18);border-radius:18px;background:linear-gradient(145deg,#fff 0%,#fff9f7 100%);box-shadow:0 12px 30px rgba(77,35,35,.065)}
+.pt-security-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.pt-security-kicker{font-size:10px;font-weight:850;color:#936d29;letter-spacing:.18em;text-transform:uppercase}
+.pt-security-card h3{margin:6px 0 5px;font-size:19px;color:#163e31}
+.pt-security-card p{font-size:12px;color:#687b73;line-height:1.55}
+.pt-security-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid #f0d5d5;border-radius:999px;background:#fff0ef;color:#a2333c;font-size:10px;font-weight:850;letter-spacing:.07em}
+.pt-security-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px;margin-top:17px}
+.pt-security-item{padding:13px 14px;border:1px solid #e7ece8;border-radius:13px;background:rgba(255,255,255,.86)}
+.pt-security-item b{display:block;font-size:12px;color:#27483b}
+.pt-security-item span{display:block;margin-top:6px;font-size:11px;line-height:1.45;color:#6d7e76}
+.pt-security-state{display:inline-block!important;margin-top:9px!important;padding:4px 8px;border-radius:7px;font-size:9px!important;font-weight:850;letter-spacing:.07em;text-transform:uppercase}
+.pt-state-risk{background:#fff0ef;color:#a2333c!important}
+.pt-state-warn{background:#fff6e1;color:#856017!important}
+.pt-state-info{background:#e9f3ef;color:#175e43!important}
+.pt-security-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:15px;padding-top:13px;border-top:1px solid #eee5df}
+.pt-security-foot small{max-width:680px;color:#738078;font-size:10px;line-height:1.5}
+:focus-visible{outline:3px solid rgba(17,137,92,.38);outline-offset:2px}
+@media(max-width:700px){nav{top:58px}nav button{padding:13px 12px;font-size:12px}main{padding-top:17px}.pt-hero{border-radius:16px}.stat .card{min-height:92px}.pt-security-foot .btn-o{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
 </style>
 <base target="_blank">
 <base target="_blank">
@@ -96,7 +168,7 @@ main{max-width:1100px;margin:0 auto;padding:18px 14px 60px}
     <select id="lgRole"><option value="owner">Owner</option><option value="admin">Admin</option><option value="staff">Staff</option></select>
     <div id="lgErr" style="color:var(--rd);font-size:13px;margin:8px 0;min-height:16px;font-weight:600"></div>
     <button class="btn-p login-btn" onclick="doLogin()">Login ➜</button>
-    <p class="wa-note" id="firstRun" style="display:none;color:var(--a);font-weight:700">First time? Default: username <b>owner</b> / password <b>imran123</b> — please change it later!</p>
+    <p class="wa-note" id="firstRun" style="display:none;color:var(--a);font-weight:700">First-time setup detected. Use the account-owner supplied credentials, then replace all starter passwords immediately.</p>
     <p class="login-foot">© PRIME TRADE — All Rights Reserved • v3.0 Pro</p>
   </div>
 </div>
@@ -279,7 +351,7 @@ main{max-width:1100px;margin:0 auto;padding:18px 14px 60px}
   </section>
 
   <section class="view" id="v-set">
-    <h2>⚙️ Settings (Owner Only)</h2>
+    <h2>⚙️ Settings (Owner Only)</h2><div class="pt-security-card" id="ptSecurityCommand"><div class="pt-security-top"><div><div class="pt-security-kicker">Owner protection • configuration review</div><h3>Security Command Center</h3><p>A transparent check of the current browser app setup. These indicators do not certify server security or replace backend access controls.</p></div><span class="pt-security-pill" id="ptSecOverall">ACTION REQUIRED · LOCAL APP</span></div><div class="pt-security-grid"><div class="pt-security-item"><b>Login & role enforcement</b><span>Owner, Admin and Staff checks are currently controlled by browser JavaScript and local storage.</span><span class="pt-security-state pt-state-risk" id="ptSecLogin">CLIENT-SIDE ONLY</span></div><div class="pt-security-item"><b>Password protection</b><span>The current legacy hash is stored in this browser. It is not a server password vault or a modern password-hashing service.</span><span class="pt-security-state pt-state-risk" id="ptSecPassword">UPGRADE REQUIRED</span></div><div class="pt-security-item"><b>Session protection</b><span>The 15-minute inactivity timeout runs in the page. It cannot revoke a server session or protect a modified browser.</span><span class="pt-security-state pt-state-warn" id="ptSecSession">BROWSER TIMER</span></div><div class="pt-security-item"><b>Audit history</b><span>Activity records are stored in local storage, so they can be edited or removed from this device.</span><span class="pt-security-state pt-state-risk" id="ptSecAudit">LOCAL LOG ONLY</span></div><div class="pt-security-item"><b>Google Sheets endpoint</b><span>The setup template uses an Anyone-accessible Apps Script deployment and an unauthenticated snapshot read/write pattern.</span><span class="pt-security-state pt-state-risk" id="ptSecSheets">ACCESS REVIEW REQUIRED</span></div><div class="pt-security-item"><b>Starter account check</b><span id="ptSecDefaultsDetail">Checking whether unchanged starter credentials are still present in this browser.</span><span class="pt-security-state pt-state-warn" id="ptSecDefaults">CHECKING</span></div></div><div class="pt-security-foot"><small>Important: do not treat this browser-only panel as a security boundary. A proper upgrade needs authenticated server sessions, server-enforced role permissions, database row-level security, tamper-resistant audit logs and protected sync endpoints. Existing local/offline records are not changed by this review.</small><button class="btn-o" type="button" onclick="renderSecurityPosture()">↻ Refresh local assessment</button></div></div>
     <div class="card">
       <h2 style="font-size:16px">🏪 Business</h2>
       <label>Business Name</label><input id="sBiz">
@@ -436,7 +508,7 @@ function boot(){
   mDate.valueAsDate=new Date();dDate.valueAsDate=new Date();rDate.valueAsDate=new Date();eDate.valueAsDate=new Date();
   sGS.value=load('ibm_gs',GS_ROW_URL_DEFAULT);
   updateCloudTag();syncOfflineQueue();
-  renderAll();show('dash');
+  renderAll();renderSecurityPosture();show('dash');
   setInterval(()=>{clock.textContent=new Date().toLocaleString('en-PK',{hour12:true})},1000);
 }
 function show(k,btn){
@@ -444,6 +516,23 @@ function show(k,btn){
   document.getElementById('v-'+k).classList.add('on');
   if(btn){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'));btn.classList.add('on')}
   renderAll();
+}
+
+
+/* Transparent local security posture check — this page cannot attest to server security. */
+function renderSecurityPosture(){
+  const put=(id,text,kind)=>{const el=document.getElementById(id);if(!el)return;el.textContent=text;el.className='pt-security-state '+(kind==='risk'?'pt-state-risk':kind==='info'?'pt-state-info':'pt-state-warn')};
+  const defaultsPresent=!!(USERS&&((USERS.owner&&USERS.owner.p===hash('imran123'))||(USERS.admin&&USERS.admin.p===hash('admin123'))||(USERS.staff&&USERS.staff.p===hash('staff123'))));
+  put('ptSecLogin','CLIENT-SIDE ONLY','risk');
+  put('ptSecPassword','LEGACY LOCAL HASH','risk');
+  put('ptSecSession','BROWSER-ONLY TIMEOUT','warn');
+  put('ptSecAudit','LOCAL STORAGE LOG','risk');
+  put('ptSecSheets','PUBLIC ENDPOINT TEMPLATE','risk');
+  put('ptSecDefaults',defaultsPresent?'STARTER PASSWORD STILL SET':'REVIEW MANUALLY',defaultsPresent?'risk':'warn');
+  const detail=document.getElementById('ptSecDefaultsDetail');
+  if(detail)detail.textContent=defaultsPresent?'At least one factory password hash is still configured in this browser. Replace it now; this does not make the app server-secure.':'No factory password hash matched in this browser. This check cannot prove password strength or server-side security.';
+  const overall=document.getElementById('ptSecOverall');
+  if(overall)overall.textContent='ACTION REQUIRED · SERVER SECURITY NOT ENABLED';
 }
 
 /* ================= MEMO ================= */
