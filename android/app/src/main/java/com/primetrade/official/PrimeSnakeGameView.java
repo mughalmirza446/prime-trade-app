@@ -9,6 +9,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.RectF;
+import android.graphics.RadialGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -299,6 +300,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
     private long runStartedAt;
     private boolean currentRunNewRecord;
 
+    private boolean hapticEnabled(){return getContext().getSharedPreferences("pt_global_preferences",Context.MODE_PRIVATE).getBoolean("haptics_enabled",true);}
+    private void gameHaptic(int effect){if(hapticEnabled())performHapticFeedback(effect);}
+
     private final Runnable gameTick = new Runnable() {
         @Override public void run() {
             if (!running) return;
@@ -408,10 +412,12 @@ public final class PrimeSnakeGameView extends LinearLayout {
         Spinner speed = new Spinner(context);
         String[] speedOptions = {"Easy", "Normal", "Fast"};
         speed.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, speedOptions));
-        speed.setSelection(1);
+        int savedSpeed=Math.max(0,Math.min(2,preferences.getInt("starting_speed",1)));
+        speed.setSelection(savedSpeed);
         speed.setContentDescription("Prime Snake starting speed");
         speed.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                preferences.edit().putInt("starting_speed",position).apply();
                 baseTickMillis = position == 0 ? 225 : position == 2 ? 132 : 175;
                 if (running) {
                     handler.removeCallbacks(gameTick);
@@ -437,7 +443,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         skinRow.addView(skinLabel,new LayoutParams(0,-2,1));
         Spinner skinSpinner=new Spinner(context);
         skinSpinner.setAdapter(new ArrayAdapter<>(context,android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Emerald Luxe","Solar Gold","Cyber Neon"}));
+                new String[]{"Emerald Luxe","Solar Gold","Cyber Neon","Arctic Pulse","Violet Nebula"}));
         skinSpinner.setSelection(arcadeSkin);
         skinSpinner.setContentDescription("Choose Prime Snake arcade colour theme");
         skinSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
@@ -657,7 +663,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         return tickMillisForLevel(engine.level(), baseTickMillis);
     }
 
-    static int normalizeArcadeSkin(int value) { return value>=0&&value<=2?value:0; }
+    static int normalizeArcadeSkin(int value) { return value>=0&&value<=4?value:0; }
 
     static int tickMillisForLevel(int level, int baseTickMillis) {
         int levelReduction = Math.max(0, level - 1) * 5;
@@ -777,11 +783,47 @@ public final class PrimeSnakeGameView extends LinearLayout {
         private final RectF highlightRect = new RectF();
         private final RectF foodRect = new RectF();
 
-        BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
-        private int skinColor(int emerald,int solar,int cyber){return arcadeSkin==1?solar:arcadeSkin==2?cyber:emerald;}
-        private int[] skinColors(int e1,int e2,int e3,int s1,int s2,int s3,int c1,int c2,int c3){
-            return arcadeSkin==1?new int[]{s1,s2,s3}:arcadeSkin==2?new int[]{c1,c2,c3}:new int[]{e1,e2,e3};
+        BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_NONE, null); }
+        private int tone(int base,int tint,float amount){
+            int alpha=Color.alpha(base);
+            int red=Math.round(Color.red(base)*(1f-amount)+Color.red(tint)*amount);
+            int green=Math.round(Color.green(base)*(1f-amount)+Color.green(tint)*amount);
+            int blue=Math.round(Color.blue(base)*(1f-amount)+Color.blue(tint)*amount);
+            return Color.argb(alpha,red,green,blue);
         }
+        private int skinColor(int emerald,int solar,int cyber){
+            if(arcadeSkin==1)return solar;
+            if(arcadeSkin==2)return cyber;
+            if(arcadeSkin==3)return tone(emerald,0xFF67D7F4,.62f);
+            if(arcadeSkin==4)return tone(emerald,0xFF9C7BFA,.62f);
+            return emerald;
+        }
+        private int[] skinColors(int e1,int e2,int e3,int s1,int s2,int s3,int c1,int c2,int c3){
+            if(arcadeSkin==1)return new int[]{s1,s2,s3};
+            if(arcadeSkin==2)return new int[]{c1,c2,c3};
+            if(arcadeSkin==3)return new int[]{tone(e1,0xFF67D7F4,.62f),tone(e2,0xFF67D7F4,.62f),tone(e3,0xFF67D7F4,.62f)};
+            if(arcadeSkin==4)return new int[]{tone(e1,0xFF9C7BFA,.62f),tone(e2,0xFF9C7BFA,.62f),tone(e3,0xFF9C7BFA,.62f)};
+            return new int[]{e1,e2,e3};
+        }
+        private void drawAmbientField(Canvas canvas,float size){
+            int accent=skinColor(0xFF55D8A5,0xFFFFBD63,0xFF54DDF4);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(boardLeft+size*.20f,boardTop+size*.18f,size*.48f,
+                    new int[]{skinColor(0x3033D99A,0x30FFB95C,0x3052DDF7),0x00102030},null,Shader.TileMode.CLAMP));
+            canvas.drawCircle(boardLeft+size*.20f,boardTop+size*.18f,size*.48f,paint);
+            paint.setShader(new RadialGradient(boardLeft+size*.83f,boardTop+size*.82f,size*.46f,
+                    new int[]{skinColor(0x222F9CCB,0x22D79238,0x224B8DFF),0x00102030},null,Shader.TileMode.CLAMP));
+            canvas.drawCircle(boardLeft+size*.83f,boardTop+size*.82f,size*.46f,paint);
+            paint.setShader(null);
+            for(int i=0;i<28;i++){
+                float x=boardLeft+(((i*37)%97)+1)/99f*size;
+                float y=boardTop+(((i*61)%89)+1)/91f*size;
+                paint.setColor((i%5==0?0x55:0x2C)<<24|(accent&0x00FFFFFF));
+                canvas.drawCircle(x,y,dp(i%7==0?1.15f:.55f),paint);
+            }
+        }
+        void setOnDirection(DirectionListener value) { listener = value; }
+
         void setOnDirection(DirectionListener value) { listener = value; }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -816,6 +858,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
             canvas.save();
             canvas.clipRect(boardRect.left + dp(2), boardRect.top + dp(2),
                     boardRect.right - dp(2), boardRect.bottom - dp(2));
+
+            drawAmbientField(canvas,size);
 
             // Subtle alternating floor tiles keep the 18 x 18 board readable without visual noise.
             paint.setStyle(Paint.Style.FILL);
@@ -875,6 +919,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
             if (food != null) {
                 float cx = boardLeft + (food.x + .5f) * cellSize;
                 float cy = boardTop + (food.y + .5f) * cellSize;
+                paint.setShader(new RadialGradient(cx,cy,cellSize*1.08f,
+                        new int[]{skinColor(0x77FF725F,0x77FFB33F,0x7754E7FF),0x00102030},null,Shader.TileMode.CLAMP));
+                canvas.drawCircle(cx,cy,cellSize*1.08f,paint);
                 paint.setShader(null);
                 paint.setColor(skinColor(0x22FF725F,0x22FFB33F,0x2254E7FF));
                 canvas.drawCircle(cx, cy, cellSize * .72f, paint);
@@ -919,6 +966,10 @@ public final class PrimeSnakeGameView extends LinearLayout {
                         segmentRect.right, segmentRect.bottom + dp(1.6f), radius, radius, paint);
 
                 if (i == 0) {
+                    paint.setShader(new RadialGradient(segmentRect.centerX(),segmentRect.centerY(),cellSize*.95f,
+                            new int[]{skinColor(0x66FFD27A,0x66FFD36D,0x6658E7FF),0x00102030},null,Shader.TileMode.CLAMP));
+                    canvas.drawCircle(segmentRect.centerX(),segmentRect.centerY(),cellSize*.95f,paint);
+                    paint.setShader(null);
                     paint.setColor(0x44FFD27A);
                     canvas.drawCircle(segmentRect.centerX(), segmentRect.centerY(), cellSize * .67f, paint);
                     paint.setShader(new LinearGradient(segmentRect.left, segmentRect.top,
