@@ -522,7 +522,7 @@ public class MainActivity extends FragmentActivity {
         grid.setColumnCount(2);
         String[][] options={
             {"♙","Customers","Contacts and balances","customers"},
-            {"▦","Products & Stock","Catalogue and stock levels","products"},
+            {"▦","Menu Editor","Catalogue, items and stock links","products"},
             {"⇅","Warehouse","Stock IN / OUT","warehouse"},
             {"↗","Payments","Collections and history","payments"},
             {"−","Expenses","Business spending","expenses"},
