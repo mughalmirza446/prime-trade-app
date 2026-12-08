@@ -117,6 +117,9 @@ public class MainActivity extends FragmentActivity {
     private long backgroundedAtElapsed=0L;
     private AppUpdateManager.UpdateInfo latestAppUpdate;
     private boolean appUpdateCheckRunning=false;
+    private boolean appUpdateCheckForce=false;
+    private boolean appUpdateForceCheckPending=false;
+    private boolean appUpdateDownloadRunning=false;
     private long appUpdateDownloadId=-1L;
     private DownloadManager appDownloadManager;
     private BroadcastReceiver appUpdateReceiver;
@@ -1335,20 +1338,33 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void checkForAppUpdate(boolean force){
-        if(appUpdateCheckRunning)return;
+        if(appUpdateCheckRunning){
+            if(force&&!appUpdateCheckForce)appUpdateForceCheckPending=true;
+            return;
+        }
         appUpdateCheckRunning=true;
+        appUpdateCheckForce=force;
         AppUpdateManager.check(this,force,(info,error)->{
             appUpdateCheckRunning=false;
+            appUpdateCheckForce=false;
             latestAppUpdate=info;
             String status=info==null
                     ?(error==null?"Update status unavailable.":error)
                     :info.status;
             String version=info==null?"":info.versionName;
             String notes=info==null?"":info.releaseNotes;
-            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,info!=null&&info.available);
-            if(force){
-                if(info!=null&&info.available)Toast.makeText(this,"PRIME TRADE "+info.versionName+" update is ready.",Toast.LENGTH_LONG).show();
-                else Toast.makeText(this,status,Toast.LENGTH_LONG).show();
+            boolean available=info!=null&&info.available;
+            if(force&&available){
+                status="PRIME TRADE "+version+" found. Starting secure download…";
+                if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,true);
+                beginAppUpdateDownload();
+            }else{
+                if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,available);
+                if(force)Toast.makeText(this,status,Toast.LENGTH_LONG).show();
+            }
+            if(appUpdateForceCheckPending){
+                appUpdateForceCheckPending=false;
+                checkForAppUpdate(true);
             }
         });
     }
@@ -1368,6 +1384,10 @@ public class MainActivity extends FragmentActivity {
 
     private void beginAppUpdateDownload(){
         if(latestAppUpdate==null||!latestAppUpdate.available)return;
+        if(appUpdateDownloadRunning||appUpdateDownloadId>0){
+            Toast.makeText(this,"A PRIME TRADE update is already downloading.",Toast.LENGTH_LONG).show();
+            return;
+        }
         try{
             if(appDownloadManager==null)appDownloadManager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
             if(appDownloadManager==null)throw new IllegalStateException("Android Download Manager is unavailable.");
@@ -1377,15 +1397,25 @@ public class MainActivity extends FragmentActivity {
             if(previous.exists()&&!previous.delete())throw new IllegalStateException("Could not replace the previous update file.");
             DownloadManager.Request request=new DownloadManager.Request(Uri.parse(latestAppUpdate.apkUrl));
             request.setTitle("PRIME TRADE "+latestAppUpdate.versionName);
-            request.setDescription("Downloading the official signed PRIME TRADE update.");
+            request.setDescription("Downloading and verifying the official signed PRIME TRADE update.");
             request.setMimeType("application/vnd.android.package-archive");
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setAllowedOverMetered(true);
             request.setAllowedOverRoaming(false);
             request.setDestinationInExternalFilesDir(this,Environment.DIRECTORY_DOWNLOADS,"prime-trade-update.apk");
             appUpdateDownloadId=appDownloadManager.enqueue(request);
-            Toast.makeText(this,"PRIME TRADE update download started. Android will show its progress.",Toast.LENGTH_LONG).show();
+            appUpdateDownloadRunning=true;
+            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
+                    "Downloading PRIME TRADE "+latestAppUpdate.versionName+". Check the Android notification for progress.",
+                    latestAppUpdate.versionName,latestAppUpdate.releaseNotes,true);
+            Toast.makeText(this,"PRIME TRADE "+latestAppUpdate.versionName+" download started. Android will show its progress.",Toast.LENGTH_LONG).show();
         }catch(Exception error){
+            appUpdateDownloadRunning=false;
+            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
+                    "Download could not start: "+(error.getMessage()==null?"Please retry.":error.getMessage()),
+                    latestAppUpdate==null?"":latestAppUpdate.versionName,
+                    latestAppUpdate==null?"":latestAppUpdate.releaseNotes,
+                    latestAppUpdate!=null&&latestAppUpdate.available);
             Toast.makeText(this,"Update download could not start: "+(error.getMessage()==null?"unknown error":error.getMessage()),Toast.LENGTH_LONG).show();
         }
     }
@@ -1417,6 +1447,14 @@ public class MainActivity extends FragmentActivity {
             File folder=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             File apk=folder==null?null:new File(folder,"prime-trade-update.apk");
             if(apk==null||!apk.isFile()||apk.length()<1024)throw new IllegalStateException("Downloaded update file is missing or incomplete.");
+            if(latestAppUpdate==null||latestAppUpdate.apkSha256==null
+                    ||!latestAppUpdate.apkSha256.matches("(?i)[0-9a-f]{64}")){
+                throw new IllegalStateException("The official release is missing its verified SHA-256 checksum.");
+            }
+            String downloadedSha256=sha256File(apk);
+            if(!downloadedSha256.equalsIgnoreCase(latestAppUpdate.apkSha256)){
+                throw new IllegalStateException("Downloaded APK checksum does not match the official release. The file was rejected.");
+            }
             int flags=Build.VERSION.SDK_INT>=28
                     ?PackageManager.GET_SIGNING_CERTIFICATES
                     :PackageManager.GET_SIGNATURES;
@@ -1433,13 +1471,35 @@ public class MainActivity extends FragmentActivity {
             if(currentSigner.isEmpty()||!currentSigner.equals(newSigner)){
                 throw new IllegalStateException("The APK signing certificate does not match this installation. The downloaded file was rejected.");
             }
+            appUpdateDownloadRunning=false;
             appUpdateDownloadId=-1L;
+            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
+                    "Update "+latestAppUpdate.versionName+" downloaded and verified. Tap its Android notification to install.",
+                    latestAppUpdate.versionName,latestAppUpdate.releaseNotes,true);
             Toast.makeText(this,"PRIME TRADE update downloaded and verified. Tap the Android Downloads notification to install it; Android will ask for your final confirmation.",Toast.LENGTH_LONG).show();
         }catch(Exception error){
             if(appDownloadManager!=null&&downloadId>0)appDownloadManager.remove(downloadId);
+            appUpdateDownloadRunning=false;
             appUpdateDownloadId=-1L;
-            Toast.makeText(this,"PRIME TRADE update download was rejected: "+(error.getMessage()==null?"unknown error":error.getMessage()),Toast.LENGTH_LONG).show();
+            String message=error.getMessage()==null?"unknown error":error.getMessage();
+            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
+                    "Update was rejected: "+message,
+                    latestAppUpdate==null?"":latestAppUpdate.versionName,
+                    latestAppUpdate==null?"":latestAppUpdate.releaseNotes,false);
+            Toast.makeText(this,"PRIME TRADE update download was rejected: "+message,Toast.LENGTH_LONG).show();
         }
+    }
+
+    private String sha256File(File file) throws Exception {
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        try(InputStream input=new java.io.FileInputStream(file)){
+            byte[] buffer=new byte[8192];
+            int read;
+            while((read=input.read(buffer))!=-1)digest.update(buffer,0,read);
+        }
+        StringBuilder hex=new StringBuilder(64);
+        for(byte value:digest.digest())hex.append(String.format(java.util.Locale.US,"%02x",value&0xff));
+        return hex.toString();
     }
 
     private String firstSignerSha256(PackageInfo info){

@@ -2376,14 +2376,15 @@ public class NativeWorkspaceView extends LinearLayout {
 
         cardTitle("Automatic app updates");
         addListRow("Installed app version",appVersionLabel(),"THIS PHONE");
-        addListRow("Update service",appUpdateStatus,appUpdateAvailable?"UPDATE AVAILABLE":"CHECKS WHEN ONLINE");
+        addListRow("Update service",appUpdateStatus,appUpdateAvailable?"DOWNLOAD AVAILABLE":"LIVE RELEASE CHECK");
         if(!latestAppVersion.isEmpty())addListRow("Latest published version",latestAppVersion,"GITHUB SIGNED RELEASE");
         if(!appUpdateNotes.isEmpty())addListRow("Release notes",appUpdateNotes,"LATEST RELEASE");
-        Button checkUpdates=actionButton("↻  Check for updates now");
+        addListRow("One-tap update","Check & download runs the live release check and starts the APK download automatically when a newer signed version is published.","OFFICIAL SIGNED RELEASES");
+        Button checkUpdates=actionButton("↻  Check & download latest update");
         checkUpdates.setOnClickListener(v->{if(checkAppUpdateAction!=null)checkAppUpdateAction.run();});
         body.addView(checkUpdates);
         if(appUpdateAvailable){
-            Button installUpdate=primaryButton("Download "+latestAppVersion);
+            Button installUpdate=primaryButton("Retry download "+latestAppVersion);
             installUpdate.setOnClickListener(v->{if(installAppUpdateAction!=null)installAppUpdateAction.run();});
             body.addView(installUpdate);
         }

@@ -37,13 +37,14 @@ public final class AppUpdateManager {
         public final String releaseUrl;
         public final String releaseNotes;
         public final String status;
+        public final String apkSha256;
         public final long versionCode;
         public final long currentVersionCode;
         public final boolean available;
         public final long checkedAt;
 
         UpdateInfo(String packageName, String versionName, String apkUrl, String releaseUrl,
-                   String releaseNotes, String status, long versionCode, long currentVersionCode,
+                   String releaseNotes, String status, String apkSha256, long versionCode, long currentVersionCode,
                    boolean available, long checkedAt) {
             this.packageName = packageName;
             this.versionName = versionName;
@@ -51,6 +52,7 @@ public final class AppUpdateManager {
             this.releaseUrl = releaseUrl;
             this.releaseNotes = releaseNotes;
             this.status = status;
+            this.apkSha256 = apkSha256;
             this.versionCode = versionCode;
             this.currentVersionCode = currentVersionCode;
             this.available = available;
@@ -137,6 +139,8 @@ public final class AppUpdateManager {
         String versionName = metadata(body, "PT_VERSION_NAME");
         String codeValue = metadata(body, "PT_VERSION_CODE");
         String notes = metadata(body, "PT_RELEASE_NOTES");
+        String apkSha256 = metadata(body, "PT_APK_SHA256");
+        boolean checksumValid = apkSha256.matches("(?i)[0-9a-f]{64}");
         if (versionName.isEmpty()) versionName = release.optString("tag_name", "").replaceFirst("^v", "");
         long versionCode;
         try { versionCode = Long.parseLong(codeValue); }
@@ -162,7 +166,7 @@ public final class AppUpdateManager {
         long currentCode = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
         boolean packageMatches = !packageName.isEmpty() && packageName.equals(context.getPackageName());
         boolean versionNewer = versionCode > currentCode;
-        boolean available = packageMatches && versionNewer && !apkUrl.isEmpty();
+        boolean available = packageMatches && versionNewer && !apkUrl.isEmpty() && checksumValid;
         String status;
         if (!packageMatches) {
             status = "This is a test or older package build. Install the official PRIME TRADE app once to enable in-app updates.";
@@ -172,12 +176,14 @@ public final class AppUpdateManager {
             status = "You are using the latest PRIME TRADE version.";
         } else if (apkUrl.isEmpty()) {
             status = "A new release exists, but its signed APK is not attached yet.";
+        } else if (!checksumValid) {
+            status = "The release APK is missing a valid SHA-256 checksum. Download blocked for safety.";
         } else {
-            status = "A new PRIME TRADE update is available.";
+            status = "A new PRIME TRADE update is available. Download will start automatically.";
         }
         if (notes.isEmpty()) notes = "Official PRIME TRADE Android update.";
         return new UpdateInfo(packageName, versionName, apkUrl, release.optString("html_url", ""),
-                notes, status, versionCode, currentCode, available, checkedAt);
+                notes, status, apkSha256, versionCode, currentCode, available, checkedAt);
     }
 
     private static String metadata(String body, String key) {
