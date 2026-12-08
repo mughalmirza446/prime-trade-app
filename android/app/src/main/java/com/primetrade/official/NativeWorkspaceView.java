@@ -793,7 +793,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
         cardTitle("Business modules");
         String[][] moduleRows={
-                {"Customers","Products & stock","Warehouse"},
+                {"Customers","Menu Editor","Warehouse"},
                 {"Cash memos","Payments","Expenses"},
                 {"Reports","Suppliers","My profile"},
                 {"Notifications","App settings",""}
@@ -1393,14 +1393,14 @@ public class NativeWorkspaceView extends LinearLayout {
         // Grouped navigation keeps the same modules and permission gates, but presents them in a clear order.
         String[][] modules={
                 {"Dashboard","dashboard","","home","Your business overview","OVERVIEW"},
-                {"Customers","customers","customers","customer","Customer accounts & ledgers","SALES & FINANCE"},
-                {"Invoices / Cash Memos","invoices","cash_memos","memo","Create and review sales bills","SALES & FINANCE"},
-                {"Payments","payments","payments","payment","Receipts and balances","SALES & FINANCE"},
-                {"Expenses","expenses","expenses","expense","Record business expenses","SALES & FINANCE"},
-                {"Reports","reports","reports","report","Sales, cash and stock reports","SALES & FINANCE"},
-                {"Menu Editor","products","products","product","Catalogue, SKUs & barcodes","MENU & INVENTORY"},
-                {"Warehouse","warehouse","warehouse","warehouse","Stock in, out & movements","INVENTORY & SUPPLY"},
-                {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts","INVENTORY & SUPPLY"},
+                {"Customers","customers","customers","customer","Customer accounts & ledgers","SALES"},
+                {"Invoices / Cash Memos","invoices","cash_memos","memo","Create and review sales bills","SALES"},
+                {"Payments","payments","payments","payment","Receipts and balances","PAYMENTS"},
+                {"Expenses","expenses","expenses","expense","Record business expenses","EXPENSES"},
+                {"Reports","reports","reports","report","Sales, cash and stock reports","REPORTS"},
+                {"Menu Editor","products","products","product","Catalogue, SKUs & barcodes","MENU EDITOR"},
+                {"Warehouse","warehouse","warehouse","warehouse","Stock in, out & movements","WAREHOUSE"},
+                {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts","WAREHOUSE"},
                 {"My Profile","profile","","profile","Personal details & profile photo","YOUR WORKSPACE"},
                 {"App Settings","settings","","settings","Security and app preferences","YOUR WORKSPACE"},
                 {"Notifications & Sync","notifications","","bell","Offline queue and sync status","YOUR WORKSPACE"},
