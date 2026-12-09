@@ -490,7 +490,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         addView(recordNotice, noticeLp);
         recordNotice.setVisibility(View.GONE);
 
-        TextView controllerTitle = label(context, "DIRECTION CONTROLLER", 9, 0xFF6B7A89);
+        TextView controllerTitle = label(context, "DIRECTION CONTROLS  ·  LARGE TAP ZONES", 9, 0xFF6B7A89);
         controllerTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         controllerTitle.setGravity(Gravity.CENTER);
         LayoutParams controllerTitleLp = new LayoutParams(-1, dp(24));
@@ -562,8 +562,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        LayoutParams rowLp = new LayoutParams(-2, dp(56));
-        rowLp.bottomMargin = dp(4);
+        LayoutParams rowLp = new LayoutParams(-2, dp(78));
+        rowLp.bottomMargin = dp(5);
         host.addView(row, rowLp);
         addPadCell(context, row, left);
         addPadCell(context, row, center);
@@ -574,20 +574,25 @@ public final class PrimeSnakeGameView extends LinearLayout {
         View cell;
         if (spec == null) {
             cell = new View(context);
-            cell.setLayoutParams(new LayoutParams(dp(70), dp(56)));
+            cell.setLayoutParams(new LayoutParams(dp(82), dp(72)));
         } else {
             boolean centerKey = "Pause or resume".equals(spec[1]);
             TextView key = action(context, spec[0], centerKey ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
-            key.setTextSize(centerKey ? 17 : 22);
-            key.setBackground(gradientPanel(centerKey ? 0xFFDDE8EF : 0xFFFFFFFF,centerKey ? 0xFFC9D9E3 : 0xFFF3F7FA,15,0xFFD0DDE7));
-            key.setElevation(dp(2));
+            key.setTextSize(centerKey ? 17 : 29);
+            key.setPadding(dp(4), dp(4), dp(4), dp(4));
+            key.setBackground(gradientPanel(centerKey ? 0xFFDDE8EF : 0xFFFFFFFF,centerKey ? 0xFFC9D9E3 : 0xFFEAF2F7,18,centerKey ? 0xFFBFCFDA : 0xFFB8CBD7));
+            key.setElevation(dp(3));
+            key.setMinimumWidth(centerKey ? dp(64) : dp(78));
+            key.setMinimumHeight(dp(72));
+            key.setFocusable(true);
+            key.setClickable(true);
             key.setContentDescription(spec[1]);
             if ("Move up".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.UP));
             else if ("Move down".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.DOWN));
             else if ("Move left".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.LEFT));
             else if ("Move right".equals(spec[1])) key.setOnClickListener(v -> changeDirection(Direction.RIGHT));
             else if (centerKey) key.setOnClickListener(v -> togglePause());
-            key.setLayoutParams(new LayoutParams(dp(64), dp(56)));
+            key.setLayoutParams(new LayoutParams(centerKey ? dp(64) : dp(78), dp(72)));
             cell = key;
         }
         LinearLayout.LayoutParams lp = (LayoutParams) cell.getLayoutParams();
