@@ -824,8 +824,6 @@ public final class PrimeSnakeGameView extends LinearLayout {
         }
         void setOnDirection(DirectionListener value) { listener = value; }
 
-        void setOnDirection(DirectionListener value) { listener = value; }
-
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float size = Math.max(0f, Math.min(getWidth(), getHeight()) - dp(8));
