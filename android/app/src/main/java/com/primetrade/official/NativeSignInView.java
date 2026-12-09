@@ -151,7 +151,7 @@ public final class NativeSignInView extends ScrollView {
             badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             badge.setLetterSpacing(.04f);
             badge.setPadding(dp(5),dp(6),dp(5),dp(6));
-            GradientDrawable badgeBackground=round(0x253FFFFFF,10);
+            GradientDrawable badgeBackground=round(0x25FFFFFF,10);
             badgeBackground.setStroke(dp(1),0x44E8D6AD);
             badge.setBackground(badgeBackground);
             LinearLayout.LayoutParams badgeLp=new LinearLayout.LayoutParams(0,-2,1);
