@@ -2372,6 +2372,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
+        addNativeSecurityCommandPanel();
         cardTitle("Ultra Pro appearance & interaction");
         addPremiumToggle("Compact workspace","Tighter spacing and denser cards across the native app. Display only; records and calculations are unchanged.","compact_ui",false);
         addPremiumToggle("Reduced motion","Use calmer screen transitions and remove decorative entrance movement.","reduced_motion",false);
@@ -2525,6 +2526,152 @@ public class NativeWorkspaceView extends LinearLayout {
         online.setOnClickListener(v->onlineAction.run());body.addView(online);
         Button signOut=actionButton("Sign out on this phone");
         signOut.setOnClickListener(v->signOutAction.run());body.addView(signOut);
+    }
+
+    private void addNativeSecurityCommandPanel() {
+        android.app.KeyguardManager keyguard =
+                (android.app.KeyguardManager)activity.getSystemService(Context.KEYGUARD_SERVICE);
+        boolean deviceLockReady=keyguard!=null&&keyguard.isDeviceSecure();
+        boolean biometricReady=androidx.biometric.BiometricManager.from(activity).canAuthenticate(
+                androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                ==androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS;
+        String lockStatus=biometricReady?"BIOMETRIC READY":deviceLockReady?"DEVICE PIN READY":"SET DEVICE LOCK";
+
+        LinearLayout panel=new LinearLayout(activity);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(15),dp(15),dp(15),dp(14));
+        panel.setBackground(gradient(0xFF09263B,0xFF155957,19,0x99D8B675));
+        panel.setElevation(dp(5));
+
+        LinearLayout hero=new LinearLayout(activity);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout emblem=new FrameLayout(activity);
+        GradientDrawable emblemBg=new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,new int[]{0xFF3B918A,0xFF163E56});
+        emblemBg.setCornerRadius(dp(20));
+        emblemBg.setStroke(dp(1),0x99E6CB91);
+        emblem.setBackground(emblemBg);
+        TextView shield=new TextView(activity);
+        shield.setText("⬡");
+        shield.setTextColor(0xFFFFE2A9);
+        shield.setTextSize(43);
+        shield.setGravity(Gravity.CENTER);
+        shield.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        emblem.addView(shield,new FrameLayout.LayoutParams(-1,-1));
+        TextView verified=new TextView(activity);
+        verified.setText("✓");
+        verified.setGravity(Gravity.CENTER);
+        verified.setTextColor(Color.WHITE);
+        verified.setTextSize(10);
+        verified.setBackground(round(0xFF2D9B72,12));
+        FrameLayout.LayoutParams verifiedLp=new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.RIGHT|Gravity.BOTTOM);
+        verifiedLp.rightMargin=dp(1);verifiedLp.bottomMargin=dp(1);
+        emblem.addView(verified,verifiedLp);
+        hero.addView(emblem,new LinearLayout.LayoutParams(dp(62),dp(62)));
+
+        LinearLayout headingCopy=new LinearLayout(activity);
+        headingCopy.setOrientation(VERTICAL);
+        headingCopy.setPadding(dp(12),0,0,0);
+        TextView kicker=new TextView(activity);
+        kicker.setText("PRIME TRADE · PROTECTION CENTER");
+        kicker.setTextColor(0xFFE7CC98);
+        kicker.setTextSize(8);
+        kicker.setLetterSpacing(.12f);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        headingCopy.addView(kicker);
+        TextView title=new TextView(activity);
+        title.setText("Your device security");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(15);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);
+        titleLp.topMargin=dp(5);
+        headingCopy.addView(title,titleLp);
+        TextView subtitle=new TextView(activity);
+        subtitle.setText("Protected mobile workspace · local and network safeguards");
+        subtitle.setTextColor(0xFFD5E4DF);
+        subtitle.setTextSize(9);
+        subtitle.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams subtitleLp=new LinearLayout.LayoutParams(-1,-2);
+        subtitleLp.topMargin=dp(4);
+        headingCopy.addView(subtitle,subtitleLp);
+        hero.addView(headingCopy,new LinearLayout.LayoutParams(0,-2,1));
+        panel.addView(hero);
+
+        LinearLayout firstRow=new LinearLayout(activity);
+        firstRow.setGravity(Gravity.CENTER_VERTICAL);
+        firstRow.setPadding(0,dp(13),0,0);
+        addNativeSecurityTile(firstRow,"⌑","ANDROID KEYSTORE",
+                "Sign-in credentials use a non-exportable Android Keystore key.","PROTECTED");
+        addNativeSecurityTile(firstRow,"▦","AES-256-GCM",
+                "Offline records and pending entries stay encrypted on this phone.","ENCRYPTED");
+        panel.addView(firstRow);
+
+        LinearLayout secondRow=new LinearLayout(activity);
+        secondRow.setGravity(Gravity.CENTER_VERTICAL);
+        secondRow.setPadding(0,dp(8),0,0);
+        addNativeSecurityTile(secondRow,"⇄","HTTPS ONLY",
+                "Official API calls use the trusted PRIME TRADE host and TLS.","TLS");
+        addNativeSecurityTile(secondRow,"▣","SCREEN SHIELD",
+                "Secure-window screenshots are blocked; the app relocks after 15 seconds away.",lockStatus);
+        panel.addView(secondRow);
+
+        TextView note=new TextView(activity);
+        note.setText("Location remains optional. PRIME TRADE does not scan other apps, messages or personal files.");
+        note.setTextColor(0xFFD4E3DC);
+        note.setTextSize(8);
+        note.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin=dp(11);
+        panel.addView(note,noteLp);
+
+        LinearLayout.LayoutParams panelLp=new LinearLayout.LayoutParams(-1,-2);
+        panelLp.bottomMargin=dp(13);
+        body.addView(panel,panelLp);
+    }
+
+    private void addNativeSecurityTile(LinearLayout row,String icon,String label,String detail,String state) {
+        LinearLayout tile=new LinearLayout(activity);
+        tile.setOrientation(VERTICAL);
+        tile.setPadding(dp(10),dp(10),dp(9),dp(10));
+        GradientDrawable tileBg=round(0x1FFFFFFF,13);
+        tileBg.setStroke(dp(1),0x44E6D5B5);
+        tile.setBackground(tileBg);
+        TextView symbol=new TextView(activity);
+        symbol.setText(icon);
+        symbol.setTextColor(0xFFF1D69E);
+        symbol.setTextSize(20);
+        symbol.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        tile.addView(symbol);
+        TextView name=new TextView(activity);
+        name.setText(label);
+        name.setTextColor(0xFFFFF0CE);
+        name.setTextSize(8);
+        name.setLetterSpacing(.04f);
+        name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams nameLp=new LinearLayout.LayoutParams(-1,-2);
+        nameLp.topMargin=dp(4);
+        tile.addView(name,nameLp);
+        TextView description=new TextView(activity);
+        description.setText(detail);
+        description.setTextColor(0xFFD1E0DB);
+        description.setTextSize(8);
+        description.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams descriptionLp=new LinearLayout.LayoutParams(-1,dp(44));
+        descriptionLp.topMargin=dp(4);
+        tile.addView(description,descriptionLp);
+        TextView badge=new TextView(activity);
+        badge.setText(state);
+        badge.setTextColor(0xFFBCEFD2);
+        badge.setTextSize(7);
+        badge.setLetterSpacing(.08f);
+        badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams badgeLp=new LinearLayout.LayoutParams(-1,-2);
+        badgeLp.topMargin=dp(6);
+        tile.addView(badge,badgeLp);
+        LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,-2,1);
+        tileLp.leftMargin=dp(4);tileLp.rightMargin=dp(4);
+        row.addView(tile,tileLp);
     }
 
     private String appVersionLabel() {
