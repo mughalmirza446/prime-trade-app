@@ -8,6 +8,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -70,6 +71,98 @@ public final class NativeSignInView extends ScrollView {
         tag.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         tag.setGravity(Gravity.CENTER);
         page.addView(tag);
+
+        LinearLayout securityPanel=new LinearLayout(context);
+        securityPanel.setOrientation(LinearLayout.VERTICAL);
+        securityPanel.setPadding(dp(14),dp(13),dp(14),dp(13));
+        GradientDrawable securityBackground=new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xFF09263B,0xFF155A58});
+        securityBackground.setCornerRadius(dp(20));
+        securityBackground.setStroke(dp(1),0x77D8B777);
+        securityPanel.setBackground(securityBackground);
+        securityPanel.setElevation(dp(5));
+
+        LinearLayout securityTop=new LinearLayout(context);
+        securityTop.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout securityEmblem=new FrameLayout(context);
+        GradientDrawable emblemBackground=new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,new int[]{0xFF3A8E88,0xFF173D55});
+        emblemBackground.setCornerRadius(dp(19));
+        emblemBackground.setStroke(dp(1),0x99E6CB91);
+        securityEmblem.setBackground(emblemBackground);
+        TextView shield=new TextView(context);
+        shield.setText("⬡");
+        shield.setTextColor(0xFFFFE3AC);
+        shield.setTextSize(46);
+        shield.setGravity(Gravity.CENTER);
+        shield.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        securityEmblem.addView(shield,new FrameLayout.LayoutParams(-1,-1));
+        TextView shieldCheck=new TextView(context);
+        shieldCheck.setText("✓");
+        shieldCheck.setTextColor(Color.WHITE);
+        shieldCheck.setTextSize(10);
+        shieldCheck.setGravity(Gravity.CENTER);
+        shieldCheck.setBackground(round(0xFF2E9A72,12));
+        FrameLayout.LayoutParams checkLp=new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.RIGHT|Gravity.BOTTOM);
+        checkLp.rightMargin=dp(1);
+        checkLp.bottomMargin=dp(1);
+        securityEmblem.addView(shieldCheck,checkLp);
+        securityTop.addView(securityEmblem,new LinearLayout.LayoutParams(dp(65),dp(65)));
+
+        LinearLayout securityCopy=new LinearLayout(context);
+        securityCopy.setOrientation(LinearLayout.VERTICAL);
+        securityCopy.setPadding(dp(12),0,0,0);
+        TextView securityKicker=new TextView(context);
+        securityKicker.setText("PRIME TRADE · TRUST LAYER");
+        securityKicker.setTextColor(0xFFE9D09E);
+        securityKicker.setTextSize(8);
+        securityKicker.setLetterSpacing(.13f);
+        securityKicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        securityCopy.addView(securityKicker);
+        TextView securityTitle=new TextView(context);
+        securityTitle.setText("Secure access, every time.");
+        securityTitle.setTextColor(Color.WHITE);
+        securityTitle.setTextSize(13);
+        securityTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams securityTitleLp=new LinearLayout.LayoutParams(-1,-2);
+        securityTitleLp.topMargin=dp(5);
+        securityCopy.addView(securityTitle,securityTitleLp);
+        TextView securitySubtitle=new TextView(context);
+        securitySubtitle.setText("Verified identity · device lock · private session");
+        securitySubtitle.setTextColor(0xFFD2E3DF);
+        securitySubtitle.setTextSize(9);
+        securitySubtitle.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams securitySubtitleLp=new LinearLayout.LayoutParams(-1,-2);
+        securitySubtitleLp.topMargin=dp(4);
+        securityCopy.addView(securitySubtitle,securitySubtitleLp);
+        securityTop.addView(securityCopy,new LinearLayout.LayoutParams(0,-2,1));
+        securityPanel.addView(securityTop);
+
+        LinearLayout securityBadges=new LinearLayout(context);
+        securityBadges.setGravity(Gravity.CENTER_VERTICAL);
+        securityBadges.setPadding(0,dp(10),0,0);
+        String[] securityBadgeLabels={"ONE-TIME CODE","DEVICE PASSKEY","PRIVATE SESSION"};
+        for(String badgeLabel:securityBadgeLabels){
+            TextView badge=new TextView(context);
+            badge.setText(badgeLabel);
+            badge.setTextColor(0xFFE7F0E8);
+            badge.setTextSize(7);
+            badge.setGravity(Gravity.CENTER);
+            badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            badge.setLetterSpacing(.04f);
+            badge.setPadding(dp(5),dp(6),dp(5),dp(6));
+            GradientDrawable badgeBackground=round(0x253FFFFFF,10);
+            badgeBackground.setStroke(dp(1),0x44E8D6AD);
+            badge.setBackground(badgeBackground);
+            LinearLayout.LayoutParams badgeLp=new LinearLayout.LayoutParams(0,-2,1);
+            badgeLp.leftMargin=dp(3);
+            badgeLp.rightMargin=dp(3);
+            securityBadges.addView(badge,badgeLp);
+        }
+        securityPanel.addView(securityBadges);
+        LinearLayout.LayoutParams securityPanelLp=new LinearLayout.LayoutParams(-1,-2);
+        securityPanelLp.topMargin=dp(15);
+        page.addView(securityPanel,securityPanelLp);
 
         LinearLayout card=new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
