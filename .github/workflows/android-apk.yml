@@ -263,7 +263,10 @@ jobs:
             echo "::warning::Release $TAG already exists; increase versionCode/versionName before publishing another APK."
             exit 0
           fi
-          gh release create "$TAG" "$RELEASE_APK#PRIME_TRADE_Official_$VERSION_NAME.apk" --target "$(git rev-parse HEAD)" --title "PRIME TRADE Official Android $VERSION_NAME" --notes "$NOTES"
+          # Make the real GitHub asset filename match the app updater's accepted pattern.
+          RELEASE_ASSET="android/app/build/outputs/apk/release/PRIME_TRADE_Official_\${VERSION_NAME}.apk"
+          cp "$RELEASE_APK" "$RELEASE_ASSET"
+          gh release create "$TAG" "$RELEASE_ASSET" --target "$(git rev-parse HEAD)" --title "PRIME TRADE Official Android $VERSION_NAME" --notes "$NOTES"
           echo "Published signed PRIME TRADE $VERSION_NAME release."
 
 
