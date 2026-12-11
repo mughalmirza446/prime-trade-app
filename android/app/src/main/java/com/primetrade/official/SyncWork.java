@@ -31,6 +31,23 @@ public final class SyncWork {
                 .enqueueUniqueWork(UNIQUE_NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, request);
     }
 
+    /**
+     * Lifecycle-driven refreshes are best-effort and must not build an unbounded
+     * chain when Android repeatedly resumes the workspace. Explicit user actions
+     * continue to use enqueueNow() so a requested follow-up sync is preserved.
+     */
+    public static void enqueueIfIdle(@NonNull Context context) {
+        Constraints constraints = new Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build();
+        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(SyncWorker.class)
+                .setConstraints(constraints)
+                .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build();
+        WorkManager.getInstance(context.getApplicationContext())
+                .enqueueUniqueWork(UNIQUE_NOW, ExistingWorkPolicy.KEEP, request);
+    }
+
     public static void schedulePeriodic(@NonNull Context context) {
         Constraints constraints = new Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
