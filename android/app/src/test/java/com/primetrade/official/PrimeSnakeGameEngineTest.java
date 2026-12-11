@@ -6,6 +6,19 @@ import static org.junit.Assert.*;
 
 public final class PrimeSnakeGameEngineTest {
     @Test
+    public void responsiveBoardAndControlsFitDifferentPhoneSizes() {
+        assertEquals(176, PrimeSnakeGameView.calculateBoardSizeDp(320, 640));
+        assertEquals(200, PrimeSnakeGameView.calculateBoardSizeDp(360, 760));
+        assertEquals(326, PrimeSnakeGameView.calculateBoardSizeDp(420, 900));
+        assertEquals(42, PrimeSnakeGameView.calculatePadButtonHeightDp(320, 640));
+        assertEquals(46, PrimeSnakeGameView.calculatePadButtonHeightDp(360, 760));
+        assertEquals(50, PrimeSnakeGameView.calculatePadButtonHeightDp(420, 900));
+        assertEquals(56, PrimeSnakeGameView.calculatePadButtonWidthDp(320));
+        assertEquals(62, PrimeSnakeGameView.calculatePadButtonWidthDp(360));
+        assertEquals(68, PrimeSnakeGameView.calculatePadButtonWidthDp(420));
+    }
+
+    @Test
     public void arcadeSkinSelectionAcceptsOnlySupportedThemes() {
         assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(-1));
         assertEquals(0, PrimeSnakeGameView.normalizeArcadeSkin(0));
