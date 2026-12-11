@@ -52,7 +52,9 @@ public final class PrimeSnakeGameSmokeTest {
                 start.performClick();
             });
 
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            // The game deliberately posts a movement tick continuously, so the main
+            // looper never becomes idle while gameplay is active. Let it run briefly on
+            // the test thread, then use ActivityScenario to detach it and stop its Handler.
             try {
                 Thread.sleep(350L);
             } catch (InterruptedException interrupted) {
