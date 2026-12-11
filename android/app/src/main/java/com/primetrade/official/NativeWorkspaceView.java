@@ -3763,7 +3763,7 @@ public class NativeWorkspaceView extends LinearLayout {
         h.setText(title);h.setTextColor(Color.WHITE);h.setTextSize(compactUiEnabled()?19:21);
         h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
         h.setMaxLines(2);h.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        copy.addView(kicker);copy.addView(h);top.addView(copy);hero.addView(top);
+        copy.addView(kicker);copy.addView(h);hero.addView(top);
         TextView s=new TextView(activity);
         s.setText(subtitle);s.setTextColor(0xFFD8E7E8);s.setTextSize(10.5f);
         s.setLineSpacing(dp(2),1f);s.setMaxLines(3);
