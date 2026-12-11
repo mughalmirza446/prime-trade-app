@@ -25,9 +25,9 @@ android {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        // Includes the Owner-controlled POS Tax and mandatory financial-proof native flows.
-        versionCode = 54
-        versionName = "1.6.4"
+        // Includes the responsive Prime Snake playfield and compact mobile controls.
+        versionCode = 55
+        versionName = "1.6.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
