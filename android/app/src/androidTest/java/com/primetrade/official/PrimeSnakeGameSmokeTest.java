@@ -29,6 +29,13 @@ public final class PrimeSnakeGameSmokeTest {
                 PrimeSnakeGameView game = new PrimeSnakeGameView(activity);
                 activity.setContentView(game);
 
+                View board = findByDescription(game, "Prime Snake 20-level game board. Swipe up, down, left or right to steer.");
+                assertNotNull("The full game LCD/board must be present", board);
+                assertNotNull("The UP control must be present", findByDescription(game, "Move up"));
+                assertNotNull("The DOWN control must be present", findByDescription(game, "Move down"));
+                assertNotNull("The LEFT control must be present", findByDescription(game, "Move left"));
+                assertNotNull("The RIGHT control must be present", findByDescription(game, "Move right"));
+                assertTrue("The responsive board must receive a real height", board.getLayoutParams().height > 0);
                 View start = findByDescription(game, "Start or continue Prime Snake");
                 assertNotNull("Prime Snake START control must be present", start);
                 start.performClick();
