@@ -173,21 +173,22 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none -memory 2048 -cores 2
           disable-animations: true
-          script: |
-            cd android
-            set +e
-            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
-            test_exit=$?
-
-            # Preserve the device-side cause when an instrumentation test fails.
-            diagnostic_dir="app/build/outputs/connected_android_test_additional_output"
-            mkdir -p "$diagnostic_dir"
-            adb logcat -d -v threadtime > "$diagnostic_dir/emulator-logcat.txt" 2>&1 || true
-            adb shell dumpsys activity activities > "$diagnostic_dir/activity-state.txt" 2>&1 || true
-            adb shell dumpsys window windows > "$diagnostic_dir/window-state.txt" 2>&1 || true
-            find app/build/outputs/androidTest-results/connected -type f -maxdepth 5 -print 2>/dev/null > "$diagnostic_dir/test-result-files.txt" || true
-            echo "Android instrumentation exit code: $test_exit"
-            exit "$test_exit"
+          # android-emulator-runner executes script commands in separate shells.
+          # Keep cd, Gradle, and diagnostic capture in one command/subshell.
+          script: >-
+            cd android && (
+              set +e
+              ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
+              test_exit=$?
+              diagnostic_dir="app/build/outputs/connected_android_test_additional_output"
+              mkdir -p "$diagnostic_dir"
+              adb logcat -d -v threadtime > "$diagnostic_dir/emulator-logcat.txt" 2>&1 || true
+              adb shell dumpsys activity activities > "$diagnostic_dir/activity-state.txt" 2>&1 || true
+              adb shell dumpsys window windows > "$diagnostic_dir/window-state.txt" 2>&1 || true
+              find app/build/outputs/androidTest-results/connected -maxdepth 5 -type f -print 2>/dev/null > "$diagnostic_dir/test-result-files.txt" || true
+              echo "Android instrumentation exit code: $test_exit"
+              exit "$test_exit"
+            )
 
       - name: Upload Android emulator test diagnostics
         if: always()
