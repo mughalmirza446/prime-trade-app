@@ -26,8 +26,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Includes the Owner-controlled POS Tax and mandatory financial-proof native flows.
-        versionCode = 49
-        versionName = "1.5.7"
+        versionCode = 50
+        versionName = "1.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
@@ -46,7 +46,7 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".v157"
+            applicationIdSuffix = ".v160"
             versionNameSuffix = "-test"
             // Google sample App ID + Next-Gen sample interstitial. Test inventory only; no earnings.
             manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
