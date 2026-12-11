@@ -153,9 +153,11 @@ public final class AppUpdateManager {
                 JSONObject asset = assets.optJSONObject(i);
                 if (asset == null) continue;
                 String name = asset.optString("name", "");
+                String label = asset.optString("label", "");
                 String candidate = asset.optString("browser_download_url", "");
-                if (name.startsWith("PRIME_TRADE_Official_") && name.endsWith(".apk")
-                        && trustedReleaseAsset(candidate)) {
+                // GitHub's release upload can retain the local filename (app-release.apk)
+                // and store the friendly PRIME TRADE filename in the asset label.
+                if (isOfficialApkAsset(name, label) && trustedReleaseAsset(candidate)) {
                     apkUrl = candidate;
                     break;
                 }
@@ -184,6 +186,14 @@ public final class AppUpdateManager {
         if (notes.isEmpty()) notes = "Official PRIME TRADE Android update.";
         return new UpdateInfo(packageName, versionName, apkUrl, release.optString("html_url", ""),
                 notes, status, apkSha256, versionCode, currentCode, available, checkedAt);
+    }
+
+    static boolean isOfficialApkAsset(String assetName, String assetLabel) {
+        return isOfficialApkName(assetName) || isOfficialApkName(assetLabel);
+    }
+
+    private static boolean isOfficialApkName(String value) {
+        return value != null && value.startsWith("PRIME_TRADE_Official_") && value.endsWith(".apk");
     }
 
     private static String metadata(String body, String key) {
