@@ -22,6 +22,7 @@ public final class PrimeSnakeGameSmokeTest {
         AuthVault.clear(context);
         Intent launch = new Intent(context, MainActivity.class);
         launch.putExtra("pt_test_skip_startup_lock", true);
+        launch.putExtra("pt_test_skip_ads", true);
 
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(launch)) {
             scenario.onActivity(activity -> {
