@@ -109,6 +109,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final ProfilePhotoAction profilePhotoAction;
     private final SectionChangeAction sectionChangeAction;
     private final TextView status;
+    private final LinearLayout statusCard;
     private SmartIconView lockControl;
     private final Runnable appLockAction;
     private final Runnable checkAppUpdateAction;
@@ -407,7 +408,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
         addView(appBar,new LinearLayout.LayoutParams(-1,dp(62)));
 
-        LinearLayout statusCard=new LinearLayout(activity);
+        statusCard=new LinearLayout(activity);
         statusCard.setOrientation(HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
         statusCard.setPadding(dp(12),dp(6),dp(8),dp(6));
@@ -484,6 +485,11 @@ public class NativeWorkspaceView extends LinearLayout {
     public void render(String nextSection) {
         String requestedSection=nextSection==null?"dashboard":nextSection;
         section=requestedSection;
+        boolean gameMode="game".equals(requestedSection);
+        statusCard.setVisibility(gameMode?View.GONE:View.VISIBLE);
+        int bodyHorizontal=gameMode?8:(compactUiEnabled()?13:18);
+        body.setPadding(dp(bodyHorizontal),dp(gameMode?5:(compactUiEnabled()?10:14)),
+                dp(bodyHorizontal),dp(gameMode?7:28));
         try {
             if(!"profile".equals(requestedSection))profileRefreshRequested=false;
             if(!"dashboard".equals(requestedSection))dashboardProfileRefreshRequested=false;
@@ -3742,15 +3748,16 @@ public class NativeWorkspaceView extends LinearLayout {
     private void heading(String title,String subtitle) {
         LinearLayout hero=new LinearLayout(activity);
         hero.setOrientation(VERTICAL);
-        hero.setPadding(dp(compactUiEnabled()?12:16),dp(compactUiEnabled()?11:15),
-                dp(compactUiEnabled()?12:16),dp(compactUiEnabled()?10:14));
+        boolean gameMode="game".equals(section);
+        hero.setPadding(dp(gameMode?9:(compactUiEnabled()?12:16)),dp(gameMode?6:(compactUiEnabled()?11:15)),
+                dp(gameMode?9:(compactUiEnabled()?12:16)),dp(gameMode?6:(compactUiEnabled()?10:14)));
         hero.setBackground(gradient(0xFF0A2238,0xFF17655F,18,0x88D7B36D));
         hero.setElevation(dp(4));
 
         LinearLayout top=new LinearLayout(activity);
         top.setGravity(Gravity.CENTER_VERTICAL);
         SmartIconView icon=new SmartIconView(activity,sectionIcon(section),0xFFFFDFA1,0x24FFFFFF);
-        top.addView(icon,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        top.addView(icon,new LinearLayout.LayoutParams(dp(gameMode?34:43),dp(gameMode?34:43)));
         LinearLayout copy=new LinearLayout(activity);
         copy.setOrientation(VERTICAL);
         LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);
@@ -3759,14 +3766,16 @@ public class NativeWorkspaceView extends LinearLayout {
         kicker.setText("PRIME TRADE  /  ULTRA PRO WORKSPACE");
         kicker.setTextColor(0xFFFFDFA1);kicker.setTextSize(7.5f);
         kicker.setLetterSpacing(.13f);kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        if(gameMode)kicker.setVisibility(View.GONE);
         TextView h=new TextView(activity);
-        h.setText(title);h.setTextColor(Color.WHITE);h.setTextSize(compactUiEnabled()?19:21);
+        h.setText(title);h.setTextColor(Color.WHITE);h.setTextSize(gameMode?17:(compactUiEnabled()?19:21));
         h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        h.setMaxLines(2);h.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        h.setMaxLines(gameMode?1:2);h.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(kicker);copy.addView(h);hero.addView(top);
         TextView s=new TextView(activity);
         s.setText(subtitle);s.setTextColor(0xFFD8E7E8);s.setTextSize(10.5f);
         s.setLineSpacing(dp(2),1f);s.setMaxLines(3);
+        if(gameMode)s.setVisibility(View.GONE);
         LinearLayout.LayoutParams subtitleLp=new LinearLayout.LayoutParams(-1,-2);
         subtitleLp.topMargin=dp(9);hero.addView(s,subtitleLp);
         TextView statusChip=new TextView(activity);
@@ -3775,10 +3784,11 @@ public class NativeWorkspaceView extends LinearLayout {
         statusChip.setTypeface(Typeface.DEFAULT,Typeface.BOLD);statusChip.setLetterSpacing(.06f);
         statusChip.setBackground(round(0x22FFFFFF,20));
         statusChip.setPadding(dp(9),dp(5),dp(9),dp(5));
+        if(gameMode)statusChip.setVisibility(View.GONE);
         LinearLayout.LayoutParams chipLp=new LinearLayout.LayoutParams(-2,-2);
         chipLp.topMargin=dp(9);hero.addView(statusChip,chipLp);
         LinearLayout.LayoutParams heroLp=new LinearLayout.LayoutParams(-1,-2);
-        heroLp.bottomMargin=dp(compactUiEnabled()?10:15);body.addView(hero,heroLp);
+        heroLp.bottomMargin=dp(gameMode?5:(compactUiEnabled()?10:15));body.addView(hero,heroLp);
         animatePremiumEntrance(hero);
     }
 
