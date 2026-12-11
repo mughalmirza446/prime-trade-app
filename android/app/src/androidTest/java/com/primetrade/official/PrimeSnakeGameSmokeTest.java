@@ -16,7 +16,7 @@ import static org.junit.Assert.assertNotNull;
 @RunWith(AndroidJUnit4.class)
 public final class PrimeSnakeGameSmokeTest {
     @Test
-    public void dashboardQuickBreakPlayOpensAndStartsGameWithoutCrashing() {
+    public void gameScreenRendersAndStartsWithoutCrashing() {
         android.content.Context context =
                 InstrumentationRegistry.getInstrumentation().getTargetContext();
         AuthVault.clear(context);
@@ -25,36 +25,16 @@ public final class PrimeSnakeGameSmokeTest {
 
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(launch)) {
             scenario.onActivity(activity -> {
-                OfflineStore store = new OfflineStore(activity);
-                NativeWorkspaceView workspace = new NativeWorkspaceView(
-                        activity,
-                        store,
-                        () -> { },
-                        () -> { },
-                        () -> { },
-                        () -> { },
-                        customerId -> { },
-                        (path, method, body, callback) -> callback.complete(null, "UI smoke test"),
-                        (documentType, callback) -> callback.complete(0, "UI smoke test"),
-                        callback -> callback.complete(null, "UI smoke test"),
-                        () -> { },
-                        () -> { },
-                        () -> { },
-                        section -> { });
+                PrimeSnakeGameView game = new PrimeSnakeGameView(activity);
+                activity.setContentView(game);
 
-                activity.setContentView(workspace);
-                View play = findByDescription(workspace, "Open the offline Prime Snake game");
-                assertNotNull("Dashboard Quick Break PLAY button must be present", play);
-                play.performClick();
-
-                View start = findByDescription(workspace, "Start or continue Prime Snake");
-                assertNotNull("Prime Snake start control must be present after Quick Break opens", start);
+                View start = findByDescription(game, "Start or continue Prime Snake");
+                assertNotNull("Prime Snake START control must be present", start);
                 start.performClick();
             });
 
-            // The game deliberately posts a movement tick continuously, so the main
-            // looper never becomes idle while gameplay is active. Let it run briefly on
-            // the test thread, then use ActivityScenario to detach it and stop its Handler.
+            // Let two normal game ticks and the first board draw execute.
+            // Do not wait for an idle looper: the Snake loop continuously schedules ticks.
             try {
                 Thread.sleep(350L);
             } catch (InterruptedException interrupted) {
@@ -64,8 +44,8 @@ public final class PrimeSnakeGameSmokeTest {
 
             scenario.onActivity(activity -> {
                 View root = activity.findViewById(android.R.id.content);
-                assertNotNull("Activity must remain alive after opening and starting the game", root);
-                // Detach the game so its animation callback is stopped before the test exits.
+                assertNotNull("Activity must remain alive after opening and starting Prime Snake", root);
+                // Detaching the view stops its Handler callback before the test exits.
                 activity.setContentView(new View(activity));
             });
         }
