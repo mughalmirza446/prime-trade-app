@@ -26,8 +26,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Includes the Owner-controlled POS Tax and mandatory financial-proof native flows.
-        versionCode = 53
-        versionName = "1.6.3"
+        versionCode = 54
+        versionName = "1.6.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
