@@ -175,6 +175,18 @@ jobs:
           disable-animations: true
           script: cd android && ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
 
+      - name: Upload Android emulator test diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: PRIME_TRADE_Android_Emulator_Test_Diagnostics
+          path: |
+            android/app/build/reports/androidTests/connected/debug/
+            android/app/build/outputs/androidTest-results/connected/
+            android/app/build/outputs/connected_android_test_additional_output/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Compile debug and release APK variants
         working-directory: android
         run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
