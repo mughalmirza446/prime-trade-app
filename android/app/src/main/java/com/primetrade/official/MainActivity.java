@@ -126,7 +126,10 @@ public class MainActivity extends FragmentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        PrimeTradeAds.refreshConsentAndPrepare(this);
+        boolean instrumentationSkipAds =
+                (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && getIntent().getBooleanExtra("pt_test_skip_ads", false);
+        if (!instrumentationSkipAds) PrimeTradeAds.refreshConsentAndPrepare(this);
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if(locked){
