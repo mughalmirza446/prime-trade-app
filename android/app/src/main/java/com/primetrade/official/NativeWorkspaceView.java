@@ -483,33 +483,87 @@ public class NativeWorkspaceView extends LinearLayout {
 
     public void render(String nextSection) {
         String requestedSection=nextSection==null?"dashboard":nextSection;
-        if(!"profile".equals(requestedSection))profileRefreshRequested=false;
-        if(!"dashboard".equals(requestedSection))dashboardProfileRefreshRequested=false;
         section=requestedSection;
-        if(sectionChangeAction!=null)sectionChangeAction.changed(section);
-        body.removeAllViews();
-        updateStatus();
-        updateNavigation();
-        String required=requiredModule(section);
-        if(required!=null&&!allowed(required)){
-            heading("This section is not enabled","Your PRIME TRADE Owner controls access to each business module.");
-            empty("Your account does not currently have permission for "+required+". The server will continue to enforce the same access rule when online.");
-            return;
+        try {
+            if(!"profile".equals(requestedSection))profileRefreshRequested=false;
+            if(!"dashboard".equals(requestedSection))dashboardProfileRefreshRequested=false;
+            if(sectionChangeAction!=null)sectionChangeAction.changed(section);
+            body.removeAllViews();
+            updateStatus();
+            updateNavigation();
+            String required=requiredModule(section);
+            if(required!=null&&!allowed(required)){
+                heading("This section is not enabled","Your PRIME TRADE Owner controls access to each business module.");
+                empty("Your account does not currently have permission for "+required+". The server will continue to enforce the same access rule when online.");
+                return;
+            }
+            switch(section) {
+                case "invoices": renderInvoices(); break;
+                case "customers": renderCustomers(); break;
+                case "suppliers": renderSuppliers(); break;
+                case "products": renderProducts(); break;
+                case "payments": renderList("payments","Payments","customer_name","amount",()->addPayment()); break;
+                case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
+                case "warehouse": renderWarehouse(); break;
+                case "reports": renderReports(); break;
+                case "profile": renderProfile(); break;
+                case "settings": renderSettings(); break;
+                case "notifications": renderNotifications(); break;
+                case "game": renderPrimeSnake(); break;
+                default: renderDashboard();
+            }
+        } catch(RuntimeException error) {
+            showRenderFailure(requestedSection,error);
         }
-        switch(section) {
-            case "invoices": renderInvoices(); break;
-            case "customers": renderCustomers(); break;
-            case "suppliers": renderSuppliers(); break;
-            case "products": renderProducts(); break;
-            case "payments": renderList("payments","Payments","customer_name","amount",()->addPayment()); break;
-            case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
-            case "warehouse": renderWarehouse(); break;
-            case "reports": renderReports(); break;
-            case "profile": renderProfile(); break;
-            case "settings": renderSettings(); break;
-            case "notifications": renderNotifications(); break;
-            case "game": renderPrimeSnake(); break;
-            default: renderDashboard();
+    }
+
+    /**
+     * A faulty section must not close the whole Android app. Keep the workspace alive,
+     * retain the local database untouched, and offer a safe retry or dashboard route.
+     */
+    private void showRenderFailure(String failedSection,RuntimeException error) {
+        android.util.Log.e("PRIME TRADE","Workspace section failed to render: "+failedSection,error);
+        try {
+            body.removeAllViews();
+            LinearLayout panel=new LinearLayout(activity);
+            panel.setOrientation(VERTICAL);
+            panel.setPadding(dp(18),dp(18),dp(18),dp(18));
+            panel.setBackground(outlined(Color.WHITE,16,0xFFE2A46F));
+
+            TextView title=new TextView(activity);
+            title.setText("This section could not be opened");
+            title.setTextColor(NAVY);
+            title.setTextSize(18);
+            title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            panel.addView(title);
+
+            TextView detail=new TextView(activity);
+            String kind=error==null?"UnknownError":error.getClass().getSimpleName();
+            detail.setText("PRIME TRADE has kept this workspace open. Your saved business records were not intentionally changed. You can retry this section or return to Dashboard.\n\nDiagnostic code: "+kind);
+            detail.setTextColor(MUTED);
+            detail.setTextSize(13);
+            LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);
+            detailLp.topMargin=dp(9);
+            panel.addView(detail,detailLp);
+
+            Button retry=new Button(activity);
+            retry.setText("Try this section again");
+            retry.setOnClickListener(v->render(failedSection));
+            LinearLayout.LayoutParams retryLp=new LinearLayout.LayoutParams(-1,-2);
+            retryLp.topMargin=dp(14);
+            panel.addView(retry,retryLp);
+
+            Button home=new Button(activity);
+            home.setText("Return to Dashboard");
+            home.setOnClickListener(v->render("dashboard"));
+            LinearLayout.LayoutParams homeLp=new LinearLayout.LayoutParams(-1,-2);
+            homeLp.topMargin=dp(7);
+            panel.addView(home,homeLp);
+
+            body.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+            body.setContentDescription("Workspace remained open after a section error. "+kind);
+        } catch(RuntimeException displayError) {
+            android.util.Log.e("PRIME TRADE","Could not display workspace recovery panel.",displayError);
         }
     }
 
