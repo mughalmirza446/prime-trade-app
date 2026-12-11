@@ -433,7 +433,7 @@ public class MainActivity extends FragmentActivity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
-        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/1.4.4");
+        s.setUserAgentString(s.getUserAgentString()+" PRIME-TRADE-Android/"+BuildConfig.VERSION_NAME);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         installSecureWebBridge();
@@ -750,7 +750,7 @@ public class MainActivity extends FragmentActivity {
         }
         SyncWork.schedulePeriodic(this);
         observeNativeSync();
-        SyncWork.enqueueNow(this);
+        SyncWork.enqueueIfIdle(this);
         checkForAppUpdate(false);
     }
 
@@ -1299,7 +1299,7 @@ public class MainActivity extends FragmentActivity {
         }
         if(nativeMode){
             startNativePresenceHeartbeat();
-            if(internet())SyncWork.enqueueNow(this);
+            if(internet())SyncWork.enqueueIfIdle(this);
             if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
         }
