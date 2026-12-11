@@ -355,7 +355,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     public PrimeSnakeGameView(Context context) {
         super(context);
-        if (context instanceof Activity) PrimeTradeAds.refreshConsentAndPrepare((Activity) context);
+        // Ad consent and SDK preparation are owned by MainActivity's application lifecycle.
+        // Do not start or refresh the consent flow from a custom game view constructor.
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         bestScore = preferences.getInt("best_score", 0);
         arcadeSkin = normalizeArcadeSkin(preferences.getInt("arcade_skin", 0));
@@ -450,7 +451,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
             @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
                 arcadeSkin=normalizeArcadeSkin(position);
                 preferences.edit().putInt("arcade_skin",arcadeSkin).apply();
-                boardView.invalidate();
+                // Spinner callbacks may be delivered during the first layout pass.
+                // Guard the view until the board has completed construction.
+                if (boardView != null) boardView.invalidate();
             }
             @Override public void onNothingSelected(AdapterView<?> parent){}
         });
