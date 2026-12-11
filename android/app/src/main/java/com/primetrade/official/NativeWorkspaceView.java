@@ -1305,7 +1305,24 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderPrimeSnake() {
         heading("Prime Snake · 20 Levels", "A growing arcade challenge with saved local records. Fully offline and separate from business data.");
-        body.addView(new PrimeSnakeGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+        try {
+            PrimeSnakeGameView gameView = new PrimeSnakeGameView(activity);
+            body.addView(gameView, new LinearLayout.LayoutParams(-1, -2));
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Quick Break game could not be opened.", error);
+            TextView message = new TextView(activity);
+            message.setText("Prime Snake could not start on this device. Your business records are safe. Please try again.");
+            message.setTextColor(NAVY);
+            message.setTextSize(13);
+            message.setPadding(dp(14), dp(14), dp(14), dp(14));
+            message.setBackground(round(0xFFFFF3E4, 14));
+            body.addView(message, new LinearLayout.LayoutParams(-1, -2));
+
+            Button retry = new Button(activity);
+            retry.setText("TRY AGAIN");
+            retry.setOnClickListener(v -> render("game"));
+            body.addView(retry, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private void renderNotifications() {
