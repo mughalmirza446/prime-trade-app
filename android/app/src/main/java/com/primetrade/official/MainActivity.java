@@ -133,10 +133,6 @@ public class MainActivity extends FragmentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        boolean instrumentationSkipAds =
-                (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-                && getIntent().getBooleanExtra("pt_test_skip_ads", false);
-        if (!instrumentationSkipAds) PrimeTradeAds.refreshConsentAndPrepare(this);
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if(locked){
@@ -374,6 +370,9 @@ public class MainActivity extends FragmentActivity {
 
     private void onNativeSectionChanged(String nextSection){
         nativeSection=nextSection==null||nextSection.trim().isEmpty()?"dashboard":nextSection;
+        boolean gameActive = "game".equals(nativeSection) && !locked;
+        PrimeTradeAds.setGameSectionActive(gameActive);
+        if (gameActive) PrimeTradeAds.refreshConsentAndPrepare(this);
         int index;
         if("dashboard".equals(nativeSection))index=0;
         else if("invoices".equals(nativeSection))index=1;
@@ -1291,6 +1290,8 @@ public class MainActivity extends FragmentActivity {
     // Authentication system UI is excluded so biometric / device-PIN prompts
     // do not cause a re-lock loop.
     @Override protected void onPause(){
+        // Never keep an ad eligible while the app is backgrounded or another app is foreground.
+        PrimeTradeAds.setGameSectionActive(false);
         if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
             backgroundedAtElapsed=SystemClock.elapsedRealtime();
             stopNativePresenceHeartbeat();

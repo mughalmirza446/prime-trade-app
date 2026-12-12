@@ -12,6 +12,7 @@ import androidx.annotation.NonNull;
 import com.google.android.libraries.ads.mobile.sdk.MobileAds;
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig;
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest;
+import com.google.android.libraries.ads.mobile.sdk.common.RequestConfiguration;
 import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError;
 import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration;
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAd;
@@ -33,16 +34,28 @@ public final class PrimeTradeAds {
     private static final Object LOCK = new Object();
     private static volatile ConsentInformation consentInformation;
     private static volatile boolean consentRequestStarted;
+    private static volatile boolean consentFormShowing;
+    private static volatile boolean gameSectionActive;
     private static volatile boolean sdkInitialising;
     private static volatile boolean sdkReady;
     private static volatile boolean preloadStarted;
 
     private PrimeTradeAds() { }
 
-    /** Called on every app launch. UMP refreshes its consent state even if ads are not yet requested. */
+    /** Explicit UI gate: ads are permitted only while the Game Zone is the active screen. */
+    static void setGameSectionActive(boolean active) {
+        gameSectionActive = active;
+    }
+
+    static boolean isGameSectionActive() {
+        return gameSectionActive;
+    }
+
+    /** UMP consent and SDK preparation start only after the user opens Game Zone. */
     public static void refreshConsentAndPrepare(Activity activity) {
-        if (activity == null || activity.isFinishing() || !BuildConfig.PT_ADS_ENABLED ||
-                BuildConfig.PT_ADS_APP_ID.isEmpty() || BuildConfig.PT_SNAKE_AD_UNIT_ID.isEmpty()) {
+        if (activity == null || activity.isFinishing() || !isGameSectionActive() ||
+                !BuildConfig.PT_ADS_ENABLED || BuildConfig.PT_ADS_APP_ID.isEmpty() ||
+                BuildConfig.PT_SNAKE_AD_UNIT_ID.isEmpty() || !hasValidatedInternet(activity)) {
             return;
         }
 
@@ -53,7 +66,8 @@ public final class PrimeTradeAds {
             }
             info = consentInformation;
             if (consentRequestStarted) {
-                initialiseIfAllowed(activity, info);
+                if (info.canRequestAds()) initialiseIfAllowed(activity, info);
+                else showConsentFormIfRequired(activity, info);
                 return;
             }
             consentRequestStarted = true;
@@ -63,23 +77,32 @@ public final class PrimeTradeAds {
         info.requestConsentInfoUpdate(
                 activity,
                 params,
-                () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(
-                        activity,
-                        formError -> {
-                            if (formError != null) {
-                                Log.w(TAG, "Consent form was not completed: " + formError.getMessage());
-                            }
-                            initialiseIfAllowed(activity, info);
-                        }),
+                () -> showConsentFormIfRequired(activity, info),
                 requestError -> {
                     Log.w(TAG, "Consent information refresh failed: " + requestError.getMessage());
                     // UMP may still permit requests based on a previous valid consent decision.
-                    initialiseIfAllowed(activity, info);
+                    if (isGameSectionActive()) initialiseIfAllowed(activity, info);
                 });
     }
 
+    private static void showConsentFormIfRequired(Activity activity, ConsentInformation info) {
+        if (activity == null || activity.isFinishing() || !isGameSectionActive()) return;
+        synchronized (LOCK) {
+            if (consentFormShowing) return;
+            consentFormShowing = true;
+        }
+        UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
+            synchronized (LOCK) { consentFormShowing = false; }
+            if (formError != null) {
+                Log.w(TAG, "Consent form was not completed: " + formError.getMessage());
+            }
+            initialiseIfAllowed(activity, info);
+        });
+    }
+
     private static void initialiseIfAllowed(Activity activity, ConsentInformation info) {
-        if (!BuildConfig.PT_ADS_ENABLED || !info.canRequestAds() || !hasValidatedInternet(activity)) return;
+        if (!isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !info.canRequestAds() ||
+                !hasValidatedInternet(activity)) return;
         synchronized (LOCK) {
             if (sdkReady || sdkInitialising) {
                 startPreloadingIfReady();
@@ -91,9 +114,16 @@ public final class PrimeTradeAds {
         Context appContext = activity.getApplicationContext();
         new Thread(() -> {
             try {
+                RequestConfiguration requestConfiguration = new RequestConfiguration.Builder()
+                        .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
+                        .setCoarseLocationCollectionEnabled(false)
+                        .build();
+                InitializationConfig initializationConfig = new InitializationConfig.Builder(BuildConfig.PT_ADS_APP_ID)
+                        .setRequestConfiguration(requestConfiguration)
+                        .build();
                 MobileAds.initialize(
                         appContext,
-                        new InitializationConfig.Builder(BuildConfig.PT_ADS_APP_ID).build(),
+                        initializationConfig,
                         status -> {
                             synchronized (LOCK) {
                                 sdkInitialising = false;
@@ -109,7 +139,7 @@ public final class PrimeTradeAds {
     }
 
     private static void startPreloadingIfReady() {
-        if (!BuildConfig.PT_ADS_ENABLED || !sdkReady) return;
+        if (!isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !sdkReady) return;
         ConsentInformation info = consentInformation;
         if (info == null || !info.canRequestAds()) return;
         synchronized (LOCK) {
@@ -133,7 +163,7 @@ public final class PrimeTradeAds {
      */
     public static boolean showSnakeInterstitial(Activity activity, Runnable onClosed) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() ||
-                !BuildConfig.PT_ADS_ENABLED || !sdkReady ||
+                !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !sdkReady ||
                 !hasValidatedInternet(activity)) return false;
 
         ConsentInformation info = consentInformation;
@@ -178,6 +208,7 @@ public final class PrimeTradeAds {
 
     /** True when UMP says the user must have a persistent privacy-options entry point. */
     public static boolean isPrivacyOptionsRequired() {
+        if (!isGameSectionActive()) return false;
         ConsentInformation info = consentInformation;
         return info != null &&
                 info.getPrivacyOptionsRequirementStatus() ==
@@ -186,6 +217,7 @@ public final class PrimeTradeAds {
 
     /** Shows Google's privacy options form when UMP requires/allows it. */
     public static void showPrivacyOptions(Activity activity) {
+        if (!isGameSectionActive()) return;
         ConsentInformation info = consentInformation;
         if (activity == null || info == null || !isPrivacyOptionsRequired()) {
             if (activity != null) {

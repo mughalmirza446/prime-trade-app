@@ -338,7 +338,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
                     running = false;
                     handler.removeCallbacks(this);
                     boolean shown = PrimeTradeAds.showSnakeInterstitial((Activity) getContext(), () -> {
-                        if (!started || engine.isGameOver()) return;
+                        if (!started || engine.isGameOver() || !isAttachedToWindow() ||
+                                !PrimeTradeAds.isGameSectionActive()) return;
                         running = true;
                         stateText.setText("LEVEL " + engine.level() + " / 20  ·  BACK TO THE GAME");
                         pauseButton.setText("PAUSE");
@@ -357,8 +358,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     public PrimeSnakeGameView(Context context) {
         super(context);
-        // Ad consent and SDK preparation are owned by MainActivity's application lifecycle.
-        // Do not start or refresh the consent flow from a custom game view constructor.
+        // Game-only ad consent and SDK preparation are triggered when MainActivity opens Game Zone.
+        // A detached Game Zone can never keep an interstitial eligible to display.
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         bestScore = preferences.getInt("best_score", 0);
         arcadeSkin = normalizeArcadeSkin(preferences.getInt("arcade_skin", 0));
