@@ -1,0 +1,124 @@
+package com.primetrade.official;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/** Shared, offline-first visual system for PRIME TRADE Game Zone mini-games. */
+final class PrimeGameUi {
+    static final int NAVY = 0xFF0B1F34;
+    static final int NAVY2 = 0xFF173D59;
+    static final int TEAL = 0xFF16A69A;
+    static final int GOLD = 0xFFFFD477;
+    static final int TEXT = 0xFF122B42;
+    static final int MUTED = 0xFF64798A;
+    static final int WHITE = Color.WHITE;
+    static final int BG = 0xFFF2F6FA;
+    static final int GREEN = 0xFF23C785;
+    static final int RED = 0xFFE45B66;
+
+    private PrimeGameUi() { }
+
+    static int dp(Context context, float value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    static GradientDrawable gradient(Context context, int start, int end, int stroke, int radius) {
+        GradientDrawable drawable = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{start, end});
+        drawable.setCornerRadius(dp(context, radius));
+        if (stroke != 0) drawable.setStroke(dp(context, 1), stroke);
+        return drawable;
+    }
+
+    static GradientDrawable solid(Context context, int color, int stroke, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(context, radius));
+        if (stroke != 0) drawable.setStroke(dp(context, 1), stroke);
+        return drawable;
+    }
+
+    static TextView text(Context context, String value, float size, int color, boolean bold) {
+        TextView view = new TextView(context);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setIncludeFontPadding(false);
+        view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        return view;
+    }
+
+    static TextView button(Context context, String value, int background, int foreground, Runnable action) {
+        TextView view = text(context, value, 11, foreground, true);
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(context, 43));
+        view.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
+        view.setBackground(gradient(context, background, blend(background, 0xFFFFFFFF, .08f),
+                0x335D7890, 13));
+        view.setElevation(dp(context, 2));
+        view.setFocusable(true);
+        view.setClickable(true);
+        view.setHapticFeedbackEnabled(hapticsEnabled(context));
+        if (action != null) view.setOnClickListener(v -> {
+            if (hapticsEnabled(context)) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            action.run();
+        });
+        return view;
+    }
+
+    static LinearLayout panel(Context context, int start, int end, int stroke, int radius) {
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(context, 12), dp(context, 11), dp(context, 12), dp(context, 11));
+        layout.setBackground(gradient(context, start, end, stroke, radius));
+        layout.setElevation(dp(context, 2));
+        return layout;
+    }
+
+    static LinearLayout stat(Context context, String caption, TextView valueView, int accent) {
+        LinearLayout tile = new LinearLayout(context);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(context, 8), dp(context, 9), dp(context, 8), dp(context, 9));
+        tile.setBackground(gradient(context, 0xFF173D5A, 0xFF0E2B46, 0x335A7E99, 14));
+        TextView cap = text(context, caption.toUpperCase(java.util.Locale.ROOT), 8, 0xFFB7CCDB, true);
+        tile.addView(cap);
+        valueView.setTextColor(Color.WHITE);
+        valueView.setTextSize(19);
+        valueView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(-1, -2);
+        valueLp.topMargin = dp(context, 5);
+        valueView.setGravity(Gravity.CENTER);
+        tile.addView(valueView, valueLp);
+        View accentLine = new View(context);
+        accentLine.setBackground(solid(context, accent, 0, 4));
+        LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(dp(context, 30), dp(context, 3));
+        lineLp.topMargin = dp(context, 6);
+        tile.addView(accentLine, lineLp);
+        return tile;
+    }
+
+    static boolean hapticsEnabled(Context context) {
+        return context.getSharedPreferences("pt_global_preferences", Context.MODE_PRIVATE)
+                .getBoolean("haptics_enabled", true);
+    }
+
+    static void haptic(View view, int effect) {
+        if (view != null && hapticsEnabled(view.getContext())) view.performHapticFeedback(effect);
+    }
+
+    static int blend(int from, int to, float amount) {
+        int a = Math.max(0, Math.min(255, (int) (((from >>> 24) & 255) * (1 - amount) + ((to >>> 24) & 255) * amount)));
+        int r = Math.max(0, Math.min(255, (int) (((from >>> 16) & 255) * (1 - amount) + ((to >>> 16) & 255) * amount)));
+        int g = Math.max(0, Math.min(255, (int) (((from >>> 8) & 255) * (1 - amount) + ((to >>> 8) & 255) * amount)));
+        int b = Math.max(0, Math.min(255, (int) ((from & 255) * (1 - amount) + (to & 255) * amount)));
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+}

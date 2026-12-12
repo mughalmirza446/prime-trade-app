@@ -1,0 +1,529 @@
+package com.primetrade.official;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
+
+/** Offline swipe-to-spell word game with curated levels and locally saved progress. */
+public final class PrimeWordConnectGameView extends LinearLayout {
+    private static final String PREFS = "prime_word_connect_v1";
+    private static final String[][] PUZZLES = {
+            {"PLANET", "PLANET,PLANE,PLANT,PANEL,PLATE,LEAN,LATE,TAPE,PET,TAN"},
+            {"STREAM", "STREAM,MASTER,STEAM,TEARS,RATES,STARE,TEAM,MEAT,SEAT,EARS"},
+            {"ORANGE", "ORANGE,ORGAN,RANGE,ANGER,GEAR,NEAR,EARN,RAGE,RAN,ORE,AGE"},
+            {"FRIEND", "FRIEND,FINDER,FIRED,FIND,FINE,RIDE,FIRE,DINE,REND,RED,END"},
+            {"MARKET", "MARKET,MAKER,TAKER,TAKE,MATE,RATE,TEAM,MEAT,MARK,TAME"},
+            {"BRIGHT", "BRIGHT,RIGHT,BIRTH,GIRTH,BRIG,GRIT,GIRT,RIG,BIG,HIT"},
+            {"CANDLE", "CANDLE,CLEAN,DANCE,LANCE,LEND,DEAL,LANE,LEAD,CANE,CLAD"},
+            {"POCKET", "POCKET,POKE,POET,COKE,COPE,PET,COP,TOP,POT,OPT,TOE"},
+            {"SILENT", "SILENT,LISTEN,ENLIST,TINSEL,LIST,LINT,LINE,LENT,TILE,SENT,NEST"},
+            {"GARDEN", "GARDEN,DANGER,RANGE,GEAR,DARE,READ,DEAR,NEAR,EARN,RAGE,RAN"},
+            {"CASTLE", "CASTLE,CAST,CASE,SALE,SEAL,LACE,SLATE,STALE,STEAL,TALES,SCALE,EAST"},
+            {"TRIANGLE", "TRIANGLE,INTEGRAL,ALERT,ALTER,ANGLE,GIANT,TRAIN,LATER,GRAIN,REAL,RING"},
+            {"PAINTER", "PAINTER,PAINT,PRINT,PINT,PINE,TIRE,TRIP,RATE,NEAR,PAIR,TAPER"},
+            {"CHARGE", "CHARGE,REACH,GRACE,HEAR,CARE,RACE,ACRE,HARE,EACH,ARCH,RAG,EAR"},
+            {"SPOKEN", "SPOKEN,SPOKE,POKE,OPEN,NOSE,PEON,POSE,ONES,KENO,PEN,SON"},
+            {"CREDIT", "CREDIT,CIDER,RICED,RIDE,DICE,TIRE,RICE,DIRE,TIED,TIDE,RED"},
+            {"FAMILY", "FAMILY,FILMY,MAIL,FAIL,FILM,FLAY,LAM,AIM,MAY,LAY,FLY"},
+            {"SILVER", "SILVER,LIVER,RILES,RISE,LIVE,EVIL,VILE,SIRE,VISE,LIES,RIVE"},
+            {"WINTER", "WINTER,WRITE,TWIN,WIRE,TIRE,WREN,WENT,RENT,TIER,WINE,RITE"},
+            {"SQUARE", "SQUARE,SURE,USER,USE,RUSE,EARS,SEAR,SERA,RUES,EAR,ARE,SEA,RUE"}
+    };
+
+    static final class Engine {
+        final int level;
+        final String sourceLetters;
+        final String[] words;
+        final LinkedHashSet<String> found = new LinkedHashSet<>();
+        final ArrayList<String> wheel = new ArrayList<>();
+        int score;
+        int hintsUsed;
+
+        Engine(int level, int savedScore, String savedWords) {
+            this.level = Math.max(1, Math.min(PUZZLES.length, level));
+            sourceLetters = PUZZLES[this.level - 1][0];
+            words = PUZZLES[this.level - 1][1].split(",");
+            score = Math.max(0, savedScore);
+            for (int i = 0; i < sourceLetters.length(); i++) wheel.add(String.valueOf(sourceLetters.charAt(i)));
+            restoreFound(savedWords);
+        }
+
+        static int levelCount() { return PUZZLES.length; }
+
+        static boolean isFormable(String letters, String word) {
+            if (letters == null || word == null) return false;
+            int[] counts = new int[26];
+            for (char c : letters.toUpperCase(Locale.ROOT).toCharArray()) {
+                if (c < 'A' || c > 'Z') return false;
+                counts[c - 'A']++;
+            }
+            for (char c : word.toUpperCase(Locale.ROOT).toCharArray()) {
+                if (c < 'A' || c > 'Z' || --counts[c - 'A'] < 0) return false;
+            }
+            return true;
+        }
+
+        boolean submit(String rawWord) {
+            if (rawWord == null) return false;
+            String word = rawWord.trim().toUpperCase(Locale.ROOT);
+            if (word.length() < 2 || found.contains(word) || !isFormable(sourceLetters, word)) return false;
+            boolean valid = false;
+            for (String target : words) if (target.equals(word)) { valid = true; break; }
+            if (!valid) return false;
+            found.add(word);
+            score += word.length() * word.length() * 10;
+            return true;
+        }
+
+        String revealHint() {
+            for (String word : words) {
+                if (!found.contains(word)) {
+                    found.add(word);
+                    score = Math.max(0, score - 35);
+                    hintsUsed++;
+                    return word;
+                }
+            }
+            return null;
+        }
+
+        String nextMissingWord() {
+            for (String word : words) if (!found.contains(word)) return word;
+            return null;
+        }
+
+        boolean isComplete() { return found.size() == words.length; }
+
+        int foundCount() { return found.size(); }
+
+        void shuffleWheel(long seed) {
+            Collections.shuffle(wheel, new Random(seed));
+        }
+
+        String foundCsv() {
+            StringBuilder out = new StringBuilder();
+            for (String word : found) {
+                if (out.length() > 0) out.append(',');
+                out.append(word);
+            }
+            return out.toString();
+        }
+
+        private void restoreFound(String csv) {
+            if (csv == null || csv.trim().isEmpty()) return;
+            Set<String> allowed = new HashSet<>(Arrays.asList(words));
+            for (String item : csv.split(",")) {
+                String word = item.trim().toUpperCase(Locale.ROOT);
+                if (allowed.contains(word)) found.add(word);
+            }
+        }
+    }
+
+    private final SharedPreferences preferences;
+    private Engine engine;
+    private final WordBoard wordBoard;
+    private final LetterWheel wheelView;
+    private final TextView levelValue, scoreValue, bestValue, status, currentWord, nextButton;
+    private final ArrayList<Integer> selectedLetters = new ArrayList<>();
+    private int bestScore;
+    private boolean wheelGesture;
+
+    public PrimeWordConnectGameView(Context context) {
+        super(context);
+        preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int level = Math.max(1, Math.min(Engine.levelCount(), preferences.getInt("unlocked_level", 1)));
+        engine = createEngine(level);
+        bestScore = preferences.getInt("best_score", 0);
+        setOrientation(VERTICAL);
+        setPadding(PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 8),
+                PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 16));
+        setBackground(PrimeGameUi.gradient(context, 0xFF0C213B, 0xFF183E5A, 0, 18));
+
+        addHero();
+        LinearLayout stats = new LinearLayout(context);
+        stats.setOrientation(HORIZONTAL);
+        stats.setGravity(Gravity.CENTER);
+        levelValue = PrimeGameUi.text(context, String.valueOf(engine.level), 19, Color.WHITE, true);
+        scoreValue = PrimeGameUi.text(context, String.valueOf(engine.score), 19, Color.WHITE, true);
+        bestValue = PrimeGameUi.text(context, String.valueOf(bestScore), 19, Color.WHITE, true);
+        addStat(stats, "LEVEL", levelValue, PrimeGameUi.GOLD);
+        addStat(stats, "SCORE", scoreValue, 0xFF4AC7F4);
+        addStat(stats, "BEST", bestValue, 0xFF45D7A4);
+        LayoutParams statLp = new LayoutParams(-1, PrimeGameUi.dp(context, 74));
+        statLp.topMargin = PrimeGameUi.dp(context, 10);
+        addView(stats, statLp);
+
+        status = PrimeGameUi.text(context, "SWIPE THE LETTERS · BUILD A WORD", 9,
+                0xFFD6E8F2, true);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8),
+                PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8));
+        status.setBackground(PrimeGameUi.solid(context, 0xFF1C4964, 0x5579A7C1, 10));
+        LayoutParams statusLp = new LayoutParams(-1, -2);
+        statusLp.topMargin = PrimeGameUi.dp(context, 10);
+        addView(status, statusLp);
+
+        wordBoard = new WordBoard(context);
+        wordBoard.setContentDescription("Word Connect crossword area. Empty letter tiles show words you still need to discover.");
+        LayoutParams wordLp = new LayoutParams(-1, PrimeGameUi.dp(context, 238));
+        wordLp.topMargin = PrimeGameUi.dp(context, 7);
+        addView(wordBoard, wordLp);
+
+        currentWord = PrimeGameUi.text(context, "YOUR WORD", 17, Color.WHITE, true);
+        currentWord.setGravity(Gravity.CENTER);
+        currentWord.setBackground(PrimeGameUi.gradient(context, 0xFF235B76, 0xFF18445F, 0x557EAFC6, 12));
+        LayoutParams wordNowLp = new LayoutParams(-1, PrimeGameUi.dp(context, 42));
+        wordNowLp.topMargin = PrimeGameUi.dp(context, 6);
+        addView(currentWord, wordNowLp);
+
+        wheelView = new LetterWheel(context);
+        wheelView.setContentDescription("Letter wheel. Swipe across letters to spell a word, then lift your finger to submit.");
+        LayoutParams wheelLp = new LayoutParams(-1, PrimeGameUi.dp(context, 246));
+        wheelLp.topMargin = PrimeGameUi.dp(context, 4);
+        addView(wheelView, wheelLp);
+
+        LinearLayout controls = new LinearLayout(context);
+        controls.setOrientation(HORIZONTAL);
+        TextView shuffle = PrimeGameUi.button(context, "⤨  SHUFFLE", 0xFFEEF5FA, 0xFF1B405A, this::shuffle);
+        TextView hint = PrimeGameUi.button(context, "✦  HINT −35", 0xFFFFD477, 0xFF4D3816, this::hint);
+        nextButton = PrimeGameUi.button(context, "NEXT  →", 0xFF20BE91, Color.WHITE, this::nextLevel);
+        addControl(controls, shuffle);
+        addControl(controls, hint);
+        addControl(controls, nextButton);
+        LayoutParams controlsLp = new LayoutParams(-1, -2);
+        controlsLp.topMargin = PrimeGameUi.dp(context, 9);
+        addView(controls, controlsLp);
+
+        TextView foot = PrimeGameUi.text(context,
+                "20 OFFLINE PUZZLES  ·  FIND EVERY WORD  ·  SAVE YOUR PROGRESS",
+                8, 0xFFBBD0DD, true);
+        foot.setGravity(Gravity.CENTER);
+        LayoutParams footLp = new LayoutParams(-1, -2);
+        footLp.topMargin = PrimeGameUi.dp(context, 10);
+        addView(foot, footLp);
+        updateUi("FIND THE HIDDEN WORDS");
+    }
+
+    private Engine createEngine(int level) {
+        return new Engine(level, preferences.getInt("total_score", 0),
+                preferences.getString("found_level_" + level, ""));
+    }
+
+    private void addHero() {
+        Context context = getContext();
+        LinearLayout hero = PrimeGameUi.panel(context, 0xFF183F5B, 0xFF0C2C49, 0x5575A5BD, 16);
+        TextView kicker = PrimeGameUi.text(context, "PRIME TRADE  ·  GAME ZONE / WORD LAB 03", 8,
+                PrimeGameUi.GOLD, true);
+        TextView title = PrimeGameUi.text(context, "WORD CONNECT", 21, Color.WHITE, true);
+        TextView sub = PrimeGameUi.text(context, "Swipe letters · Discover words · Build your vocabulary offline",
+                9, 0xFFD0E0EA, false);
+        hero.addView(kicker);
+        LayoutParams titleLp = new LayoutParams(-1, -2);
+        titleLp.topMargin = PrimeGameUi.dp(context, 5);
+        hero.addView(title, titleLp);
+        LayoutParams subLp = new LayoutParams(-1, -2);
+        subLp.topMargin = PrimeGameUi.dp(context, 4);
+        hero.addView(sub, subLp);
+        addView(hero, new LayoutParams(-1, -2));
+    }
+
+    private void addStat(LinearLayout row, String caption, TextView value, int accent) {
+        LinearLayout tile = PrimeGameUi.stat(getContext(), caption, value, accent);
+        LayoutParams lp = new LayoutParams(0, -1, 1);
+        if (row.getChildCount() > 0) lp.leftMargin = PrimeGameUi.dp(getContext(), 7);
+        row.addView(tile, lp);
+    }
+
+    private void addControl(LinearLayout row, TextView button) {
+        LayoutParams lp = new LayoutParams(0, PrimeGameUi.dp(getContext(), 44), 1);
+        if (row.getChildCount() > 0) lp.leftMargin = PrimeGameUi.dp(getContext(), 6);
+        row.addView(button, lp);
+    }
+
+    private void shuffle() {
+        engine.shuffleWheel(System.nanoTime());
+        selectedLetters.clear();
+        wheelGesture = false;
+        currentWord.setText("YOUR WORD");
+        wheelView.invalidate();
+        updateUi("LETTERS SHUFFLED");
+    }
+
+    private void hint() {
+        String word = engine.revealHint();
+        if (word == null) updateUi("ALL WORDS FOUND · READY FOR THE NEXT LEVEL");
+        else {
+            saveProgress();
+            updateUi("HINT REVEALED: " + word + " · −35 POINTS");
+            PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.CONFIRM);
+        }
+    }
+
+    private void nextLevel() {
+        if (!engine.isComplete()) {
+            Toast.makeText(getContext(), "Find the remaining words first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int next = Math.min(Engine.levelCount(), engine.level + 1);
+        preferences.edit()
+                .putInt("unlocked_level", Math.max(next, preferences.getInt("unlocked_level", 1)))
+                .putInt("total_score", engine.score)
+                .apply();
+        engine = createEngine(next);
+        selectedLetters.clear();
+        currentWord.setText("YOUR WORD");
+        wheelView.invalidate();
+        updateUi("LEVEL " + next + " · NEW LETTER CHALLENGE");
+    }
+
+    private void acceptWord(String value) {
+        if (value.isEmpty()) return;
+        if (engine.submit(value)) {
+            PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.CONFIRM);
+            selectedLetters.clear();
+            wheelGesture = false;
+            currentWord.setText("✓  " + value);
+            saveProgress();
+            updateUi(engine.isComplete() ? "LEVEL COMPLETE · ALL WORDS FOUND!" : "GREAT WORD · FIND THE NEXT ONE");
+        } else {
+            selectedLetters.clear();
+            wheelGesture = false;
+            currentWord.setText("TRY ANOTHER WORD");
+            wheelView.invalidate();
+            updateUi("NOT IN THIS PUZZLE · KEEP TRYING");
+        }
+    }
+
+    private void saveProgress() {
+        String current = "found_level_" + engine.level;
+        preferences.edit()
+                .putString(current, engine.foundCsv())
+                .putInt("total_score", engine.score)
+                .putInt("best_score", Math.max(bestScore, engine.score))
+                .apply();
+    }
+
+    private void updateUi(String message) {
+        bestScore = Math.max(bestScore, engine.score);
+        preferences.edit().putInt("best_score", bestScore).apply();
+        levelValue.setText(String.valueOf(engine.level));
+        scoreValue.setText(String.valueOf(engine.score));
+        bestValue.setText(String.valueOf(bestScore));
+        status.setText(engine.isComplete() ? "✓  LEVEL " + engine.level + " COMPLETE · " + engine.words.length + " / " + engine.words.length : message);
+        nextButton.setAlpha(engine.isComplete() ? 1f : .6f);
+        wordBoard.invalidate();
+        wheelView.invalidate();
+    }
+
+    private String selectedWord() {
+        StringBuilder word = new StringBuilder();
+        for (int index : selectedLetters) word.append(engine.wheel.get(index));
+        return word.toString();
+    }
+
+    private void touchLetter(int index) {
+        if (index < 0 || index >= engine.wheel.size()) return;
+        if (!selectedLetters.contains(index)) {
+            selectedLetters.add(index);
+            wheelGesture = true;
+            currentWord.setText(selectedWord());
+            wheelView.invalidate();
+        }
+    }
+
+    private final class WordBoard extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+
+        WordBoard(Context context) { super(context); }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float pad = PrimeGameUi.dp(getContext(), 7);
+            rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
+            paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+                    0xFF19435F, 0xFF0C2B45, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 14), PrimeGameUi.dp(getContext(), 14), paint);
+            paint.setShader(null);
+            int columns = 2;
+            int rows = (engine.words.length + 1) / 2;
+            float colWidth = (getWidth() - pad * 3) / 2f;
+            float rowHeight = (getHeight() - pad * 2) / (float) Math.max(1, rows);
+            for (int i = 0; i < engine.words.length; i++) {
+                String word = engine.words[i];
+                boolean found = engine.found.contains(word);
+                int row = i / columns;
+                int col = i % columns;
+                float x = pad * 2 + col * colWidth;
+                float y = pad + row * rowHeight;
+                float tileWidth = colWidth - pad * .55f;
+                float tileH = Math.min(PrimeGameUi.dp(getContext(), 30), rowHeight - pad * .3f);
+                rect.set(x, y + (rowHeight - tileH) / 2, x + tileWidth, y + (rowHeight + tileH) / 2);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(found ? 0xFF155D57 : 0xFF214A65);
+                canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), 7), paint);
+
+                float gap = PrimeGameUi.dp(getContext(), 2);
+                float box = Math.min(PrimeGameUi.dp(getContext(), 16),
+                        (tileWidth - PrimeGameUi.dp(getContext(), 10) - gap * (word.length() - 1)) / word.length());
+                float fullW = word.length() * box + (word.length() - 1) * gap;
+                float startX = x + (tileWidth - fullW) / 2;
+                for (int k = 0; k < word.length(); k++) {
+                    float bx = startX + k * (box + gap);
+                    rect.set(bx, y + (rowHeight - box) / 2, bx + box,
+                            y + (rowHeight + box) / 2);
+                    paint.setColor(found ? 0xFF2BC99A : 0xFF2A5876);
+                    canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 3), PrimeGameUi.dp(getContext(), 3), paint);
+                    paint.setColor(found ? Color.WHITE : 0xFFBBD1E0);
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+                    paint.setTextSize(Math.max(PrimeGameUi.dp(getContext(), 8), box * .67f));
+                    String letter = found ? String.valueOf(word.charAt(k)) : "•";
+                    canvas.drawText(letter, bx + box / 2, rect.centerY() + box * .23f, paint);
+                }
+            }
+        }
+    }
+
+    private final class LetterWheel extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final ArrayList<float[]> centers = new ArrayList<>();
+
+        LetterWheel(Context context) {
+            super(context);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        private void calculateCenters() {
+            centers.clear();
+            int count = engine.wheel.size();
+            float centerX = getWidth() / 2f;
+            float centerY = getHeight() / 2f;
+            float radius = Math.min(getWidth() * .33f, getHeight() * .34f);
+            radius = Math.max(PrimeGameUi.dp(getContext(), 62), radius);
+            for (int i = 0; i < count; i++) {
+                double angle = -Math.PI / 2 + (Math.PI * 2 * i / count);
+                centers.add(new float[]{centerX + (float) Math.cos(angle) * radius,
+                        centerY + (float) Math.sin(angle) * radius});
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            calculateCenters();
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float radius = Math.min(getWidth() * .33f, getHeight() * .34f);
+            radius = Math.max(PrimeGameUi.dp(getContext(), 62), radius);
+            paint.setShader(new android.graphics.RadialGradient(cx, cy, radius * 1.6f,
+                    new int[]{0x5526BBA8, 0x1120B4AC, 0x0010A0A0}, null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, radius * 1.6f, paint);
+            paint.setShader(null);
+
+            // Connected letter trail is drawn before the glossy letter tokens.
+            if (selectedLetters.size() > 1) {
+                Path path = new Path();
+                for (int i = 0; i < selectedLetters.size(); i++) {
+                    float[] point = centers.get(selectedLetters.get(i));
+                    if (i == 0) path.moveTo(point[0], point[1]);
+                    else path.lineTo(point[0], point[1]);
+                }
+                paint.setColor(0xCC4AE2C1);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 6));
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+
+            float token = Math.min(PrimeGameUi.dp(getContext(), 42), getWidth() * .14f);
+            for (int i = 0; i < centers.size(); i++) {
+                float x = centers.get(i)[0], y = centers.get(i)[1];
+                boolean selected = selectedLetters.contains(i);
+                rect.set(x - token / 2, y - token / 2, x + token / 2, y + token / 2);
+                paint.setColor(0x66202B42);
+                RectF shadow = new RectF(rect);
+                shadow.offset(0, PrimeGameUi.dp(getContext(), 3));
+                canvas.drawRoundRect(shadow, token * .32f, token * .32f, paint);
+                paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+                        selected ? 0xFF6FF1C9 : 0xFFFFF9EB,
+                        selected ? 0xFF16A886 : 0xFFF0D9A9, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(rect, token * .32f, token * .32f, paint);
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 1.4f));
+                paint.setColor(selected ? 0xFFBFFFE9 : 0xFFE5C78D);
+                canvas.drawRoundRect(rect, token * .32f, token * .32f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(selected ? 0xFF083D37 : 0xFF24415A);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+                paint.setTextSize(token * .45f);
+                canvas.drawText(engine.wheel.get(i), x, y + token * .16f, paint);
+            }
+            paint.setColor(0xFFB8D2E1);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+            paint.setTextSize(PrimeGameUi.dp(getContext(), 8));
+            canvas.drawText("SWIPE TO CONNECT", cx, cy + PrimeGameUi.dp(getContext(), 5), paint);
+        }
+
+        private int hitLetter(float x, float y) {
+            float hit = PrimeGameUi.dp(getContext(), 27);
+            for (int i = 0; i < centers.size(); i++) {
+                float dx = centers.get(i)[0] - x;
+                float dy = centers.get(i)[1] - y;
+                if (dx * dx + dy * dy <= hit * hit) return i;
+            }
+            return -1;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (engine.isComplete()) return true;
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                selectedLetters.clear();
+                int index = hitLetter(event.getX(), event.getY());
+                if (index >= 0) {
+                    touchLetter(index);
+                    wheelGesture = true;
+                }
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_MOVE && wheelGesture) {
+                int index = hitLetter(event.getX(), event.getY());
+                if (index >= 0) touchLetter(index);
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP && wheelGesture) {
+                String value = selectedWord();
+                wheelGesture = false;
+                acceptWord(value);
+                return true;
+            }
+            return true;
+        }
+    }
+}

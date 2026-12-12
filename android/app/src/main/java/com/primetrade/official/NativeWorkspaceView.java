@@ -488,7 +488,7 @@ public class NativeWorkspaceView extends LinearLayout {
     public void render(String nextSection) {
         String requestedSection=nextSection==null?"dashboard":nextSection;
         section=requestedSection;
-        boolean gameMode="game".equals(requestedSection);
+        boolean gameMode=isGameSection(requestedSection);
         appBar.setVisibility(gameMode?View.GONE:View.VISIBLE);
         bottomNav.setVisibility(gameMode?View.GONE:View.VISIBLE);
         statusCard.setVisibility(gameMode?View.GONE:View.VISIBLE);
@@ -520,7 +520,11 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "profile": renderProfile(); break;
                 case "settings": renderSettings(); break;
                 case "notifications": renderNotifications(); break;
-                case "game": renderPrimeSnake(); break;
+                case "game": renderGameZone(); break;
+                case "game_snake": renderPrimeSnake(); break;
+                case "game_block": renderBlockPuzzle(); break;
+                case "game_sort": renderSortPuzzle(); break;
+                case "game_word": renderWordConnect(); break;
                 default: renderDashboard();
             }
         } catch(RuntimeException error) {
@@ -844,7 +848,7 @@ public class NativeWorkspaceView extends LinearLayout {
         gameTitle.setTextSize(12);
         gameTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         TextView gameDescription = new TextView(activity);
-        gameDescription.setText("20 levels · Personal records · Works offline");
+        gameDescription.setText("4 premium games · Personal records · Works offline");
         gameDescription.setTextColor(0xFFDCE9ED);
         gameDescription.setTextSize(9);
         gameCopy.addView(gameTitle);
@@ -853,7 +857,7 @@ public class NativeWorkspaceView extends LinearLayout {
         Button playGame = smallButton("PLAY");
         playGame.setTextColor(0xFF173247);
         playGame.setBackground(gradient(0xFFF5D99B,0xFFD6AA61,12,0xFFFFE9B8));
-        playGame.setContentDescription("Open the offline Prime Snake game");
+        playGame.setContentDescription("Open PRIME TRADE Game Zone with four offline games");
         playGame.setOnClickListener(v -> render("game"));
         gameCard.addView(playGame, new LinearLayout.LayoutParams(dp(74), dp(40)));
         gameCard.setOnClickListener(v -> render("game"));
@@ -1368,7 +1372,109 @@ public class NativeWorkspaceView extends LinearLayout {
         }).start();
     }
 
+    private boolean isGameSection(String value) {
+        return "game".equals(value) || (value != null && value.startsWith("game_"));
+    }
+
+    private void addGameBackButton() {
+        Button back = smallButton("←  BACK TO GAME ZONE");
+        back.setContentDescription("Back to PRIME TRADE Game Zone");
+        back.setOnClickListener(v -> render("game"));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(42));
+        lp.bottomMargin = dp(8);
+        body.addView(back, lp);
+    }
+
+    private void addGameCard(String title, String description, String tag, String destination, int accent) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(13), dp(12), dp(12), dp(12));
+        card.setBackground(gradient(0xFF173C57, 0xFF0D2A45, 16, accent));
+        card.setElevation(dp(3));
+        card.setMinimumHeight(dp(91));
+        card.setFocusable(true);
+        card.setClickable(true);
+
+        SmartIconView icon = new SmartIconView(activity, "game", accent, 0xFF214F69);
+        card.addView(icon, new LinearLayout.LayoutParams(dp(50), dp(50)));
+
+        LinearLayout copy = new LinearLayout(activity);
+        copy.setOrientation(VERTICAL);
+        copy.setPadding(dp(12), 0, dp(6), 0);
+        TextView kicker = new TextView(activity);
+        kicker.setText(tag.toUpperCase(Locale.ROOT));
+        kicker.setTextColor(0xFFFFD987);
+        kicker.setTextSize(7.5f);
+        kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        kicker.setLetterSpacing(.08f);
+        TextView name = new TextView(activity);
+        name.setText(title);
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(14);
+        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView detail = new TextView(activity);
+        detail.setText(description);
+        detail.setTextColor(0xFFCDDFE9);
+        detail.setTextSize(9);
+        detail.setMaxLines(2);
+        copy.addView(kicker);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+        nameLp.topMargin = dp(3);
+        copy.addView(name, nameLp);
+        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+        detailLp.topMargin = dp(3);
+        copy.addView(detail, detailLp);
+        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button play = smallButton("PLAY  →");
+        play.setTextColor(0xFF18364B);
+        play.setBackground(gradient(0xFFFFE6AC, 0xFFFFC75C, 12, 0xFFFFF0C9));
+        play.setContentDescription("Play " + title);
+        play.setOnClickListener(v -> render(destination));
+        card.addView(play, new LinearLayout.LayoutParams(dp(78), dp(41)));
+        card.setOnClickListener(v -> render(destination));
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.bottomMargin = dp(10);
+        body.addView(card, cardLp);
+    }
+
+    private void renderGameZone() {
+        heading("PRIME TRADE · GAME ZONE", "Premium offline mini-games with independent scores and records.");
+        TextView intro = new TextView(activity);
+        intro.setText("CHOOSE YOUR GAME  ·  NO BUSINESS DATA REQUIRED  ·  WORKS OFFLINE");
+        intro.setTextColor(0xFF597286);
+        intro.setTextSize(8.5f);
+        intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        intro.setGravity(Gravity.CENTER);
+        intro.setPadding(dp(6), dp(7), dp(6), dp(12));
+        body.addView(intro);
+
+        addGameCard("PRIME SNAKE", "20 levels · Arcade survival · Personal best", "ARCADE 01", "game_snake", 0xFF49D8A7);
+        addGameCard("BLOCK PUZZLE", "10 × 10 board · Combos · Line clears", "PUZZLE 02", "game_block", 0xFF4AC7F4);
+        addGameCard("SORT PUZZLE", "60 levels · Colour logic · Undo moves", "LOGIC 03", "game_sort", 0xFFB18AFF);
+        addGameCard("WORD CONNECT", "20 word levels · Swipe letters · Hints", "WORD LAB 04", "game_word", 0xFFFFA76B);
+
+        LinearLayout footer = new LinearLayout(activity);
+        footer.setOrientation(VERTICAL);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(dp(10), dp(12), dp(10), dp(12));
+        footer.setBackground(gradient(0xFFEAF2F7, 0xFFDDEAF1, 14, 0xFFC9D9E3));
+        TextView safe = new TextView(activity);
+        safe.setText("GAME ZONE ONLY  ·  ADS NEVER APPEAR IN BUSINESS MODULES");
+        safe.setTextColor(0xFF28536B);
+        safe.setTextSize(8);
+        safe.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        safe.setGravity(Gravity.CENTER);
+        footer.addView(safe);
+        LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(-1, -2);
+        footerLp.topMargin = dp(2);
+        body.addView(footer, footerLp);
+    }
+
     private void renderPrimeSnake() {
+        addGameBackButton();
         heading("Prime Snake · 20 Levels", "A growing arcade challenge with saved local records. Fully offline and separate from business data.");
         try {
             PrimeSnakeGameView gameView = new PrimeSnakeGameView(activity);
@@ -1386,19 +1492,55 @@ public class NativeWorkspaceView extends LinearLayout {
             }
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Quick Break game could not be opened.", error);
-            TextView message = new TextView(activity);
-            message.setText("Prime Snake could not start on this device. Your business records are safe. Please try again.");
-            message.setTextColor(NAVY);
-            message.setTextSize(13);
-            message.setPadding(dp(14), dp(14), dp(14), dp(14));
-            message.setBackground(round(0xFFFFF3E4, 14));
-            body.addView(message, new LinearLayout.LayoutParams(-1, -2));
-
-            Button retry = new Button(activity);
-            retry.setText("TRY AGAIN");
-            retry.setOnClickListener(v -> render("game"));
-            body.addView(retry, new LinearLayout.LayoutParams(-1, -2));
+            showGameOpenError("Prime Snake");
         }
+    }
+
+    private void renderBlockPuzzle() {
+        addGameBackButton();
+        heading("Block Puzzle", "Place shapes, clear full rows and columns, and beat your personal high score.");
+        try {
+            body.addView(new PrimeBlockPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Block Puzzle could not be opened.", error);
+            showGameOpenError("Block Puzzle");
+        }
+    }
+
+    private void renderSortPuzzle() {
+        addGameBackButton();
+        heading("Sort Puzzle", "Sort every colour into its own tube. Difficulty increases across 60 levels.");
+        try {
+            body.addView(new PrimeSortPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Sort Puzzle could not be opened.", error);
+            showGameOpenError("Sort Puzzle");
+        }
+    }
+
+    private void renderWordConnect() {
+        addGameBackButton();
+        heading("Word Connect", "Swipe letters to uncover every word. Your progress and scores are saved on this device.");
+        try {
+            body.addView(new PrimeWordConnectGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Word Connect could not be opened.", error);
+            showGameOpenError("Word Connect");
+        }
+    }
+
+    private void showGameOpenError(String game) {
+        TextView message = new TextView(activity);
+        message.setText(game + " could not start on this device. Your business records are safe. Please return to Game Zone and try again.");
+        message.setTextColor(NAVY);
+        message.setTextSize(13);
+        message.setPadding(dp(14), dp(14), dp(14), dp(14));
+        message.setBackground(round(0xFFFFF3E4, 14));
+        body.addView(message, new LinearLayout.LayoutParams(-1, -2));
+        Button retry = new Button(activity);
+        retry.setText("TRY AGAIN");
+        retry.setOnClickListener(v -> render(section));
+        body.addView(retry, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void renderNotifications() {
@@ -3703,7 +3845,11 @@ public class NativeWorkspaceView extends LinearLayout {
             case "profile": return "profile";
             case "settings": return "settings";
             case "notifications": return "bell";
-            case "game": return "game";
+            case "game":
+            case "game_snake":
+            case "game_block":
+            case "game_sort":
+            case "game_word": return "game";
             default: return "home";
         }
     }
@@ -3753,7 +3899,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private void heading(String title,String subtitle) {
         LinearLayout hero=new LinearLayout(activity);
         hero.setOrientation(VERTICAL);
-        boolean gameMode="game".equals(section);
+        boolean gameMode=isGameSection(section);
         hero.setPadding(dp(gameMode?9:(compactUiEnabled()?12:16)),dp(gameMode?6:(compactUiEnabled()?11:15)),
                 dp(gameMode?9:(compactUiEnabled()?12:16)),dp(gameMode?6:(compactUiEnabled()?10:14)));
         hero.setBackground(gradient(0xFF0A2238,0xFF17655F,18,0x88D7B36D));

@@ -141,6 +141,11 @@ public class MainActivity extends FragmentActivity {
                     return;
                 }
                 if(nativeMode){
+                    if(nativeSection!=null&&nativeSection.startsWith("game_")){
+                        nativeSection="game";
+                        nativeWorkspace.render(nativeSection);
+                        return;
+                    }
                     if(!"dashboard".equals(nativeSection)){
                         nativeSection="dashboard";
                         nativeWorkspace.render(nativeSection);
@@ -371,7 +376,7 @@ public class MainActivity extends FragmentActivity {
 
     private void onNativeSectionChanged(String nextSection){
         nativeSection=nextSection==null||nextSection.trim().isEmpty()?"dashboard":nextSection;
-        boolean gameActive = "game".equals(nativeSection) && !locked;
+        boolean gameActive = nativeSection.startsWith("game_") && !locked;
         PrimeTradeAds.setGameSectionActive(gameActive);
         if (gameActive) PrimeTradeAds.refreshConsentAndPrepare(this);
         int index;
@@ -745,7 +750,7 @@ public class MainActivity extends FragmentActivity {
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
-        if (nativeMode && "game".equals(nativeSection)) {
+        if (nativeMode && nativeSection != null && nativeSection.startsWith("game_")) {
             PrimeTradeAds.setGameSectionActive(true);
             PrimeTradeAds.refreshConsentAndPrepare(this);
         }
@@ -1324,7 +1329,7 @@ public class MainActivity extends FragmentActivity {
         if(nativeMode){
             startNativePresenceHeartbeat();
             if(internet())SyncWork.enqueueIfIdle(this);
-            // Keep the existing Snake view alive so its game loop can resume after the ad closes.
+            // Keep the active game view alive so its session resumes after an interstitial closes.
             if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
         }
