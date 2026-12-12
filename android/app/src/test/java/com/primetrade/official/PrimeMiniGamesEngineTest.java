@@ -14,7 +14,7 @@ public final class PrimeMiniGamesEngineTest {
         engine.pieceColors[0] = 2;
         assertTrue(engine.place(0, 0, 9));
         assertTrue(engine.won);
-        assertFalse(engine.canPlace(1, 1, 1));
+        assertFalse(engine.canPlace(0, 1, 1));
     }
 
     @Test
