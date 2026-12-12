@@ -147,7 +147,7 @@ jobs:
 
       - name: Run Android lint and unit-test tasks
         working-directory: android
-        run: ./gradlew :app:lintDebug :app:testDebugUnitTest --no-daemon --stacktrace
+        run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac --no-daemon --stacktrace
 
       - name: Enable KVM for Android emulator
         run: |
