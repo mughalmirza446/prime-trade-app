@@ -5,8 +5,11 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.animation.ValueAnimator;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
+import android.view.animation.DecelerateInterpolator;
 import android.graphics.Shader;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -24,10 +27,10 @@ import java.util.Random;
 public final class PrimeSortPuzzleGameView extends LinearLayout {
     private static final String PREFS = "prime_sort_puzzle_v1";
     private static final int CAPACITY = 4;
-    private static final int MAX_LEVEL = 60;
+    private static final int MAX_LEVEL = 20;
     private static final int[] COLORS = {
-            0xFF2FB5F4, 0xFFFFA34A, 0xFF9A73F4, 0xFF2ED0A2,
-            0xFFFF668B, 0xFFFFD154, 0xFF5A8DF5, 0xFF32C4BE
+            0xFF39D8F5, 0xFFFF9B59, 0xFFA78AFF, 0xFF34D6A0,
+            0xFFFF648D, 0xFFFFD46B, 0xFF5C91FF, 0xFF36D5CC
     };
 
     /** Tubes are bottom-to-top lists; each colour appears exactly CAPACITY times. */
@@ -62,7 +65,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
 
         void loadLevel(int wantedLevel) {
             level = Math.max(1, Math.min(MAX_LEVEL, wantedLevel));
-            colorCount = Math.min(6, 3 + (level - 1) / 10);
+            colorCount = Math.min(6, 3 + (level - 1) / 4);
             tubes.clear();
             ArrayList<Integer> deck = new ArrayList<>();
             for (int color = 1; color <= colorCount; color++) {
@@ -87,6 +90,8 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
             won = false;
             previous = null;
         }
+
+        static int levelCount() { return MAX_LEVEL; }
 
         int tubeCount() { return tubes.size(); }
         int tubeSize(int index) { return index < 0 || index >= tubes.size() ? 0 : tubes.get(index).size(); }
@@ -153,25 +158,12 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         boolean hasUndo() { return previous != null; }
 
         void restart() {
-            // Re-shuffle using a fresh deterministic sequence without changing the current level.
+            // loadLevel already creates a fresh shuffled board and two empty reserve tubes.
             loadLevel(level);
-            random.nextLong();
-            ArrayList<Integer> deck = new ArrayList<>();
-            for (int color = 1; color <= colorCount; color++)
-                for (int n = 0; n < CAPACITY; n++) deck.add(color);
-            Collections.shuffle(deck, random);
-            int cursor = 0;
-            for (int i = 0; i < colorCount; i++) {
-                tubes.get(i).clear();
-                for (int n = 0; n < CAPACITY; n++) tubes.get(i).add(deck.get(cursor++));
-            }
-            selected = -1;
-            moves = 0;
-            won = isSolved();
-            previous = null;
         }
 
         boolean isSolved() {
+            // A colour is complete only when all four units occupy one full tube.
             for (ArrayList<Integer> tube : tubes) {
                 if (tube.isEmpty()) continue;
                 if (tube.size() != CAPACITY) return false;
@@ -179,6 +171,31 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                 for (int ball : tube) if (ball != color) return false;
             }
             return true;
+        }
+
+        int[] findHint() {
+            if (won) return null;
+            int bestFrom = -1, bestTo = -1, bestScore = Integer.MIN_VALUE;
+            for (int from = 0; from < tubes.size(); from++) {
+                ArrayList<Integer> source = tubes.get(from);
+                if (source.isEmpty()) continue;
+                int color = source.get(source.size() - 1);
+                int run = 0;
+                for (int i = source.size() - 1; i >= 0 && source.get(i) == color; i--) run++;
+                for (int to = 0; to < tubes.size(); to++) {
+                    if (!canPour(from, to)) continue;
+                    ArrayList<Integer> target = tubes.get(to);
+                    int score = target.isEmpty() ? 0 : 100;
+                    if (target.size() + Math.min(run, CAPACITY - target.size()) == CAPACITY) score += 80;
+                    if (source.size() == run && target.isEmpty()) score -= 30;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestFrom = from;
+                        bestTo = to;
+                    }
+                }
+            }
+            return bestFrom < 0 ? null : new int[]{bestFrom, bestTo};
         }
 
         private Snapshot snapshot() {
@@ -210,12 +227,15 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
     private final TubeBoard board;
     private final TextView levelValue, movesValue, bestValue, status, nextButton;
     private final TextView undoButton;
+    private final TextView hintButton;
     private int bestMoves;
+    private int hintFrom = -1;
+    private int hintTo = -1;
 
     public PrimeSortPuzzleGameView(Context context) {
         super(context);
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        int level = Math.max(1, preferences.getInt("unlocked_level", 1));
+        int level = Math.max(1, Math.min(MAX_LEVEL, preferences.getInt("unlocked_level", 1)));
         engine = new Engine(level, System.nanoTime());
         bestMoves = preferences.getInt("best_moves_" + level, 0);
         setOrientation(VERTICAL);
@@ -261,14 +281,22 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(HORIZONTAL);
         undoButton = PrimeGameUi.button(context, "↶  UNDO", 0xFFEEF5FA, 0xFF1B405A, () -> {
-            if (engine.undo()) updateUi("LAST POUR REVERSED");
-            else updateUi("NO POUR AVAILABLE TO UNDO");
+            hintFrom = hintTo = -1;
+            if (engine.undo()) {
+                animateSelection();
+                updateUi("LAST POUR REVERSED");
+            } else updateUi("NO POUR AVAILABLE TO UNDO");
         });
+        hintButton = PrimeGameUi.button(context, "✦  HINT", 0xFF20C9AA, Color.WHITE, this::showHint);
         TextView restart = PrimeGameUi.button(context, "⟲  RESTART", 0xFFFFD477, 0xFF4D3816, () -> {
-            engine.restart(); updateUi("LEVEL RESTARTED · TRY A NEW ROUTE");
+            engine.restart();
+            hintFrom = hintTo = -1;
+            animateSelection();
+            updateUi("LEVEL RESTARTED · A FRESH COLOUR MIX");
         });
-        nextButton = PrimeGameUi.button(context, "NEXT  →", 0xFF20BE91, Color.WHITE, this::nextLevel);
+        nextButton = PrimeGameUi.button(context, "NEXT  →", 0xFF5C79FF, Color.WHITE, this::nextLevel);
         addControl(controls, undoButton);
+        addControl(controls, hintButton);
         addControl(controls, restart);
         addControl(controls, nextButton);
         LayoutParams controlsLp = new LayoutParams(-1, -2);
@@ -276,7 +304,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         addView(controls, controlsLp);
 
         TextView note = PrimeGameUi.text(context,
-                "UP TO 60 LEVELS  ·  3–6 COLOURS  ·  UNDO YOUR LAST POUR",
+                "20 LEVEL CAMPAIGN  ·  3–6 COLOURS  ·  HINTS, UNDO & 3-STAR RECORDS",
                 8, 0xFFBBD0DD, true);
         note.setGravity(Gravity.CENTER);
         LayoutParams noteLp = new LayoutParams(-1, -2);
@@ -296,7 +324,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         TextView kicker = PrimeGameUi.text(context, "PRIME TRADE  ·  GAME ZONE / LOGIC 02", 8,
                 PrimeGameUi.GOLD, true);
         TextView title = PrimeGameUi.text(context, "SORT PUZZLE", 21, Color.WHITE, true);
-        TextView sub = PrimeGameUi.text(context, "Colour logic · Smart moves · 60 handcrafted difficulty steps",
+        TextView sub = PrimeGameUi.text(context, "Glass tubes · Liquid colour layers · 20 progressive stages",
                 9, 0xFFD0E0EA, false);
         hero.addView(kicker);
         LayoutParams titleLp = new LayoutParams(-1, -2);
@@ -321,13 +349,40 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         row.addView(button, lp);
     }
 
+    private void showHint() {
+        int[] hint = engine.findHint();
+        if (hint == null) {
+            hintFrom = hintTo = -1;
+            updateUi("NO VALID POUR · RESTART TO MIX AGAIN");
+            return;
+        }
+        hintFrom = hint[0];
+        hintTo = hint[1];
+        updateUi("HINT · POUR TUBE " + (hintFrom + 1) + " INTO TUBE " + (hintTo + 1));
+    }
+
+    private void animateSelection() {
+        float start = board.selectionLift;
+        float target = engine.selected >= 0 ? 1f : 0f;
+        ValueAnimator animator = ValueAnimator.ofFloat(start, target);
+        animator.setDuration(170L);
+        animator.setInterpolator(new DecelerateInterpolator());
+        animator.addUpdateListener(value -> {
+            board.selectionLift = (float) value.getAnimatedValue();
+            board.invalidate();
+        });
+        animator.start();
+    }
+
     private void tapTube(int tube) {
+        hintFrom = hintTo = -1;
         boolean changed = engine.tapTube(tube);
         if (!changed) {
             updateUi(engine.selected < 0 ? "PICK A TUBE THAT HAS COLOURS" : "THAT POUR IS NOT ALLOWED");
             return;
         }
         PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        animateSelection();
         updateUi(engine.won ? "LEVEL COMPLETE · PERFECT SORT!" :
                 engine.selected >= 0 ? "TUBE LIFTED · CHOOSE A MATCHING DESTINATION"
                         : "POUR COMPLETE · PLAN YOUR NEXT MOVE");
@@ -338,9 +393,16 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
             Toast.makeText(getContext(), "Finish this level before moving on.", Toast.LENGTH_SHORT).show();
             return;
         }
-        int next = Math.min(MAX_LEVEL, engine.level + 1);
+        if (engine.level >= MAX_LEVEL) {
+            engine.restart();
+            updateUi("20-LEVEL CAMPAIGN COMPLETE · REPLAY LEVEL 20");
+            return;
+        }
+        int next = engine.level + 1;
         preferences.edit().putInt("unlocked_level", Math.max(next, preferences.getInt("unlocked_level", 1))).apply();
         engine.loadLevel(next);
+        hintFrom = hintTo = -1;
+        animateSelection();
         bestMoves = preferences.getInt("best_moves_" + next, 0);
         bestValue.setText(bestMoves == 0 ? "—" : String.valueOf(bestMoves));
         levelValue.setText(String.valueOf(engine.level));
@@ -356,25 +418,35 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
             bestMoves = bestMoves == 0 ? engine.moves : Math.min(bestMoves, engine.moves);
             preferences.edit().putInt("best_moves_" + engine.level, bestMoves).apply();
             bestValue.setText(String.valueOf(bestMoves));
-            status.setText("✓  LEVEL " + engine.level + " COMPLETE · " + engine.moves + " MOVES");
-            nextButton.setAlpha(engine.level >= MAX_LEVEL ? .45f : 1f);
+            int unlocked = engine.level < MAX_LEVEL ? engine.level + 1 : MAX_LEVEL;
+            preferences.edit().putInt("unlocked_level", Math.max(unlocked,
+                    preferences.getInt("unlocked_level", 1))).apply();
+            int par = 6 + engine.colorCount * 2 + (engine.level - 1) / 2;
+            int stars = engine.moves <= par ? 3 : engine.moves <= par + 6 ? 2 : 1;
+            String starText = stars == 3 ? "★★★" : stars == 2 ? "★★" : "★";
+            status.setText(starText + "  LEVEL " + engine.level + " COMPLETE · " + engine.moves + " MOVES");
         } else {
             status.setText(message);
-            nextButton.setAlpha(.72f);
         }
-        undoButton.setAlpha(engine.hasUndo() ? 1f : .55f);
+        nextButton.setText(engine.level >= MAX_LEVEL ? "DONE ★" : "NEXT →");
+        nextButton.setEnabled(engine.won);
+        nextButton.setAlpha(engine.won ? 1f : .42f);
+        undoButton.setAlpha(engine.hasUndo() ? 1f : .45f);
+        hintButton.setAlpha(engine.findHint() != null ? 1f : .45f);
         board.invalidate();
     }
 
     private final class TubeBoard extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Path liquidPath = new Path();
         private final float density = getResources().getDisplayMetrics().density;
         private float rowHeight;
+        private float selectionLift;
 
         TubeBoard(Context context) {
             super(context);
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            // Use Android's accelerated Canvas renderer for glass and liquid gradients.
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -390,25 +462,39 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                 float baseY = row * rowHeight;
                 float tubeW = Math.min(PrimeGameUi.dp(getContext(), 50), colWidth * .66f);
                 float tubeH = Math.min(PrimeGameUi.dp(getContext(), 118), rowHeight * .70f);
-                float lift = engine.selected == i ? PrimeGameUi.dp(getContext(), 9) : 0;
+                float lift = engine.selected == i ? PrimeGameUi.dp(getContext(), 9) * selectionLift : 0;
                 float top = baseY + (rowHeight - tubeH) / 2f - lift;
                 float left = centerX - tubeW / 2f;
 
-                // Diffused glass shadow and tube body.
-                paint.setColor(0x55222B45);
+                // Raised shadow, translucent crystal tube, bright glass lip and weighted base.
+                paint.setColor(0x77303B58);
                 rect.set(left - 2 * density, top + 5 * density,
-                        left + tubeW + 2 * density, top + tubeH + 7 * density);
-                canvas.drawRoundRect(rect, 17 * density, 17 * density, paint);
+                        left + tubeW + 2 * density, top + tubeH + 8 * density);
+                canvas.drawRoundRect(rect, 18 * density, 18 * density, paint);
 
                 rect.set(left, top, left + tubeW, top + tubeH);
                 paint.setShader(new LinearGradient(left, top, left + tubeW, top + tubeH,
-                        0xAAE9F7FF, 0x225E9DBD, Shader.TileMode.CLAMP));
-                canvas.drawRoundRect(rect, 15 * density, 15 * density, paint);
+                        new int[]{0xDDF4FCFF, 0x6689B8D2, 0x332E5476},
+                        new float[]{0f, .48f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(rect, 16 * density, 16 * density, paint);
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(2 * density);
-                paint.setColor(engine.selected == i ? PrimeGameUi.GOLD : 0xB8C5E4F2);
-                canvas.drawRoundRect(rect, 15 * density, 15 * density, paint);
+                paint.setStrokeWidth(engine.selected == i ? 2.6f * density : 1.5f * density);
+                paint.setColor(engine.selected == i ? PrimeGameUi.GOLD : 0xD9E8F7FF);
+                canvas.drawRoundRect(rect, 16 * density, 16 * density, paint);
+                paint.setStyle(Paint.Style.FILL);
+
+                rect.set(left - 1.5f * density, top - 3.5f * density,
+                        left + tubeW + 1.5f * density, top + 8 * density);
+                paint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
+                        0xFFF4FBFF, 0x8899C6DD, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(rect, 7 * density, 7 * density, paint);
+                paint.setShader(null);
+                paint.setColor(0xBFFFFFFF);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.1f * density);
+                canvas.drawOval(left + 3 * density, top - 1.5f * density,
+                        left + tubeW - 3 * density, top + 7 * density, paint);
                 paint.setStyle(Paint.Style.FILL);
 
                 float inner = tubeW - 9 * density;
@@ -416,27 +502,66 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                 for (int layer = 0; layer < engine.tubeSize(i); layer++) {
                     int argb = engine.colorArgb(engine.tubeColorAt(i, layer));
                     float y = top + tubeH - 7 * density - (layer + 1) * segH;
-                    rect.set(left + 4.5f * density, y,
-                            left + tubeW - 4.5f * density,
-                            y + segH + 1.2f * density);
+                    float liquidLeft = left + 4.5f * density;
+                    float liquidRight = left + tubeW - 4.5f * density;
+                    float liquidBottom = y + segH + 1.2f * density;
+                    rect.set(liquidLeft, y, liquidRight, liquidBottom);
                     paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                            PrimeGameUi.blend(argb, Color.WHITE, .22f),
-                            PrimeGameUi.blend(argb, Color.BLACK, .12f), Shader.TileMode.CLAMP));
-                    canvas.drawRoundRect(rect, 5 * density, 5 * density, paint);
+                            new int[]{PrimeGameUi.blend(argb, Color.WHITE, .34f),
+                                    argb, PrimeGameUi.blend(argb, Color.BLACK, .20f)},
+                            new float[]{0f, .40f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawRoundRect(rect, 5.5f * density, 5.5f * density, paint);
                     paint.setShader(null);
-                    paint.setColor(0x33FFFFFF);
-                    rect.set(left + 7 * density, y + 2 * density,
-                            left + tubeW * .55f, y + 5 * density);
+                    paint.setColor(0x66FFFFFF);
+                    rect.set(liquidLeft + 2 * density, y + 2.2f * density,
+                            liquidRight - 2 * density, y + 4.2f * density);
                     canvas.drawRoundRect(rect, 2 * density, 2 * density, paint);
+                    if (layer == engine.tubeSize(i) - 1) {
+                        liquidPath.reset();
+                        liquidPath.moveTo(liquidLeft + 2 * density, y + 4 * density);
+                        liquidPath.quadTo((liquidLeft + liquidRight) * .5f, y - 1.2f * density,
+                                liquidRight - 2 * density, y + 4 * density);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(1.2f * density);
+                        paint.setColor(0xAAFFFFFF);
+                        canvas.drawPath(liquidPath, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                    }
+                    paint.setColor(0x55FFFFFF);
+                    canvas.drawCircle(liquidLeft + 7 * density, y + segH * .58f, 1.2f * density, paint);
+                    canvas.drawCircle(liquidRight - 8 * density, y + segH * .72f, .8f * density, paint);
+                    paint.setColor(0x3A102B48);
+                    rect.set(liquidLeft + 2 * density, liquidBottom - 3 * density,
+                            liquidRight - 2 * density, liquidBottom - 1 * density);
+                    canvas.drawRoundRect(rect, density, density, paint);
                 }
 
-                paint.setColor(0x66FFFFFF);
-                paint.setStrokeWidth(1.3f * density);
+                paint.setColor(0xBFFFFFFF);
+                paint.setStrokeWidth(1.6f * density);
                 paint.setStyle(Paint.Style.STROKE);
-                canvas.drawLine(left + 8 * density, top + 12 * density,
+                canvas.drawLine(left + 8 * density, top + 13 * density,
                         left + 8 * density, top + tubeH - 17 * density, paint);
+                paint.setStrokeWidth(.8f * density);
+                paint.setColor(0x66FFFFFF);
+                canvas.drawLine(left + tubeW - 7 * density, top + 18 * density,
+                        left + tubeW - 7 * density, top + tubeH - 21 * density, paint);
                 paint.setStyle(Paint.Style.FILL);
-
+                paint.setShader(new LinearGradient(left, top + tubeH - 5 * density,
+                        left, top + tubeH + 4 * density, 0xFFF5FBFF, 0x5591B8D0,
+                        Shader.TileMode.CLAMP));
+                rect.set(left + 3 * density, top + tubeH - 5 * density,
+                        left + tubeW - 3 * density, top + tubeH + 3 * density);
+                canvas.drawRoundRect(rect, 5 * density, 5 * density, paint);
+                paint.setShader(null);
+                if (hintFrom == i || hintTo == i) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(2.2f * density);
+                    paint.setColor(0xFFFFD477);
+                    rect.set(left - 4 * density, top - 7 * density,
+                            left + tubeW + 4 * density, top + tubeH + 5 * density);
+                    canvas.drawRoundRect(rect, 19 * density, 19 * density, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
                 paint.setColor(0xFFEAF4FB);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(9 * density);

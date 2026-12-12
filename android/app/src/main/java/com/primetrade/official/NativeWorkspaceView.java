@@ -1443,8 +1443,8 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(intro);
 
         addGameCard("PRIME SNAKE", "20 levels · Arcade survival · Personal best", "ARCADE 01", "game_snake", 0xFF49D8A7);
-        addGameCard("BLOCK PUZZLE", "10 × 10 board · Combos · Line clears", "PUZZLE 02", "game_block", 0xFF4AC7F4);
-        addGameCard("SORT PUZZLE", "60 levels · Colour logic · Undo moves", "LOGIC 03", "game_sort", 0xFFB18AFF);
+        addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 02", "game_block", 0xFF4AC7F4);
+        addGameCard("SORT PUZZLE", "20 levels · Glass tubes · Hints & 3-star goals", "LOGIC 03", "game_sort", 0xFFB18AFF);
         addGameCard("WORD CONNECT", "20 word levels · Swipe letters · Hints", "WORD LAB 04", "game_word", 0xFFFFA76B);
 
         LinearLayout footer = new LinearLayout(activity);
@@ -1487,7 +1487,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderBlockPuzzle() {
-        heading("Block Puzzle", "Place shapes, clear full rows and columns, and beat your personal high score.");
+        heading("Block Puzzle · 20 Levels", "Complete staged line-clear missions, build combos and unlock all 20 crystal challenges.");
         try {
             body.addView(new PrimeBlockPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
         } catch (RuntimeException error) {
@@ -1497,7 +1497,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderSortPuzzle() {
-        heading("Sort Puzzle", "Sort every colour into its own tube. Difficulty increases across 60 levels.");
+        heading("Sort Puzzle · 20 Levels", "Pour matching colours into full glass tubes, earn stars and unlock harder stages.");
         try {
             body.addView(new PrimeSortPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
         } catch (RuntimeException error) {

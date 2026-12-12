@@ -5,6 +5,19 @@ import static org.junit.Assert.*;
 
 public final class PrimeMiniGamesEngineTest {
     @Test
+    public void blockPuzzleHasTwentyCampaignLevelsAndWinsOnItsLineGoal() {
+        assertEquals(20, PrimeBlockPuzzleGameView.Engine.levelCount());
+        PrimeBlockPuzzleGameView.Engine engine =
+                new PrimeBlockPuzzleGameView.Engine(1, 1, 12L);
+        for (int col = 0; col < 9; col++) engine.cells[0][col] = 1;
+        engine.pieceIds[0] = 0;
+        engine.pieceColors[0] = 2;
+        assertTrue(engine.place(0, 0, 9));
+        assertTrue(engine.won);
+        assertFalse(engine.canPlace(1, 1, 1));
+    }
+
+    @Test
     public void blockPuzzlePlacesScoresAndUndoRestoresBoard() {
         PrimeBlockPuzzleGameView.Engine engine = new PrimeBlockPuzzleGameView.Engine(10L);
         engine.pieceIds[0] = 0; // single-cell piece
@@ -29,6 +42,25 @@ public final class PrimeMiniGamesEngineTest {
         assertEquals(1, engine.lines);
         for (int col = 0; col < 10; col++) assertEquals(0, engine.cells[0][col]);
         assertTrue(engine.score >= 110);
+    }
+
+    @Test
+    public void sortPuzzleHasExactlyTwentyCampaignLevels() {
+        assertEquals(20, PrimeSortPuzzleGameView.Engine.levelCount());
+        for (int level = 1; level <= PrimeSortPuzzleGameView.Engine.levelCount(); level++) {
+            PrimeSortPuzzleGameView.Engine engine =
+                    new PrimeSortPuzzleGameView.Engine(level, 50L + level);
+            assertEquals("Level " + level + " must keep two empty reserve tubes",
+                    engine.colorCount + 2, engine.tubeCount());
+        }
+    }
+
+    @Test
+    public void sortPuzzleDoesNotTreatPartialSingleColourTubesAsSolved() {
+        PrimeSortPuzzleGameView.Engine engine = new PrimeSortPuzzleGameView.Engine(
+                new int[][]{{1, 1}, {2, 2}, {}, {}});
+        assertFalse(engine.won);
+        assertFalse(engine.isSolved());
     }
 
     @Test
