@@ -129,10 +129,19 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     assertNotNull("Direction controls must exist in workspace game mode", down);
 
                     Rect bounds = new Rect();
-                    assertTrue("LCD board must be fully visible without scrolling",
-                            board.getGlobalVisibleRect(bounds) && bounds.height() == board.getHeight());
-                    assertTrue("Down control must be fully visible with the LCD board",
-                            down.getGlobalVisibleRect(bounds) && bounds.height() == down.getHeight());
+                    boolean boardFullyVisible = board.getGlobalVisibleRect(bounds)
+                            && bounds.height() == board.getHeight();
+                    assertTrue("LCD board must be fully visible without scrolling. boardHeight="
+                                    + board.getHeight() + "px, visibleHeight=" + bounds.height()
+                                    + "px, workspaceHeight=" + workspace.getHeight() + "px"
+                                    + ", screenHeightDp=" + activity.getResources().getConfiguration().screenHeightDp,
+                            boardFullyVisible);
+                    boolean downFullyVisible = down.getGlobalVisibleRect(bounds)
+                            && bounds.height() == down.getHeight();
+                    assertTrue("Down control must be fully visible with the LCD board. controlHeight="
+                                    + down.getHeight() + "px, visibleHeight=" + bounds.height()
+                                    + "px, workspaceHeight=" + workspace.getHeight() + "px",
+                            downFullyVisible);
 
                     View back = findByDescription(workspace, "Back to PRIME TRADE workspace");
                     back.performClick();
