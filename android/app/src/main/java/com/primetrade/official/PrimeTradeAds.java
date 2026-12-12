@@ -116,7 +116,7 @@ public final class PrimeTradeAds {
         new Thread(() -> {
             try {
                 RequestConfiguration requestConfiguration = new RequestConfiguration.Builder()
-                        .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
+                        .setMaxAdContentRating(RequestConfiguration.MaxAdContentRating.MAX_AD_CONTENT_RATING_G)
                         .setCoarseLocationCollectionEnabled(false)
                         .build();
                 InitializationConfig initializationConfig = new InitializationConfig.Builder(BuildConfig.PT_ADS_APP_ID)
