@@ -122,6 +122,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private boolean posTaxEnabled=true;
     private double posTaxAmount=1.0;
     private final LinearLayout body;
+    private final LinearLayout appBar;
     private final LinearLayout bottomNav;
     private String section="dashboard";
     private String reportFrom="";
@@ -355,7 +356,7 @@ public class NativeWorkspaceView extends LinearLayout {
         setPadding(0,0,0,0);
 
         // Fixed native brand bar: no website chrome or visible WebView.
-        LinearLayout appBar=new LinearLayout(activity);
+        appBar=new LinearLayout(activity);
         appBar.setOrientation(HORIZONTAL);
         appBar.setGravity(Gravity.CENTER_VERTICAL);
         appBar.setPadding(dp(12),dp(7),dp(12),dp(7));
@@ -486,6 +487,8 @@ public class NativeWorkspaceView extends LinearLayout {
         String requestedSection=nextSection==null?"dashboard":nextSection;
         section=requestedSection;
         boolean gameMode="game".equals(requestedSection);
+        appBar.setVisibility(gameMode?View.GONE:View.VISIBLE);
+        bottomNav.setVisibility(gameMode?View.GONE:View.VISIBLE);
         statusCard.setVisibility(gameMode?View.GONE:View.VISIBLE);
         int bodyHorizontal=gameMode?8:(compactUiEnabled()?13:18);
         body.setPadding(dp(bodyHorizontal),dp(gameMode?5:(compactUiEnabled()?10:14)),
@@ -3757,7 +3760,12 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout top=new LinearLayout(activity);
         top.setGravity(Gravity.CENTER_VERTICAL);
         SmartIconView icon=new SmartIconView(activity,sectionIcon(section),0xFFFFDFA1,0x24FFFFFF);
-        top.addView(icon,new LinearLayout.LayoutParams(dp(gameMode?34:43),dp(gameMode?34:43)));
+        if(gameMode){
+            icon.setIcon("arrow-left");
+            icon.setContentDescription("Back to PRIME TRADE workspace");
+            icon.setOnClickListener(v->render("dashboard"));
+        }
+        top.addView(icon,new LinearLayout.LayoutParams(dp(gameMode?40:43),dp(gameMode?40:43)));
         LinearLayout copy=new LinearLayout(activity);
         copy.setOrientation(VERTICAL);
         LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);
