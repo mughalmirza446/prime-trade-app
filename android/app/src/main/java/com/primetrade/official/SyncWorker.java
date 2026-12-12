@@ -36,6 +36,19 @@ public class SyncWorker extends Worker {
         if (session.length() < 8 || cookie.length() < 8) return Result.failure();
 
         try {
+            HttpResult staffResult;
+            try{staffResult=request("/api/staff/profile","GET",null,cookie,session);}
+            catch(Exception networkError){return Result.retry();}
+            if(staffResult.code==401)return Result.failure();
+            if(staffResult.code==403)return Result.success();
+            if(staffResult.code<200||staffResult.code>=300)return staffResult.code>=500||staffResult.code==429?Result.retry():Result.success();
+            JSONObject staffEnvelope=parse(staffResult.body);
+            JSONObject staffProfile=staffEnvelope.optJSONObject("profile");
+            if(staffProfile==null||!"approved".equalsIgnoreCase(staffEnvelope.optString("application_status","")))return Result.success();
+            store.saveCache("staff_profile",staffEnvelope);
+            String role=staffProfile.optString("role","");
+            if("game_only".equalsIgnoreCase(role))return Result.success();
+            if(!"owner".equalsIgnoreCase(role)&&!staffProfile.optBoolean("permissions_owner_confirmed",false))return Result.success();
             List<OfflineStore.Pending> pending = store.getPending();
             for (OfflineStore.Pending item : pending) {
                 JSONObject body = prepareBody(item);
@@ -124,12 +137,6 @@ public class SyncWorker extends Worker {
                 HttpResult profile = request("/api/profile", "GET", null, cookie, session);
                 if (profile.code >= 200 && profile.code < 300) store.saveCache("profile", parse(profile.body));
                 else if (profile.code == 401) return Result.failure();
-            } catch (Exception ignored) { return Result.retry(); }
-
-            try {
-                HttpResult staff = request("/api/staff/profile", "GET", null, cookie, session);
-                if (staff.code >= 200 && staff.code < 300) store.saveCache("staff_profile", parse(staff.body));
-                else if (staff.code == 401) return Result.failure();
             } catch (Exception ignored) { return Result.retry(); }
 
             try {

@@ -343,6 +343,7 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
     private TextView autoPlaceButton;
     private final PrimeGameViewport.Tracker viewportTracker;
     private int selectedPiece = -1;
+    private int loggedCompletionLevel = -1;
     private Hint shownHint;
 
     public PrimeBlockPuzzleGameView(Context context) {
@@ -589,6 +590,11 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             preferences.edit().putInt(bestKey, best).apply();
         }
         if (engine.won) {
+            if(loggedCompletionLevel!=engine.level){
+                loggedCompletionLevel=engine.level;
+                PrimeGameActivityLog.record(getContext(),"BLOCK PUZZLE","Level "+engine.level+" completed",
+                        "Score: "+engine.score+" · "+(engine.level>=MAX_LEVEL?"20-level campaign complete":"Next stage unlocked"));
+            }
             int unlocked = Math.min(MAX_LEVEL, Math.max(engine.level,
                     preferences.getInt("unlocked_level", 1)));
             if (engine.level < MAX_LEVEL) unlocked = Math.max(unlocked, engine.level + 1);

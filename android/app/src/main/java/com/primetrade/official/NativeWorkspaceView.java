@@ -111,6 +111,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final TextView status;
     private final LinearLayout statusCard;
     private SmartIconView lockControl;
+    private SmartIconView alertsControl;
     private final Runnable appLockAction;
     private final Runnable checkAppUpdateAction;
     private final Runnable installAppUpdateAction;
@@ -395,10 +396,10 @@ public class NativeWorkspaceView extends LinearLayout {
         brandText.addView(brandSub);
         appBar.addView(brandText,new LinearLayout.LayoutParams(0,-2,1));
 
-        SmartIconView alerts=new SmartIconView(activity,"bell",Color.WHITE,0x22FFFFFF);
-        alerts.setContentDescription("Notifications");
-        appBar.addView(alerts,new LinearLayout.LayoutParams(dp(46),dp(46)));
-        alerts.setOnClickListener(v->render("notifications"));
+        alertsControl=new SmartIconView(activity,"bell",Color.WHITE,0x22FFFFFF);
+        alertsControl.setContentDescription("Notifications");
+        appBar.addView(alertsControl,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        alertsControl.setOnClickListener(v->render("notifications"));
 
         lockControl=new SmartIconView(activity,"lock",0xFFFFE4A8,0x22FFFFFF);
         lockControl.setContentDescription("Lock PRIME TRADE app");
@@ -482,16 +483,25 @@ public class NativeWorkspaceView extends LinearLayout {
         latestAppVersion = latestVersion == null ? "" : latestVersion;
         appUpdateNotes = releaseNotes == null ? "" : releaseNotes;
         appUpdateAvailable = available;
-        if ("dashboard".equals(section) || "settings".equals(section)) render(section);
+        if(available&&isGamingOnly())PrimeGameActivityLog.recordAppUpdateIfNew(activity,latestAppVersion);
+        if ("dashboard".equals(section) || "settings".equals(section)
+                || "game_settings".equals(section) || "game_notifications".equals(section)) render(section);
     }
 
     public void render(String nextSection) {
         String requestedSection=nextSection==null?"dashboard":nextSection;
+        if(isGamingOnly()&&!isGameSection(requestedSection)){
+            if("notifications".equals(requestedSection))requestedSection="game_notifications";
+            else if("settings".equals(requestedSection))requestedSection="game_settings";
+            else if("files".equals(requestedSection))requestedSection="game_files";
+            else requestedSection="game";
+        }
         section=requestedSection;
         boolean gameMode=isGameSection(requestedSection);
         appBar.setVisibility(gameMode?View.GONE:View.VISIBLE);
         bottomNav.setVisibility(gameMode?View.GONE:View.VISIBLE);
-        statusCard.setVisibility(gameMode?View.GONE:View.VISIBLE);
+        statusCard.setVisibility(!gameMode&&isOwner()?View.VISIBLE:View.GONE);
+        if(alertsControl!=null)alertsControl.setVisibility(!gameMode&&canSeeBusinessNotifications()?View.VISIBLE:View.GONE);
         int bodyHorizontal=gameMode?8:(compactUiEnabled()?13:18);
         body.setPadding(dp(bodyHorizontal),dp(gameMode?5:(compactUiEnabled()?10:14)),
                 dp(bodyHorizontal),dp(gameMode?7:28));
@@ -502,6 +512,11 @@ public class NativeWorkspaceView extends LinearLayout {
             body.removeAllViews();
             updateStatus();
             updateNavigation();
+            if(!canOpenSection(section)){
+                heading("This section is not enabled","Your PRIME TRADE Owner controls access to every business area.");
+                empty("No records or details are available here until the Owner grants the matching permission.");
+                return;
+            }
             String required=requiredModule(section);
             if(required!=null&&!allowed(required)){
                 heading("This section is not enabled","Your PRIME TRADE Owner controls access to each business module.");
@@ -521,6 +536,9 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "settings": renderSettings(); break;
                 case "notifications": renderNotifications(); break;
                 case "game": renderGameZone(); break;
+                case "game_notifications": renderGameNotifications(); break;
+                case "game_files": renderGameFiles(); break;
+                case "game_settings": renderGameSettings(); break;
                 case "game_snake": renderPrimeSnake(); break;
                 case "game_block": renderBlockPuzzle(); break;
                 case "game_sort": renderSortPuzzle(); break;
@@ -555,7 +573,9 @@ public class NativeWorkspaceView extends LinearLayout {
 
             TextView detail=new TextView(activity);
             String kind=error==null?"UnknownError":error.getClass().getSimpleName();
-            detail.setText("PRIME TRADE has kept this workspace open. Your saved business records were not intentionally changed. You can retry this section or return to Dashboard.\n\nDiagnostic code: "+kind);
+            detail.setText(isGamingOnly()
+                    ? "PRIME TRADE Game Zone is still open. You can retry this game or return to Game Zone.\n\nDiagnostic code: "+kind
+                    : "PRIME TRADE has kept this workspace open. Your saved records were not intentionally changed. You can retry this section or return to Dashboard.\n\nDiagnostic code: "+kind);
             detail.setTextColor(MUTED);
             detail.setTextSize(13);
             LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);
@@ -570,8 +590,8 @@ public class NativeWorkspaceView extends LinearLayout {
             panel.addView(retry,retryLp);
 
             Button home=new Button(activity);
-            home.setText("Return to Dashboard");
-            home.setOnClickListener(v->render("dashboard"));
+            home.setText(isGamingOnly()?"Return to Game Zone":"Return to Dashboard");
+            home.setOnClickListener(v->render(isGamingOnly()?"game":"dashboard"));
             LinearLayout.LayoutParams homeLp=new LinearLayout.LayoutParams(-1,-2);
             homeLp.topMargin=dp(7);
             panel.addView(home,homeLp);
@@ -585,6 +605,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     public void updateStatus() {
         if(status==null)return;
+        if(isGamingOnly()){status.setText("GAME ZONE ONLY · Business data and business sync are unavailable for this account.");return;}
         int pending=store.pendingCount(),failed=store.failedCount();
         String line=androidOnline()
                 ? "Internet validated"
@@ -601,7 +622,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     private String requiredModule(String page) {
         switch(page){
-            case "invoices": return null;
+            case "dashboard": return "dashboard";
+            case "invoices": return "cash_memos";
+            case "settings": return "settings";
+            case "game": return "game";
             case "customers": return "customers";
             case "products": return "products";
             case "payments": return "payments";
@@ -614,14 +638,27 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private boolean allowed(String module) {
-        JSONObject cached=store.readCache("staff_profile");
-        JSONObject profile=cached==null?null:cached.optJSONObject("profile");
-        if(profile==null)return false;
-        if("owner".equalsIgnoreCase(profile.optString("role")))return true;
-        JSONArray permissions=profile.optJSONArray("permissions");
-        if(permissions==null)return false;
-        for(int i=0;i<permissions.length();i++)if(module.equals(permissions.optString(i)))return true;
-        return false;
+        JSONObject profile=currentStaffProfile();
+        return PrimeAccessPolicy.hasModule(profile.optString("role",""),
+                profile.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),module);
+    }
+    public boolean isGamingOnly(){return PrimeAccessPolicy.isGameOnly(currentStaffProfile().optString("role",""));}
+    private boolean isOwner(){return "owner".equalsIgnoreCase(currentStaffProfile().optString("role",""));}
+    private java.util.Set<String> currentPermissionSet(){
+        java.util.Set<String> permissions=new java.util.HashSet<>();
+        JSONArray raw=currentStaffProfile().optJSONArray("permissions");
+        if(raw!=null)for(int i=0;i<raw.length();i++){String value=raw.optString(i,"");if(!value.isEmpty())permissions.add(value);}
+        return permissions;
+    }
+    private boolean canSeeBusinessNotifications(){
+        JSONObject p=currentStaffProfile();
+        return PrimeAccessPolicy.canSeeBusinessNotifications(p.optString("role",""),
+                p.optBoolean("permissions_owner_confirmed",false),currentPermissionSet());
+    }
+    private boolean canOpenSection(String page){
+        JSONObject p=currentStaffProfile();
+        return PrimeAccessPolicy.canOpenSection(p.optString("role",""),
+                p.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),page);
     }
 
     private double availableStock(JSONObject product) {
@@ -790,81 +827,66 @@ public class NativeWorkspaceView extends LinearLayout {
             if(allowed("payments")&&allowed("customers"))metrics.add(new String[]{"Receivables",money(receivables)});
             if(allowed("cash_memos"))metrics.add(new String[]{"Orders today",String.valueOf(ordersToday)});
             if(allowed("products")||allowed("warehouse"))metrics.add(new String[]{"Low-stock items",String.valueOf(stockAlerts)});
-            int queued=store.pendingCount();
-            metrics.add(new String[]{"Pending sync",queued<0?"Check status":String.valueOf(queued)});
+            if(isOwner()){int queued=store.pendingCount();metrics.add(new String[]{"Pending sync",queued<0?"Check status":String.valueOf(queued)});}
             if(!metrics.isEmpty())metricGrid(metrics.toArray(new String[0][]));
         }else{
             List<String[]> metrics=new ArrayList<>();
             if(allowed("customers"))metrics.add(new String[]{"Customers",String.valueOf(customers.length())});
             if(allowed("products"))metrics.add(new String[]{"Menu Editor",String.valueOf(products.length())});
             if(allowed("cash_memos"))metrics.add(new String[]{"Orders today",String.valueOf(ordersToday)});
-            int queued=store.pendingCount();
-            metrics.add(new String[]{"Pending sync",queued<0?"Check status":String.valueOf(queued)});
             metricGrid(metrics.toArray(new String[0][]));
         }
 
-        cardTitle("Quick actions");
-        addWeeklySalesTrend(invoices);
+        if(allowed("reports")&&allowed("cash_memos")){cardTitle("Sales performance");addWeeklySalesTrend(invoices);}
+        if(isOwner()||allowed("cash_memos")||allowed("payments")||allowed("expenses")){
+            cardTitle("Quick actions");LinearLayout actions=new LinearLayout(activity);actions.setOrientation(HORIZONTAL);actions.setGravity(Gravity.CENTER);
+            int count=0;
+            if(allowed("cash_memos")){actions.addView(quickAction("memo","New memo","Create a customer cash memo",true,()->addInvoice()),new LinearLayout.LayoutParams(0,dp(68),1));count++;}
+            if(allowed("payments")){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("payment","Payment","Record a customer payment",true,()->addPayment()),lp);count++;}
+            if(allowed("expenses")){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("expense","Expense","Record a business expense",true,()->addExpense()),lp);count++;}
+            if(isOwner()){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("sync","Sync","Sync saved records with Official",true,()->syncAction.run()),lp);count++;}
+            if(count>0)body.addView(actions);
+        }
 
+        if(allowed("game")){
+            LinearLayout gameCard = new LinearLayout(activity);
+            gameCard.setOrientation(HORIZONTAL);
+            gameCard.setGravity(Gravity.CENTER_VERTICAL);
+            gameCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+            gameCard.setBackground(gradient(0xFF102B3D,0xFF285B67,18,0xFFD6AA61));
+            gameCard.setElevation(dp(3));
+            gameCard.setMinimumHeight(dp(70));
+            LinearLayout.LayoutParams gameCardLp = new LinearLayout.LayoutParams(-1, -2);
+            gameCardLp.topMargin = dp(10);
+            gameCardLp.bottomMargin = dp(4);
+            SmartIconView gameIcon = new SmartIconView(activity, "game", 0xFF76531F, 0xFFFFE5A8);
+            gameCard.addView(gameIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+            LinearLayout gameCopy = new LinearLayout(activity);
+            gameCopy.setOrientation(VERTICAL);
+            gameCopy.setPadding(dp(10), 0, dp(8), 0);
+            TextView gameTitle = new TextView(activity);
+            gameTitle.setText("Need a quick break?");
+            gameTitle.setTextColor(Color.WHITE);
+            gameTitle.setTextSize(12);
+            gameTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            TextView gameDescription = new TextView(activity);
+            gameDescription.setText("4 premium games · Personal records · Works offline");
+            gameDescription.setTextColor(0xFFDCE9ED);
+            gameDescription.setTextSize(9);
+            gameCopy.addView(gameTitle);
+            gameCopy.addView(gameDescription);
+            gameCard.addView(gameCopy, new LinearLayout.LayoutParams(0, -2, 1));
+            Button playGame = smallButton("PLAY");
+            playGame.setTextColor(0xFF173247);
+            playGame.setBackground(gradient(0xFFF5D99B,0xFFD6AA61,12,0xFFFFE9B8));
+            playGame.setContentDescription("Open PRIME TRADE Game Zone with four offline games");
+            playGame.setOnClickListener(v -> render("game"));
+            gameCard.addView(playGame, new LinearLayout.LayoutParams(dp(74), dp(40)));
+            gameCard.setOnClickListener(v -> render("game"));
+            body.addView(gameCard, gameCardLp);
+        }
 
-        LinearLayout actions=new LinearLayout(activity);
-        actions.setOrientation(HORIZONTAL);
-        actions.setGravity(Gravity.CENTER);
-        actions.addView(quickAction("memo","New memo","Create a customer cash memo",allowed("cash_memos"),()->{
-            if(allowed("cash_memos"))addInvoice();
-        }),new LinearLayout.LayoutParams(0,dp(68),1));
-        LinearLayout.LayoutParams actionGap=new LinearLayout.LayoutParams(0,dp(68),1);
-        actionGap.leftMargin=dp(6);
-        actions.addView(quickAction("payment","Payment","Record a customer payment",allowed("payments"),()->{
-            if(allowed("payments"))addPayment();
-        }),actionGap);
-        LinearLayout.LayoutParams actionGap2=new LinearLayout.LayoutParams(0,dp(68),1);
-        actionGap2.leftMargin=dp(6);
-        actions.addView(quickAction("expense","Expense","Record a business expense",allowed("expenses"),()->{
-            if(allowed("expenses"))addExpense();
-        }),actionGap2);
-        LinearLayout.LayoutParams actionGap3=new LinearLayout.LayoutParams(0,dp(68),1);
-        actionGap3.leftMargin=dp(6);
-        actions.addView(quickAction("sync","Sync","Sync saved records with Official",true,()->syncAction.run()),actionGap3);
-        body.addView(actions);
-
-        LinearLayout gameCard = new LinearLayout(activity);
-        gameCard.setOrientation(HORIZONTAL);
-        gameCard.setGravity(Gravity.CENTER_VERTICAL);
-        gameCard.setPadding(dp(12), dp(10), dp(12), dp(10));
-        gameCard.setBackground(gradient(0xFF102B3D,0xFF285B67,18,0xFFD6AA61));
-        gameCard.setElevation(dp(3));
-        gameCard.setMinimumHeight(dp(70));
-        LinearLayout.LayoutParams gameCardLp = new LinearLayout.LayoutParams(-1, -2);
-        gameCardLp.topMargin = dp(10);
-        gameCardLp.bottomMargin = dp(4);
-        SmartIconView gameIcon = new SmartIconView(activity, "game", 0xFF76531F, 0xFFFFE5A8);
-        gameCard.addView(gameIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        LinearLayout gameCopy = new LinearLayout(activity);
-        gameCopy.setOrientation(VERTICAL);
-        gameCopy.setPadding(dp(10), 0, dp(8), 0);
-        TextView gameTitle = new TextView(activity);
-        gameTitle.setText("Need a quick break?");
-        gameTitle.setTextColor(Color.WHITE);
-        gameTitle.setTextSize(12);
-        gameTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        TextView gameDescription = new TextView(activity);
-        gameDescription.setText("4 premium games · Personal records · Works offline");
-        gameDescription.setTextColor(0xFFDCE9ED);
-        gameDescription.setTextSize(9);
-        gameCopy.addView(gameTitle);
-        gameCopy.addView(gameDescription);
-        gameCard.addView(gameCopy, new LinearLayout.LayoutParams(0, -2, 1));
-        Button playGame = smallButton("PLAY");
-        playGame.setTextColor(0xFF173247);
-        playGame.setBackground(gradient(0xFFF5D99B,0xFFD6AA61,12,0xFFFFE9B8));
-        playGame.setContentDescription("Open PRIME TRADE Game Zone with four offline games");
-        playGame.setOnClickListener(v -> render("game"));
-        gameCard.addView(playGame, new LinearLayout.LayoutParams(dp(74), dp(40)));
-        gameCard.setOnClickListener(v -> render("game"));
-        body.addView(gameCard, gameCardLp);
-
-        cardTitle("Business modules");
+        cardTitle("Available modules");
         String[][] moduleRows={
                 {"Customers","Menu Editor","Warehouse"},
                 {"Cash memos","Payments","Expenses"},
@@ -898,7 +920,7 @@ public class NativeWorkspaceView extends LinearLayout {
         for(int rowIndex=0;rowIndex<moduleRows.length;rowIndex++){
             LinearLayout row=new LinearLayout(activity);
             for(int col=0;col<3;col++){
-                if(moduleRows[rowIndex][col].isEmpty())continue;
+                if(moduleRows[rowIndex][col].isEmpty()||!canOpenSection(pages[rowIndex][col]))continue;
                 LinearLayout tile=moduleTile(glyphs[rowIndex][col],moduleRows[rowIndex][col],
                         accents[accentIndex++],pages[rowIndex][col],permissions[rowIndex][col]);
                 LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,dp(100),1);
@@ -907,9 +929,9 @@ public class NativeWorkspaceView extends LinearLayout {
             }
             LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
             rowLp.bottomMargin=dp(7);
-            moduleGrid.addView(row,rowLp);
+            if(row.getChildCount()>0)moduleGrid.addView(row,rowLp);
         }
-        body.addView(moduleGrid);
+        if(moduleGrid.getChildCount()>0)body.addView(moduleGrid);
 
         cardTitle("Recent activity");
         if(allowed("cash_memos")){
@@ -957,26 +979,28 @@ public class NativeWorkspaceView extends LinearLayout {
             addRecentRows(latestRows(stock,3),"stock","product_name","movement_type","quantity");
         }
 
-        int pending=store.pendingCount();
-        int failed=store.failedCount();
-        TextView queueNote=new TextView(activity);
-        if(pending<0||failed<0){
-            queueNote.setText("Local sync status needs review. Keep this app installed and do not clear app data until the queue can be verified.");
-        }else if(failed>0){
-            queueNote.setText("Sync attention required: "+failed+" record(s) need review. Saved entries remain on this phone.");
-        }else if(pending>0){
-            queueNote.setText(pending+" saved record(s) are waiting for Official confirmation. They remain encrypted on this phone.");
-        }else{
-            queueNote.setText("All caught up. No local records are waiting for sync.");
+        if(isOwner()){
+            int pending=store.pendingCount();
+            int failed=store.failedCount();
+            TextView queueNote=new TextView(activity);
+            if(pending<0||failed<0){
+                queueNote.setText("Local sync status needs review. Keep this app installed and do not clear app data until the queue can be verified.");
+            }else if(failed>0){
+                queueNote.setText("Sync attention required: "+failed+" record(s) need review. Saved entries remain on this phone.");
+            }else if(pending>0){
+                queueNote.setText(pending+" saved record(s) are waiting for Official confirmation. They remain encrypted on this phone.");
+            }else{
+                queueNote.setText("All caught up. No local records are waiting for sync.");
+            }
+            queueNote.setTextColor(MUTED);
+            queueNote.setTextSize(10);
+            queueNote.setLineSpacing(dp(2),1f);
+            queueNote.setPadding(dp(11),dp(10),dp(11),dp(10));
+            queueNote.setBackground(outlined(0xFFFAF7F0,12,0xFFE8DCC3));
+            LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+            noteLp.topMargin=dp(8);
+            body.addView(queueNote,noteLp);
         }
-        queueNote.setTextColor(MUTED);
-        queueNote.setTextSize(10);
-        queueNote.setLineSpacing(dp(2),1f);
-        queueNote.setPadding(dp(11),dp(10),dp(11),dp(10));
-        queueNote.setBackground(outlined(0xFFFAF7F0,12,0xFFE8DCC3));
-        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
-        noteLp.topMargin=dp(8);
-        body.addView(queueNote,noteLp);
     }
 
     private LinearLayout quickAction(String glyph,String label,String description,boolean enabled,Runnable action) {
@@ -1458,6 +1482,11 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("WORD CONNECT", "20 levels · Tap or swipe letters · Word challenges", "WORD LAB 04", "game_word", 0xFFFFA76B);
         addGameCard("CHESS 360°", "Two players · Rotating perspective board · Offline match", "GRAND ARENA 05", "game_chess", 0xFFFFD477);
 
+        cardTitle("PLAYER CENTER");
+        addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
+        addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
+        addGameUtilityCard("Game App Settings","Game controls, app lock and app updates only.","game_settings","settings");
+
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(VERTICAL);
         footer.setGravity(Gravity.CENTER);
@@ -1476,6 +1505,64 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameAdsPrivacyOption();
     }
 
+    private void addGameUtilityCard(String title,String description,String destination,String icon){
+        LinearLayout card=new LinearLayout(activity);card.setOrientation(HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(13),dp(10),dp(13),dp(10));card.setMinimumHeight(dp(68));
+        card.setBackground(gradient(0xFF173C57,0xFF0D2A45,15,0xFF4D9FBE));card.setElevation(dp(2));
+        TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"⚙");
+        emblem.setTextSize(23);emblem.setGravity(Gravity.CENTER);card.addView(emblem,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout copy=new LinearLayout(activity);copy.setOrientation(VERTICAL);copy.setPadding(dp(10),0,dp(4),0);
+        TextView name=new TextView(activity);name.setText(title);name.setTextColor(Color.WHITE);name.setTextSize(12);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView note=new TextView(activity);note.setText(description);note.setTextColor(0xFFD5E5EB);note.setTextSize(9);note.setMaxLines(2);
+        copy.addView(name);LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);noteLp.topMargin=dp(3);copy.addView(note,noteLp);
+        card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=new TextView(activity);arrow.setText("›");arrow.setTextColor(0xFFFFD987);arrow.setTextSize(25);
+        card.addView(arrow,new LinearLayout.LayoutParams(dp(22),-2));card.setContentDescription(title+". "+description+". Open.");
+        card.setOnClickListener(v->render(destination));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
+    }
+    private void renderGameNotifications(){
+        heading("Game Activity & Updates","Game achievements and app-version notices only. No business alerts are shown here.");
+        cardTitle("Official app updates");
+        if(appUpdateAvailable){
+            addListRow("A new PRIME TRADE app version is available","Version "+(latestAppVersion.isEmpty()?"newer":latestAppVersion)+" is ready. Open Game App Settings to install the signed update.","UPDATE AVAILABLE");
+            Button update=primaryButton("Open Game App Settings");update.setOnClickListener(v->render("game_settings"));body.addView(update);
+        }else{
+            addListRow("App update service",appUpdateStatus,appVersionLabel());
+            Button check=actionButton("Check for app updates");check.setOnClickListener(v->{if(checkAppUpdateAction!=null)checkAppUpdateAction.run();});body.addView(check);
+        }
+        cardTitle("Your game achievements");JSONArray events=PrimeGameActivityLog.read(activity);
+        if(events.length()==0){empty("Your game achievements will appear here when you complete a level, finish a challenge or set a personal record.");return;}
+        java.text.SimpleDateFormat df=new java.text.SimpleDateFormat("dd MMM yyyy · hh:mm a",Locale.US);
+        for(int i=0;i<events.length();i++){JSONObject e=events.optJSONObject(i);if(e==null)continue;long at=e.optLong("created_at",0);
+            addListRow(e.optString("game","PRIME GAME")+" · "+e.optString("title","Game achievement"),e.optString("detail",""),at>0?df.format(new java.util.Date(at)):"");}
+    }
+    private void renderGameFiles(){
+        heading("Game Files & Progress","A read-only view of local game progress. Business files are unavailable to Gaming Only accounts.");
+        JSONArray events=PrimeGameActivityLog.read(activity);
+        addListRow("Saved game achievements",events.length()+" game event(s) stored locally on this phone.","GAME DATA ONLY");
+        addListRow("Business documents","Invoices, payment proofs, supplier bills and customer files are not available in this account.","NO ACCESS");
+        addListRow("Storage boundary","Only game score and achievement history is listed here. Shared and Android-wide files are not browsed.","PRIVATE STORAGE");
+        cardTitle("Saved game activity");
+        if(events.length()==0)empty("No game activity has been saved yet. Play a game to create your first local progress entry.");
+        else{java.text.SimpleDateFormat df=new java.text.SimpleDateFormat("dd MMM yyyy · hh:mm a",Locale.US);
+            for(int i=0;i<events.length();i++){JSONObject e=events.optJSONObject(i);if(e==null)continue;long at=e.optLong("created_at",0);
+                addListRow(e.optString("game","PRIME GAME")+" · "+e.optString("title","Achievement"),e.optString("detail",""),at>0?df.format(new java.util.Date(at)):"");}}
+        Button feed=primaryButton("Open Game Activity & Updates");feed.setOnClickListener(v->render("game_notifications"));body.addView(feed);
+    }
+    private void renderGameSettings(){
+        heading("Game App Settings","Only personal gameplay preferences, app lock and signed app updates are available here.");
+        cardTitle("Gameplay");
+        addPremiumToggle("Haptic touch feedback","Vibration feedback during supported game actions.","haptics_enabled",true);
+        addPremiumToggle("Reduced motion","Use calmer transitions and reduce decorative movement where supported.","reduced_motion",false);
+        cardTitle("App protection");addListRow("App lock","The Android app lock remains available. Device PIN or biometrics are handled by Android.","DEVICE SECURITY");
+        Button lock=actionButton("Lock PRIME TRADE app now");lock.setOnClickListener(v->{if(appLockAction!=null)appLockAction.run();});body.addView(lock);
+        cardTitle("Signed app updates");addListRow("Installed version",appVersionLabel(),"THIS PHONE");
+        addListRow("Update service",appUpdateStatus,appUpdateAvailable?"UPDATE AVAILABLE":"RELEASE CHECK");
+        if(!latestAppVersion.isEmpty())addListRow("Latest published version",latestAppVersion,"SIGNED RELEASE");
+        Button check=actionButton("Check & download latest app update");check.setOnClickListener(v->{if(checkAppUpdateAction!=null)checkAppUpdateAction.run();});body.addView(check);
+        if(appUpdateAvailable){Button install=primaryButton("Install update "+latestAppVersion);install.setOnClickListener(v->{if(installAppUpdateAction!=null)installAppUpdateAction.run();});body.addView(install);}
+        addListRow("Business options","Tax, currency, customers, payments, invoices, supplier management and workspace sync are hidden from this account.","OWNER CONTROLLED");
+    }
     private void addGameAdsPrivacyOption() {
         if (!BuildConfig.PT_ADS_ENABLED) return;
         Button privacy = actionButton("Manage Game Zone ad privacy choices");
@@ -1563,49 +1650,23 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(retry, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void renderNotifications() {
-        heading("Notifications & activity","In-app sync alerts and recent changes saved in this workspace.");
-        int pending=store.pendingCount();
-        int failed=store.failedCount();
-        if(pending<0||failed<0){
-            addListRow("Local queue status could not be verified",
-                    "Do not sign out, clear app data or uninstall PRIME TRADE. Saved records have not been deliberately deleted. Keep this installation intact and contact support for recovery.",
-                    "PROTECT LOCAL DATA");
-        }else if(failed>0){
-            addListRow("Sync needs attention",
-                    store.lastError()==null?"One or more queued records need attention.":store.lastError(),
-                    failed+" failed / quarantined record(s)");
-        }else if(pending>0){
-            addListRow("Records waiting to sync",
-                    pending+" saved record(s) are encrypted on this device and will sync when the connection is available.",
-                    "PENDING SYNC");
-        }else{
-            addListRow("All caught up",
-                    "There are no pending offline records on this device.",
-                    "SYNC QUEUE CLEAR");
+    private void renderNotifications(){
+        heading("Notifications & activity","Business alerts are limited to modules approved by the Owner.");
+        if(isOwner()){
+            int pending=store.pendingCount(),failed=store.failedCount();
+            if(pending<0||failed<0)addListRow("Local queue status could not be verified","Saved records remain protected on this phone.","PROTECT LOCAL DATA");
+            else if(failed>0)addListRow("Sync needs attention",store.lastError()==null?"One or more queued records need attention.":store.lastError(),failed+" failed / quarantined record(s)");
+            else if(pending>0)addListRow("Records waiting to sync",pending+" encrypted record(s) are waiting for Official confirmation.","PENDING SYNC");
+            else addListRow("All caught up","There are no pending offline records on this device.","SYNC QUEUE CLEAR");
+            addListRow(androidOnline()?"Internet available":"Offline mode",androidOnline()?"Server confirmation is required for each queued record.":"Supported offline features remain available.","");
+            Button sync=primaryButton("↻  Sync now");sync.setOnClickListener(v->syncAction.run());body.addView(sync);
+            Button retry=actionButton("Retry failed records");retry.setOnClickListener(v->retryAction.run());body.addView(retry);
         }
-
-        addListRow(androidOnline()?"Internet available":"Offline mode",
-                androidOnline()
-                        ?"The device reports an internet connection. Server confirmation is still required for each queued record."
-                        :"You can continue using supported offline features. New records stay on this phone until sync succeeds.",
-                "");
-        Button sync=primaryButton("↻  Sync now");
-        sync.setOnClickListener(v->syncAction.run());
-        body.addView(sync);
-        Button retry=actionButton("Retry failed records");
-        retry.setOnClickListener(v->retryAction.run());
-        body.addView(retry);
-
-        cardTitle("Recent invoices");
-        addRecentRows(latestRows(sortedNewestFirst(store.rows("invoices"),"invoices"),5),
-                "invoices","invoice_no","customer_name","total");
-        cardTitle("Recent payments");
-        addRecentRows(latestRows(sortedNewestFirst(store.rows("payments"),"payments"),5),
-                "payments","customer_name","method","amount");
-        cardTitle("Recent expenses");
-        addRecentRows(latestRows(sortedNewestFirst(store.rows("expenses"),"expenses"),5),
-                "expenses","title","category","amount");
+        boolean shown=false;
+        if(allowed("cash_memos")){cardTitle("Recent invoices");addRecentRows(latestRows(sortedNewestFirst(store.rows("invoices"),"invoices"),5),"invoices","invoice_no","customer_name","total");shown=true;}
+        if(allowed("payments")){cardTitle("Recent payments");addRecentRows(latestRows(sortedNewestFirst(store.rows("payments"),"payments"),5),"payments","customer_name","method","amount");shown=true;}
+        if(allowed("expenses")){cardTitle("Recent expenses");addRecentRows(latestRows(sortedNewestFirst(store.rows("expenses"),"expenses"),5),"expenses","title","category","amount");shown=true;}
+        if(!shown&&!isOwner())empty("No business notification module has been granted to your account.");
     }
 
     private LinearLayout navItem(String glyph,String label,String page) {
@@ -1628,9 +1689,13 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void updateNavigation() {
         if(bottomNav==null)return;
+        if(isGameSection(section)){bottomNav.setVisibility(View.GONE);return;}
+        int visible=0;
         for(int i=0;i<bottomNav.getChildCount();i++){
             View child=bottomNav.getChildAt(i);
             String page=String.valueOf(child.getTag());
+            boolean permitted=canOpenSection(page);child.setVisibility(permitted?View.VISIBLE:View.GONE);
+            if(permitted)visible++;
             boolean selected=page.equals(section)
                     ||("dashboard".equals(page)&&!"notifications".equals(section)&&!"settings".equals(section));
             int color=selected?0xFFFFDFA1:0xFFC5D5DE;
@@ -1644,9 +1709,11 @@ public class NativeWorkspaceView extends LinearLayout {
                 }
             }
         }
+        bottomNav.setVisibility(visible>0?View.VISIBLE:View.GONE);
     }
 
     private void showModuleMenu() {
+        if(isGamingOnly()){render("game");return;}
         // Grouped navigation keeps the same modules and permission gates, but presents them in a clear order.
         String[][] modules={
                 {"Dashboard","dashboard","","home","Your business overview","OVERVIEW"},
@@ -1664,9 +1731,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Prime Snake","game","","game","A quick offline mobile game","YOUR WORKSPACE"}
         };
         List<String[]> visible=new ArrayList<>();
-        for(String[] module:modules){
-            if("invoices".equals(module[1])||module[2].isEmpty()||allowed(module[2]))visible.add(module);
-        }
+        for(String[] module:modules){if(canOpenSection(module[1]))visible.add(module);}
 
         LinearLayout shell=new LinearLayout(activity);
         shell.setOrientation(VERTICAL);
@@ -3931,10 +3996,10 @@ public class NativeWorkspaceView extends LinearLayout {
         if(gameMode){
             icon.setIcon("arrow-left");
             boolean childGame = section != null && section.startsWith("game_");
-            icon.setContentDescription(childGame
-                    ? "Back to PRIME TRADE Game Zone"
-                    : "Back to PRIME TRADE workspace");
-            icon.setOnClickListener(v -> render(childGame ? "game" : "dashboard"));
+            boolean gameOnly=isGamingOnly();
+            icon.setVisibility(gameOnly&&"game".equals(section)?View.INVISIBLE:View.VISIBLE);
+            icon.setContentDescription(childGame||gameOnly?"Back to PRIME TRADE Game Zone":"Back to PRIME TRADE workspace");
+            icon.setOnClickListener(v -> render(childGame||gameOnly?"game":"dashboard"));
         }
         top.addView(icon,new LinearLayout.LayoutParams(dp(gameMode?40:43),dp(gameMode?40:43)));
         LinearLayout copy=new LinearLayout(activity);
@@ -3942,7 +4007,7 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);
         copyLp.leftMargin=dp(10);top.addView(copy,copyLp);
         TextView kicker=new TextView(activity);
-        kicker.setText("PRIME TRADE  /  ULTRA PRO WORKSPACE");
+        kicker.setText(isGamingOnly()?"PRIME TRADE  /  GAME ZONE":"PRIME TRADE  /  ULTRA PRO WORKSPACE");
         kicker.setTextColor(0xFFFFDFA1);kicker.setTextSize(7.5f);
         kicker.setLetterSpacing(.13f);kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         if(gameMode)kicker.setVisibility(View.GONE);

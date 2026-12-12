@@ -828,6 +828,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
             recordNotice.setVisibility(View.VISIBLE);
         }
         renderRecords();
+        String achievement=engine.isVictory()?"All 20 levels completed":newRecord?"New personal record":"Snake run saved";
+        PrimeGameActivityLog.record(getContext(),"PRIME SNAKE",achievement,"Level "+engine.level()+" · "+engine.score()+" points"+(newRecord?" · Personal best":""));
     }
 
     private void renderRecords() {

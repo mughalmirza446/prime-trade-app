@@ -141,6 +141,11 @@ public class MainActivity extends FragmentActivity {
                     return;
                 }
                 if(nativeMode){
+                    if(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
+                        if(nativeSection==null||!"game".equals(nativeSection)){nativeSection="game";nativeWorkspace.render(nativeSection);}
+                        else finish();
+                        return;
+                    }
                     if(nativeSection!=null&&nativeSection.startsWith("game_")){
                         nativeSection="game";
                         nativeWorkspace.render(nativeSection);
@@ -772,6 +777,15 @@ public class MainActivity extends FragmentActivity {
         observeNativeSync();
         SyncWork.enqueueIfIdle(this);
         checkForAppUpdate(false);
+        if(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly())requestGameNotificationPermissionIfNeeded();
+    }
+    private void requestGameNotificationPermissionIfNeeded(){
+        if(android.os.Build.VERSION.SDK_INT<33||nativeWorkspace==null||!nativeWorkspace.isGamingOnly())return;
+        if(checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+        android.content.SharedPreferences p=getSharedPreferences("pt_game_notifications",MODE_PRIVATE);
+        if(p.getBoolean("permission_requested",false))return;
+        p.edit().putBoolean("permission_requested",true).apply();
+        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},8241);
     }
 
     private void observeNativeSync(){
@@ -1224,9 +1238,10 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void syncNow(){
-        if(!AuthVault.hasCredentials(this)){
-            showWebLogin();
-            return;
+        if(!AuthVault.hasCredentials(this)){showWebLogin();return;}
+        if(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
+            SyncWork.schedulePeriodic(this);SyncWork.enqueueNow(this);nativeWorkspace.updateStatus();
+            Toast.makeText(this,"Game Only mode is active. Business records are not synced.",Toast.LENGTH_SHORT).show();return;
         }
         // Enqueue even while offline: WorkManager keeps this request pending
         // until Android reports a connected network, then replays the outbox.
@@ -1765,8 +1780,10 @@ public class MainActivity extends FragmentActivity {
             if(json==null||json.length()>8_000_000)return;
             try{
                 JSONObject data=new JSONObject(json);
+                JSONObject staffProfile=data.optJSONObject("staff");
+                boolean gameOnly=staffProfile!=null&&"game_only".equalsIgnoreCase(staffProfile.optString("role",""));
                 JSONObject records=data.optJSONObject("data");
-                if(records!=null){
+                if(records!=null&&!gameOnly){
                     String[] names={"customers","products","invoices","expenses","stock"};
                     for(String name:names){JSONObject payload=new JSONObject();payload.put("rows",records.optJSONArray(name)==null?new JSONArray():records.optJSONArray(name));offlineStore.saveCache(name,payload);}
                     JSONObject paymentPayload=new JSONObject();paymentPayload.put("rows",records.optJSONArray("payments")==null?new JSONArray():records.optJSONArray("payments"));paymentPayload.put("outstandingInvoices",records.optJSONArray("dueInvoices")==null?new JSONArray():records.optJSONArray("dueInvoices"));offlineStore.saveCache("payments",paymentPayload);

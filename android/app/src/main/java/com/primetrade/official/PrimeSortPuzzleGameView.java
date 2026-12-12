@@ -231,6 +231,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
     private final PrimeGameViewport.Tracker viewportTracker;
     private ValueAnimator selectionAnimator;
     private int bestMoves;
+    private int loggedCompletionLevel = -1;
     private int hintFrom = -1;
     private int hintTo = -1;
 
@@ -460,6 +461,10 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         levelValue.setText(String.valueOf(engine.level));
         movesValue.setText(String.valueOf(engine.moves));
         if (engine.won) {
+            if(loggedCompletionLevel!=engine.level){
+                loggedCompletionLevel=engine.level;
+                PrimeGameActivityLog.record(getContext(),"SORT PUZZLE","Level "+engine.level+" completed",engine.moves+" moves · Best result saved");
+            }
             bestMoves = bestMoves == 0 ? engine.moves : Math.min(bestMoves, engine.moves);
             preferences.edit().putInt("best_moves_" + engine.level, bestMoves).apply();
             bestValue.setText(String.valueOf(bestMoves));

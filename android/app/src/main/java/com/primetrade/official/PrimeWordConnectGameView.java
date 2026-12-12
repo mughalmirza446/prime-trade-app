@@ -170,6 +170,7 @@ public final class PrimeWordConnectGameView extends LinearLayout {
     private final PrimeGameViewport.Tracker viewportTracker;
     private final ArrayList<Integer> selectedLetters = new ArrayList<>();
     private int bestScore;
+    private int loggedCompletionLevel = -1;
     private boolean wheelGesture;
     private boolean wheelSwipeGesture;
 
@@ -479,6 +480,11 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         levelValue.setText(String.valueOf(engine.level));
         scoreValue.setText(String.valueOf(engine.score));
         bestValue.setText(String.valueOf(bestScore));
+        if(engine.isComplete()&&loggedCompletionLevel!=engine.level){
+            loggedCompletionLevel=engine.level;
+            PrimeGameActivityLog.record(getContext(),"WORD CONNECT","Level "+engine.level+" completed",
+                    engine.words.length+" words found · "+engine.score+" points");
+        }
         status.setText(engine.isComplete() ? "✓  LEVEL " + engine.level + " COMPLETE · " + engine.words.length + " / " + engine.words.length : message);
         nextButton.setEnabled(engine.isComplete() && engine.level < Engine.levelCount());
         nextButton.setText(engine.level >= Engine.levelCount() ? "DONE ★" : "NEXT →");
