@@ -1376,15 +1376,6 @@ public class NativeWorkspaceView extends LinearLayout {
         return "game".equals(value) || (value != null && value.startsWith("game_"));
     }
 
-    private void addGameBackButton() {
-        Button back = smallButton("←  BACK TO GAME ZONE");
-        back.setContentDescription("Back to PRIME TRADE Game Zone");
-        back.setOnClickListener(v -> render("game"));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(42));
-        lp.bottomMargin = dp(8);
-        body.addView(back, lp);
-    }
-
     private void addGameCard(String title, String description, String tag, String destination, int accent) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(HORIZONTAL);
@@ -1474,7 +1465,6 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderPrimeSnake() {
-        addGameBackButton();
         heading("Prime Snake · 20 Levels", "A growing arcade challenge with saved local records. Fully offline and separate from business data.");
         try {
             PrimeSnakeGameView gameView = new PrimeSnakeGameView(activity);
@@ -1497,7 +1487,6 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderBlockPuzzle() {
-        addGameBackButton();
         heading("Block Puzzle", "Place shapes, clear full rows and columns, and beat your personal high score.");
         try {
             body.addView(new PrimeBlockPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
@@ -1508,7 +1497,6 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderSortPuzzle() {
-        addGameBackButton();
         heading("Sort Puzzle", "Sort every colour into its own tube. Difficulty increases across 60 levels.");
         try {
             body.addView(new PrimeSortPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
@@ -1519,7 +1507,6 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderWordConnect() {
-        addGameBackButton();
         heading("Word Connect", "Swipe letters to uncover every word. Your progress and scores are saved on this device.");
         try {
             body.addView(new PrimeWordConnectGameView(activity), new LinearLayout.LayoutParams(-1, -2));
@@ -3910,8 +3897,11 @@ public class NativeWorkspaceView extends LinearLayout {
         SmartIconView icon=new SmartIconView(activity,sectionIcon(section),0xFFFFDFA1,0x24FFFFFF);
         if(gameMode){
             icon.setIcon("arrow-left");
-            icon.setContentDescription("Back to PRIME TRADE workspace");
-            icon.setOnClickListener(v->render("dashboard"));
+            boolean childGame = section != null && section.startsWith("game_");
+            icon.setContentDescription(childGame
+                    ? "Back to PRIME TRADE Game Zone"
+                    : "Back to PRIME TRADE workspace");
+            icon.setOnClickListener(v -> render(childGame ? "game" : "dashboard"));
         }
         top.addView(icon,new LinearLayout.LayoutParams(dp(gameMode?40:43),dp(gameMode?40:43)));
         LinearLayout copy=new LinearLayout(activity);

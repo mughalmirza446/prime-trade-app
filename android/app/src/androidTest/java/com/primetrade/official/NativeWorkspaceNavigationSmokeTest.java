@@ -128,20 +128,26 @@ public final class NativeWorkspaceNavigationSmokeTest {
 
                     revealWorkspaceForInstrumentation(activity, workspace);
                     workspace.render("game");
-
-                    View back = findByDescription(workspace, "Back to PRIME TRADE workspace");
-                    assertNotNull("Game must provide a visible route back to the workspace", back);
+                    assertNotNull("Game Zone must show Snake", findText(workspace, "PRIME SNAKE"));
+                    assertNotNull("Game Zone must show Block Puzzle", findText(workspace, "BLOCK PUZZLE"));
+                    assertNotNull("Game Zone must show Sort Puzzle", findText(workspace, "SORT PUZZLE"));
+                    assertNotNull("Game Zone must show Word Connect", findText(workspace, "WORD CONNECT"));
 
                     Field appBarField = NativeWorkspaceView.class.getDeclaredField("appBar");
                     Field navField = NativeWorkspaceView.class.getDeclaredField("bottomNav");
                     appBarField.setAccessible(true);
                     navField.setAccessible(true);
-                    assertEquals("Top app bar should hide while playing", View.GONE,
+                    assertEquals("Top app bar should hide in Game Zone", View.GONE,
                             ((View) appBarField.get(workspace)).getVisibility());
-                    assertEquals("Bottom navigation should hide while playing", View.GONE,
+                    assertEquals("Bottom navigation should hide in Game Zone", View.GONE,
                             ((View) navField.get(workspace)).getVisibility());
+
+                    // Open the Snake child page to verify its actual board and touch controls.
+                    workspace.render("game_snake");
+                    View backToHub = findByDescription(workspace, "Back to PRIME TRADE Game Zone");
+                    assertNotNull("A game child must provide a route back to Game Zone", backToHub);
                 } catch (Exception error) {
-                    throw new AssertionError("Game immersive mode setup failed.", error);
+                    throw new AssertionError("Game Zone navigation setup failed.", error);
                 }
             });
 
@@ -160,36 +166,47 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     View board = findByDescription(workspace,
                             "Prime Snake 20-level game board. Swipe up, down, left or right to steer.");
                     View down = findByDescription(workspace, "Move down");
-                    assertNotNull("LCD board must exist in workspace game mode", board);
-                    assertNotNull("Direction controls must exist in workspace game mode", down);
+                    assertNotNull("Snake LCD board must exist on the Snake page", board);
+                    assertNotNull("Snake direction controls must exist", down);
                     assertTrue("LCD board must have a non-zero measured height", board.getHeight() > 0);
                     assertTrue("Down control must have a non-zero measured height", down.getHeight() > 0);
 
                     Rect bounds = new Rect();
                     boolean boardFullyVisible = board.getGlobalVisibleRect(bounds)
                             && bounds.height() == board.getHeight();
-                    assertTrue("LCD board must be fully visible without scrolling. boardHeight="
+                    assertTrue("Snake LCD board must be fully visible without scrolling. boardHeight="
                                     + board.getHeight() + "px, visibleHeight=" + bounds.height()
                                     + "px, workspaceHeight=" + workspace.getHeight() + "px"
                                     + ", screenHeightDp=" + activity.getResources().getConfiguration().screenHeightDp,
                             boardFullyVisible);
                     boolean downFullyVisible = down.getGlobalVisibleRect(bounds)
                             && bounds.height() == down.getHeight();
-                    assertTrue("Down control must be fully visible with the LCD board. controlHeight="
+                    assertTrue("Snake direction control must be fully visible with the board. controlHeight="
                                     + down.getHeight() + "px, visibleHeight=" + bounds.height()
                                     + "px, workspaceHeight=" + workspace.getHeight() + "px",
                             downFullyVisible);
 
-                    View back = findByDescription(workspace, "Back to PRIME TRADE workspace");
-                    assertNotNull("Game back navigation must exist", back);
-                    back.performClick();
+                    View backToHub = findByDescription(workspace, "Back to PRIME TRADE Game Zone");
+                    assertNotNull("Snake page back arrow must return to Game Zone", backToHub);
+                    backToHub.performClick();
+                    assertNotNull("Returning from Snake must show the Game Zone hub",
+                            findText(workspace, "BLOCK PUZZLE"));
+
                     Field appBarField = NativeWorkspaceView.class.getDeclaredField("appBar");
                     Field navField = NativeWorkspaceView.class.getDeclaredField("bottomNav");
                     appBarField.setAccessible(true);
                     navField.setAccessible(true);
-                    assertEquals("Top app bar must return after exiting the game", View.VISIBLE,
+                    assertEquals("Top app bar stays hidden in the Game Zone hub", View.GONE,
                             ((View) appBarField.get(workspace)).getVisibility());
-                    assertEquals("Bottom navigation must return after exiting the game", View.VISIBLE,
+                    assertEquals("Bottom navigation stays hidden in the Game Zone hub", View.GONE,
+                            ((View) navField.get(workspace)).getVisibility());
+
+                    View exitGameZone = findByDescription(workspace, "Back to PRIME TRADE workspace");
+                    assertNotNull("Game Zone must provide a route back to the business workspace", exitGameZone);
+                    exitGameZone.performClick();
+                    assertEquals("Top app bar must return after leaving Game Zone", View.VISIBLE,
+                            ((View) appBarField.get(workspace)).getVisibility());
+                    assertEquals("Bottom navigation must return after leaving Game Zone", View.VISIBLE,
                             ((View) navField.get(workspace)).getVisibility());
                 } catch (Exception error) {
                     throw new AssertionError("Game viewport and back-navigation check failed.", error);
@@ -262,6 +279,21 @@ public final class NativeWorkspaceNavigationSmokeTest {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
                 View found = findByDescription(group.getChildAt(i), description);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static View findText(View view, String expected) {
+        if (view instanceof android.widget.TextView) {
+            CharSequence value = ((android.widget.TextView) view).getText();
+            if (value != null && expected.contentEquals(value.toString())) return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findText(group.getChildAt(i), expected);
                 if (found != null) return found;
             }
         }
