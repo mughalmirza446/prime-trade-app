@@ -1374,6 +1374,13 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void checkForAppUpdate(boolean force){
+        if(BuildConfig.PT_PLAY_STORE_DISTRIBUTION){
+            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
+                    "Google Play edition updates are delivered by Google Play. Tap Check Update to open the official store listing.",
+                    "", "Enable automatic updates in Google Play to receive future releases without downloading APK files.", false);
+            if(force)openGooglePlayListing();
+            return;
+        }
         if(appUpdateCheckRunning){
             if(force&&!appUpdateCheckForce)appUpdateForceCheckPending=true;
             return;
@@ -1406,6 +1413,10 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void downloadAndInstallAppUpdate(){
+        if(BuildConfig.PT_PLAY_STORE_DISTRIBUTION){
+            openGooglePlayListing();
+            return;
+        }
         if(latestAppUpdate==null||!latestAppUpdate.available){
             checkForAppUpdate(true);
             Toast.makeText(this,"Check the latest version before downloading.",Toast.LENGTH_LONG).show();
@@ -1416,6 +1427,20 @@ public class MainActivity extends FragmentActivity {
             return;
         }
         beginAppUpdateDownload();
+    }
+
+    private void openGooglePlayListing(){
+        try{
+            Uri marketUri=Uri.parse("market://details?id="+getPackageName());
+            startActivity(new Intent(Intent.ACTION_VIEW,marketUri));
+        }catch(Exception marketError){
+            try{
+                Uri webUri=Uri.parse("https://play.google.com/store/apps/details?id="+getPackageName());
+                startActivity(new Intent(Intent.ACTION_VIEW,webUri));
+            }catch(Exception webError){
+                Toast.makeText(this,"Google Play Store could not be opened on this device.",Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void beginAppUpdateDownload(){

@@ -34,6 +34,17 @@ android {
         buildConfigField("String", "PT_ADS_APP_ID", "\"\"")
         buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"\"")
     }
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("sideload") {
+            dimension = "distribution"
+            buildConfigField("boolean", "PT_PLAY_STORE_DISTRIBUTION", "false")
+        }
+        create("playStore") {
+            dimension = "distribution"
+            buildConfigField("boolean", "PT_PLAY_STORE_DISTRIBUTION", "true")
+        }
+    }
     signingConfigs {
         create("stableRelease") {
             if (stableReleaseSigningConfigured) {

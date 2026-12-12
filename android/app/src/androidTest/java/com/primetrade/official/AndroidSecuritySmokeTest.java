@@ -215,7 +215,9 @@ public final class AndroidSecuritySmokeTest {
                 contains(requested, android.Manifest.permission.INTERNET));
         assertTrue("Biometric permission is required",
                 contains(requested, android.Manifest.permission.USE_BIOMETRIC));
-        assertFalse("Business app must not request direct APK installation permission",
+        boolean sideloadDistribution = BuildConfig.FLAVOR.startsWith("sideload");
+        assertEquals("Only the GitHub sideload build may request user-approved APK installation",
+                sideloadDistribution,
                 contains(requested, android.Manifest.permission.REQUEST_INSTALL_PACKAGES));
         assertFalse("Plain HTTP must remain blocked by network policy",
                 NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(

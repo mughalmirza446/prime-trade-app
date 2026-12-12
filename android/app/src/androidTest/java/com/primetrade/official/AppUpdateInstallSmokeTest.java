@@ -1,5 +1,6 @@
 package com.primetrade.official;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -28,7 +29,8 @@ public class AppUpdateInstallSmokeTest {
         PackageInfo info = context.getPackageManager().getPackageInfo(
                 context.getPackageName(), PackageManager.GET_PERMISSIONS);
         assertNotNull(info.requestedPermissions);
-        assertTrue(Arrays.asList(info.requestedPermissions).contains(
+        boolean sideloadDistribution = BuildConfig.FLAVOR.startsWith("sideload");
+        assertEquals(sideloadDistribution, Arrays.asList(info.requestedPermissions).contains(
                 "android.permission.REQUEST_INSTALL_PACKAGES"));
     }
 
