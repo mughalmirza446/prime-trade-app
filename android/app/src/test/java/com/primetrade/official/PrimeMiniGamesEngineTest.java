@@ -5,6 +5,55 @@ import static org.junit.Assert.*;
 
 public final class PrimeMiniGamesEngineTest {
     @Test
+    public void chessStartsWithTwentyLegalMovesAndWhiteMovesFirst() {
+        PrimeChessGameView.Engine engine = new PrimeChessGameView.Engine();
+        assertTrue(engine.isWhiteToMove());
+        assertEquals(20, engine.allLegalMoves().size());
+        assertEquals('K', engine.pieceAt(7, 4));
+        assertEquals('k', engine.pieceAt(0, 4));
+        assertFalse(engine.isFinished());
+    }
+
+    @Test
+    public void chessAlternatesTurnsAndUndoRestoresThePosition() {
+        PrimeChessGameView.Engine engine = new PrimeChessGameView.Engine();
+        assertTrue(engine.move(6, 4, 4, 4));
+        assertFalse(engine.isWhiteToMove());
+        assertEquals('P', engine.pieceAt(4, 4));
+        assertTrue(engine.undo());
+        assertTrue(engine.isWhiteToMove());
+        assertEquals('P', engine.pieceAt(6, 4));
+        assertEquals(0, engine.pieceAt(4, 4));
+    }
+
+    @Test
+    public void chessSupportsEnPassantCapture() {
+        PrimeChessGameView.Engine engine = new PrimeChessGameView.Engine();
+        assertTrue(engine.move(6, 4, 4, 4)); // e2-e4
+        assertTrue(engine.move(1, 0, 2, 0)); // a7-a6
+        assertTrue(engine.move(4, 4, 3, 4)); // e4-e5
+        assertTrue(engine.move(1, 3, 3, 3)); // d7-d5
+        assertTrue(engine.move(3, 4, 2, 3)); // e5xd6 e.p.
+        assertEquals('P', engine.pieceAt(2, 3));
+        assertEquals(0, engine.pieceAt(3, 3));
+    }
+
+    @Test
+    public void chessDetectsCheckmateAndUndoReopensTheMatch() {
+        PrimeChessGameView.Engine engine = new PrimeChessGameView.Engine();
+        assertTrue(engine.move(6, 5, 5, 5)); // f2-f3
+        assertTrue(engine.move(1, 4, 3, 4)); // e7-e5
+        assertTrue(engine.move(6, 6, 4, 6)); // g2-g4
+        assertTrue(engine.move(0, 3, 4, 7)); // Qh4#
+        assertTrue(engine.isFinished());
+        assertTrue(engine.result().contains("CHECKMATE"));
+        assertTrue(engine.result().contains("BLACK WINS"));
+        assertTrue(engine.undo());
+        assertFalse(engine.isFinished());
+        assertFalse(engine.isWhiteToMove());
+    }
+
+    @Test
     public void blockPuzzleHasTwentyCampaignLevelsAndWinsOnItsLineGoal() {
         assertEquals(20, PrimeBlockPuzzleGameView.Engine.levelCount());
         PrimeBlockPuzzleGameView.Engine engine =
@@ -127,6 +176,24 @@ public final class PrimeMiniGamesEngineTest {
         assertEquals("", engine.buildWord(java.util.Arrays.asList(0, 0, 2)));
         assertEquals("", engine.buildWord(java.util.Arrays.asList(0, 99)));
         assertEquals("", engine.buildWord(java.util.Collections.emptyList()));
+    }
+
+    @Test
+    public void wordConnectRewardedHintDoesNotDeductPoints() {
+        PrimeWordConnectGameView.Engine engine = new PrimeWordConnectGameView.Engine(1, 250, "");
+        int before = engine.score;
+        String word = engine.revealRewardedHint();
+        assertNotNull(word);
+        assertTrue(engine.found.contains(word));
+        assertEquals(before, engine.score);
+    }
+
+    @Test
+    public void wordConnectStandardHintKeepsItsExistingPointCost() {
+        PrimeWordConnectGameView.Engine engine = new PrimeWordConnectGameView.Engine(1, 250, "");
+        String word = engine.revealHint();
+        assertNotNull(word);
+        assertEquals(215, engine.score);
     }
 
     @Test

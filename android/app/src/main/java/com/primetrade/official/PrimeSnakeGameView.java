@@ -341,7 +341,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
                     adShownThisRun = true;
                     running = false;
                     handler.removeCallbacks(this);
-                    boolean shown = PrimeTradeAds.showSnakeInterstitial((Activity) getContext(), () -> {
+                    boolean shown = PrimeTradeAds.showGameInterstitial((Activity) getContext(), () -> {
                         if (!started || engine.isGameOver() || !isAttachedToWindow() ||
                                 !PrimeTradeAds.isGameSectionActive()) return;
                         running = true;

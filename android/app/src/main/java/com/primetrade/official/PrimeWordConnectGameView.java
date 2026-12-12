@@ -110,10 +110,18 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         }
 
         String revealHint() {
+            return revealHint(true);
+        }
+
+        String revealRewardedHint() {
+            return revealHint(false);
+        }
+
+        private String revealHint(boolean chargePoints) {
             for (String word : words) {
                 if (!found.contains(word)) {
                     found.add(word);
-                    score = Math.max(0, score - 35);
+                    if (chargePoints) score = Math.max(0, score - 35);
                     hintsUsed++;
                     return word;
                 }
@@ -242,6 +250,17 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         LayoutParams inputControlsLp = new LayoutParams(-1, -2);
         inputControlsLp.topMargin = PrimeGameUi.dp(context, 8);
         addView(inputControls, inputControlsLp);
+
+        TextView rewardedHint = PrimeGameUi.button(context, "▶  WATCH VIDEO · FREE HINT",
+                0xFF246B68, 0xFFE8FFF9, null);
+        rewardedHint.setContentDescription("Watch an optional rewarded video to reveal one free word without losing points.");
+        rewardedHint.setOnClickListener(v -> rewardedHint());
+        rewardedHint.setVisibility(!BuildConfig.PT_ADS_ENABLED
+                || BuildConfig.PT_REWARDED_AD_UNIT_ID.isEmpty()
+                ? View.GONE : View.VISIBLE);
+        LayoutParams rewardedLp = new LayoutParams(-1, PrimeGameUi.dp(context, 38));
+        rewardedLp.topMargin = PrimeGameUi.dp(context, 6);
+        addView(rewardedHint, rewardedLp);
 
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(HORIZONTAL);
@@ -380,6 +399,22 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         }
     }
 
+    private void rewardedHint() {
+        if (!(getContext() instanceof android.app.Activity)) return;
+        boolean shown = PrimeTradeAds.showRewardedGameAd((android.app.Activity) getContext(), () -> {
+            String word = engine.revealRewardedHint();
+            if (word == null) updateUi("ALL WORDS FOUND · READY FOR THE NEXT LEVEL");
+            else {
+                saveProgress();
+                updateUi("REWARDED HINT UNLOCKED: " + word + " · NO POINTS DEDUCTED");
+                PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.CONFIRM);
+                wheelView.invalidate();
+                wordBoard.invalidate();
+            }
+        });
+        if (!shown) updateUi("REWARDED VIDEO NOT READY · USE THE STANDARD HINT");
+    }
+
     private void nextLevel() {
         if (!engine.isComplete()) {
             Toast.makeText(getContext(), "Find the remaining words first.", Toast.LENGTH_SHORT).show();
@@ -391,18 +426,23 @@ public final class PrimeWordConnectGameView extends LinearLayout {
             nextButton.setEnabled(false);
             return;
         }
-        int next = engine.level + 1;
-        preferences.edit()
-                .putInt("unlocked_level", Math.max(next, preferences.getInt("unlocked_level", 1)))
-                .putInt("total_score", engine.score)
-                .apply();
-        engine = createEngine(next);
-        selectedLetters.clear();
-        wheelGesture = false;
-        wheelSwipeGesture = false;
-        currentWord.setText("TAP LETTERS BELOW");
-        wheelView.invalidate();
-        updateUi("LEVEL " + next + " · NEW LETTER CHALLENGE");
+        Runnable advance = () -> {
+            int next = engine.level + 1;
+            preferences.edit()
+                    .putInt("unlocked_level", Math.max(next, preferences.getInt("unlocked_level", 1)))
+                    .putInt("total_score", engine.score)
+                    .apply();
+            engine = createEngine(next);
+            selectedLetters.clear();
+            wheelGesture = false;
+            wheelSwipeGesture = false;
+            currentWord.setText("TAP LETTERS BELOW");
+            wheelView.invalidate();
+            updateUi("LEVEL " + next + " · NEW LETTER CHALLENGE");
+        };
+        if (getContext() instanceof android.app.Activity
+                && PrimeTradeAds.showGameInterstitial((android.app.Activity) getContext(), advance)) return;
+        advance.run();
     }
 
     private void acceptWord(String value) {

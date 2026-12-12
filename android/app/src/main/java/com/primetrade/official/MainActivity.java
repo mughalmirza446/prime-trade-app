@@ -376,7 +376,7 @@ public class MainActivity extends FragmentActivity {
 
     private void onNativeSectionChanged(String nextSection){
         nativeSection=nextSection==null||nextSection.trim().isEmpty()?"dashboard":nextSection;
-        boolean gameActive = nativeSection.startsWith("game_") && !locked;
+        boolean gameActive = ("game".equals(nativeSection) || nativeSection.startsWith("game_")) && !locked;
         PrimeTradeAds.setGameSectionActive(gameActive);
         if (gameActive) PrimeTradeAds.refreshConsentAndPrepare(this);
         int index;
@@ -750,7 +750,8 @@ public class MainActivity extends FragmentActivity {
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
-        if (nativeMode && nativeSection != null && nativeSection.startsWith("game_")) {
+        if (nativeMode && nativeSection != null
+                && ("game".equals(nativeSection) || nativeSection.startsWith("game_"))) {
             PrimeTradeAds.setGameSectionActive(true);
             PrimeTradeAds.refreshConsentAndPrepare(this);
         }

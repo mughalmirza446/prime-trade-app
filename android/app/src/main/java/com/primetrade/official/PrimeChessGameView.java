@@ -1,0 +1,979 @@
+package com.primetrade.official;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PointF;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+import android.view.ViewParent;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+/** Offline two-player chess with a rotatable perspective board. */
+public final class PrimeChessGameView extends LinearLayout {
+    private static final int LIGHT_GOLD = 0xFFE6C47D;
+    private static final int CYAN = 0xFF62E7F0;
+    private static final String PREFS = "prime_chess_v1";
+
+    static final class Move {
+        final int fromRow, fromCol, toRow, toCol;
+        final boolean enPassant, castle;
+        final char promotion;
+        Move(int fr, int fc, int tr, int tc, boolean ep, boolean castle, char promotion) {
+            fromRow=fr; fromCol=fc; toRow=tr; toCol=tc;
+            enPassant=ep; this.castle=castle; this.promotion=promotion;
+        }
+        String coordinate() {
+            return Engine.squareName(fromRow,fromCol)+"-"+Engine.squareName(toRow,toCol)
+                    +(promotion=='Q'?"=Q":promotion=='R'?"=R":promotion=='B'?"=B":promotion=='N'?"=N":"");
+        }
+    }
+
+    static final class Engine {
+        private final char[][] board = new char[8][8];
+        private boolean whiteToMove = true;
+        private boolean whiteKingSide=true, whiteQueenSide=true;
+        private boolean blackKingSide=true, blackQueenSide=true;
+        private int epRow=-1, epCol=-1, halfMoveClock=0, fullMoveNumber=1;
+        private boolean finished;
+        private String result="";
+        private final ArrayList<Snapshot> history = new ArrayList<>();
+        private final ArrayList<String> moveLog = new ArrayList<>();
+        private Move lastMove;
+
+        Engine() { reset(); }
+
+        void reset() {
+            char[] back={'r','n','b','q','k','b','n','r'};
+            for(int r=0;r<8;r++) for(int c=0;c<8;c++) board[r][c]=0;
+            for(int c=0;c<8;c++){
+                board[0][c]=back[c];
+                board[1][c]='p';
+                board[6][c]='P';
+                board[7][c]=Character.toUpperCase(back[c]);
+            }
+            whiteToMove=true;
+            whiteKingSide=whiteQueenSide=blackKingSide=blackQueenSide=true;
+            epRow=epCol=-1;
+            halfMoveClock=0;
+            fullMoveNumber=1;
+            finished=false;
+            result="";
+            history.clear();
+            moveLog.clear();
+            lastMove=null;
+        }
+
+        char pieceAt(int row,int col){
+            if(!inside(row,col)) return 0;
+            return board[row][col];
+        }
+        boolean isWhiteToMove(){return whiteToMove;}
+        boolean isFinished(){return finished;}
+        String result(){return result;}
+        String turnLabel(){return finished?result:(whiteToMove?"WHITE TO MOVE":"BLACK TO MOVE");}
+        boolean canUndo(){return !history.isEmpty();}
+        Move lastMove(){return lastMove;}
+        List<String> moveLog(){return new ArrayList<>(moveLog);}
+        int moveCount(){return moveLog.size();}
+
+        List<Move> legalMovesFrom(int row,int col){
+            if(finished||!inside(row,col)) return Collections.emptyList();
+            char piece=board[row][col];
+            if(piece==0||isWhite(piece)!=whiteToMove) return Collections.emptyList();
+            ArrayList<Move> legal=new ArrayList<>();
+            for(Move move:pseudoMoves(row,col,piece)){
+                if(keepsKingSafe(move,whiteToMove)) legal.add(move);
+            }
+            return legal;
+        }
+
+        List<Move> allLegalMoves(){
+            ArrayList<Move> moves=new ArrayList<>();
+            if(finished) return moves;
+            for(int r=0;r<8;r++) for(int c=0;c<8;c++){
+                if(board[r][c]!=0&&isWhite(board[r][c])==whiteToMove)
+                    moves.addAll(legalMovesFrom(r,c));
+            }
+            return moves;
+        }
+
+        boolean move(int fromRow,int fromCol,int toRow,int toCol){
+            return move(fromRow,fromCol,toRow,toCol,'Q');
+        }
+
+        boolean move(int fromRow,int fromCol,int toRow,int toCol,char requestedPromotion){
+            if(finished) return false;
+            List<Move> legal=legalMovesFrom(fromRow,fromCol);
+            char choice=Character.toUpperCase(requestedPromotion);
+            for(Move move:legal){
+                if(move.toRow==toRow&&move.toCol==toCol
+                        &&(move.promotion==0||move.promotion==choice)){
+                    makeMove(move);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        boolean undo(){
+            if(history.isEmpty()) return false;
+            Snapshot state=history.remove(history.size()-1);
+            restore(state);
+            if(!moveLog.isEmpty()) moveLog.remove(moveLog.size()-1);
+            // Snapshot restoration already restores the previous highlight and board state.
+            return true;
+        }
+
+        boolean isKingInCheck(boolean white){
+            int kingRow=-1,kingCol=-1;
+            char king=white?'K':'k';
+            for(int r=0;r<8;r++) for(int c=0;c<8;c++) if(board[r][c]==king){kingRow=r;kingCol=c;}
+            return kingRow>=0&&isSquareAttacked(kingRow,kingCol,!white);
+        }
+
+        private ArrayList<Move> pseudoMoves(int row,int col,char piece){
+            ArrayList<Move> moves=new ArrayList<>();
+            boolean white=isWhite(piece);
+            char kind=Character.toLowerCase(piece);
+            if(kind=='p'){
+                int dir=white?-1:1;
+                int start=white?6:1;
+                int next=row+dir;
+                if(inside(next,col)&&board[next][col]==0){
+                    addPawnMove(moves,row,col,next,col,false);
+                    int two=row+dir*2;
+                    if(row==start&&board[two][col]==0)
+                        moves.add(new Move(row,col,two,col,false,false,(char)0));
+                }
+                for(int dc:new int[]{-1,1}){
+                    int nc=col+dc,nr=row+dir;
+                    if(!inside(nr,nc)) continue;
+                    char target=board[nr][nc];
+                    if(target!=0&&isWhite(target)!=white&&Character.toLowerCase(target)!='k')
+                        addPawnMove(moves,row,col,nr,nc,false);
+                    else if(nr==epRow&&nc==epCol&&target==0)
+                        moves.add(new Move(row,col,nr,nc,true,false,(char)0));
+                }
+            }else if(kind=='n'){
+                int[][] steps={{-2,-1},{-2,1},{-1,-2},{-1,2},{1,-2},{1,2},{2,-1},{2,1}};
+                for(int[] d:steps)addIfAvailable(moves,row,col,row+d[0],col+d[1],white);
+            }else if(kind=='k'){
+                for(int dr=-1;dr<=1;dr++)for(int dc=-1;dc<=1;dc++)
+                    if(dr!=0||dc!=0)addIfAvailable(moves,row,col,row+dr,col+dc,white);
+                addCastles(moves,row,col,white);
+            }else{
+                int[][] directions;
+                if(kind=='b') directions=new int[][]{{-1,-1},{-1,1},{1,-1},{1,1}};
+                else if(kind=='r') directions=new int[][]{{-1,0},{1,0},{0,-1},{0,1}};
+                else directions=new int[][]{{-1,-1},{-1,1},{1,-1},{1,1},{-1,0},{1,0},{0,-1},{0,1}};
+                for(int[] d:directions){
+                    int nr=row+d[0],nc=col+d[1];
+                    while(inside(nr,nc)){
+                        char target=board[nr][nc];
+                        if(target==0)moves.add(new Move(row,col,nr,nc,false,false,(char)0));
+                        else{
+                            if(isWhite(target)!=white&&Character.toLowerCase(target)!='k')
+                                moves.add(new Move(row,col,nr,nc,false,false,(char)0));
+                            break;
+                        }
+                        nr+=d[0];nc+=d[1];
+                    }
+                }
+            }
+            return moves;
+        }
+
+        private void addPawnMove(ArrayList<Move> moves,int fr,int fc,int tr,int tc,boolean ep){
+            boolean promotion=tr==0||tr==7;
+            if(promotion){
+                for(char piece:new char[]{'Q','R','B','N'})
+                    moves.add(new Move(fr,fc,tr,tc,ep,false,piece));
+            }else{
+                moves.add(new Move(fr,fc,tr,tc,ep,false,(char)0));
+            }
+        }
+
+        private void addIfAvailable(ArrayList<Move> moves,int fr,int fc,int tr,int tc,boolean white){
+            if(!inside(tr,tc))return;
+            char target=board[tr][tc];
+            if(target==0||(isWhite(target)!=white&&Character.toLowerCase(target)!='k'))
+                moves.add(new Move(fr,fc,tr,tc,false,false,(char)0));
+        }
+
+        private void addCastles(ArrayList<Move> moves,int row,int col,boolean white){
+            int home=white?7:0;
+            if(row!=home||col!=4||isSquareAttacked(home,4,!white))return;
+            boolean kingSide=white?whiteKingSide:blackKingSide;
+            boolean queenSide=white?whiteQueenSide:blackQueenSide;
+            char rook=white?'R':'r';
+            if(kingSide&&board[home][7]==rook&&board[home][5]==0&&board[home][6]==0
+                    &&!isSquareAttacked(home,5,!white)&&!isSquareAttacked(home,6,!white))
+                moves.add(new Move(home,4,home,6,false,true,(char)0));
+            if(queenSide&&board[home][0]==rook&&board[home][1]==0&&board[home][2]==0&&board[home][3]==0
+                    &&!isSquareAttacked(home,3,!white)&&!isSquareAttacked(home,2,!white))
+                moves.add(new Move(home,4,home,2,false,true,(char)0));
+        }
+
+        private boolean keepsKingSafe(Move move,boolean movingWhite){
+            char[][] copy=copyBoard();
+            applyToBoard(copy,move);
+            int kr=-1,kc=-1;char king=movingWhite?'K':'k';
+            for(int r=0;r<8;r++)for(int c=0;c<8;c++)if(copy[r][c]==king){kr=r;kc=c;}
+            return kr>=0&&!isSquareAttacked(copy,kr,kc,!movingWhite);
+        }
+
+        private static void applyToBoard(char[][] target,Move move){
+            char piece=target[move.fromRow][move.fromCol];
+            target[move.fromRow][move.fromCol]=0;
+            if(move.enPassant)target[move.fromRow][move.toCol]=0;
+            target[move.toRow][move.toCol]=move.promotion!=0
+                    ?(isWhite(piece)?Character.toUpperCase(move.promotion):Character.toLowerCase(move.promotion))
+                    :piece;
+            if(move.castle){
+                if(move.toCol==6){target[move.toRow][5]=target[move.toRow][7];target[move.toRow][7]=0;}
+                else{target[move.toRow][3]=target[move.toRow][0];target[move.toRow][0]=0;}
+            }
+        }
+
+        private boolean isSquareAttacked(int row,int col,boolean byWhite){
+            return isSquareAttacked(board,row,col,byWhite);
+        }
+
+        private static boolean isSquareAttacked(char[][] b,int row,int col,boolean byWhite){
+            int pawnRow=row+(byWhite?1:-1);
+            char pawn=byWhite?'P':'p';
+            for(int dc:new int[]{-1,1})if(inside(pawnRow,col+dc)&&b[pawnRow][col+dc]==pawn)return true;
+            int[][] knights={{-2,-1},{-2,1},{-1,-2},{-1,2},{1,-2},{1,2},{2,-1},{2,1}};
+            char knight=byWhite?'N':'n';
+            for(int[] d:knights)if(inside(row+d[0],col+d[1])&&b[row+d[0]][col+d[1]]==knight)return true;
+            char king=byWhite?'K':'k';
+            for(int dr=-1;dr<=1;dr++)for(int dc=-1;dc<=1;dc++)
+                if((dr!=0||dc!=0)&&inside(row+dr,col+dc)&&b[row+dr][col+dc]==king)return true;
+            int[][] orth={{-1,0},{1,0},{0,-1},{0,1}};
+            int[][] diag={{-1,-1},{-1,1},{1,-1},{1,1}};
+            if(rayAttacked(b,row,col,byWhite,orth,'r','q'))return true;
+            return rayAttacked(b,row,col,byWhite,diag,'b','q');
+        }
+
+        private static boolean rayAttacked(char[][] b,int row,int col,boolean byWhite,int[][] rays,char slider,char queen){
+            for(int[] d:rays){
+                int r=row+d[0],c=col+d[1];
+                while(inside(r,c)){
+                    char p=b[r][c];
+                    if(p!=0){
+                        if(isWhite(p)==byWhite){
+                            char kind=Character.toLowerCase(p);
+                            if(kind==slider||kind==queen)return true;
+                        }
+                        break;
+                    }
+                    r+=d[0];c+=d[1];
+                }
+            }
+            return false;
+        }
+
+        private void makeMove(Move move){
+            history.add(snapshot());
+            char moving=board[move.fromRow][move.fromCol];
+            char captured=move.enPassant?board[move.fromRow][move.toCol]:board[move.toRow][move.toCol];
+            applyToBoard(board,move);
+            updateCastlingRights(moving,move.fromRow,move.fromCol,captured,move.toRow,move.toCol);
+            epRow=epCol=-1;
+            if(Character.toLowerCase(moving)=='p'&&Math.abs(move.toRow-move.fromRow)==2){
+                epRow=(move.fromRow+move.toRow)/2;epCol=move.fromCol;
+            }
+            halfMoveClock=(Character.toLowerCase(moving)=='p'||captured!=0)?0:halfMoveClock+1;
+            boolean movedWhite=whiteToMove;
+            int playedMoveNumber=fullMoveNumber;
+            if(!movedWhite)fullMoveNumber++;
+            whiteToMove=!whiteToMove;
+            lastMove=move;
+            moveLog.add(playedMoveNumber+(movedWhite?". ":"... ")+move.coordinate());
+            evaluateEndState();
+        }
+
+        private void updateCastlingRights(char moving,int fr,int fc,char captured,int tr,int tc){
+            if(moving=='K'){whiteKingSide=false;whiteQueenSide=false;}
+            if(moving=='k'){blackKingSide=false;blackQueenSide=false;}
+            if(moving=='R'&&fr==7&&fc==0)whiteQueenSide=false;
+            if(moving=='R'&&fr==7&&fc==7)whiteKingSide=false;
+            if(moving=='r'&&fr==0&&fc==0)blackQueenSide=false;
+            if(moving=='r'&&fr==0&&fc==7)blackKingSide=false;
+            if(captured=='R'&&tr==7&&tc==0)whiteQueenSide=false;
+            if(captured=='R'&&tr==7&&tc==7)whiteKingSide=false;
+            if(captured=='r'&&tr==0&&tc==0)blackQueenSide=false;
+            if(captured=='r'&&tr==0&&tc==7)blackKingSide=false;
+        }
+
+        private void evaluateEndState(){
+            List<Move> legal=allLegalMoves();
+            boolean check=isKingInCheck(whiteToMove);
+            if(legal.isEmpty()){
+                finished=true;
+                if(check)result=whiteToMove?"CHECKMATE · BLACK WINS":"CHECKMATE · WHITE WINS";
+                else result="STALEMATE · DRAW";
+            }else if(halfMoveClock>=100){
+                finished=true;result="50-MOVE RULE · DRAW";
+            }else if(check)result=whiteToMove?"WHITE KING IN CHECK":"BLACK KING IN CHECK";
+            else result="";
+        }
+
+        private Snapshot snapshot(){
+            return new Snapshot(copyBoard(),whiteToMove,whiteKingSide,whiteQueenSide,
+                    blackKingSide,blackQueenSide,epRow,epCol,halfMoveClock,fullMoveNumber,
+                    finished,result,lastMove);
+        }
+        private void restore(Snapshot s){
+            for(int r=0;r<8;r++)System.arraycopy(s.board[r],0,board[r],0,8);
+            whiteToMove=s.whiteToMove;whiteKingSide=s.wks;whiteQueenSide=s.wqs;
+            blackKingSide=s.bks;blackQueenSide=s.bqs;epRow=s.epRow;epCol=s.epCol;
+            halfMoveClock=s.halfMoveClock;fullMoveNumber=s.fullMoveNumber;
+            finished=s.finished;result=s.result;lastMove=s.lastMove;
+        }
+        private char[][] copyBoard(){
+            char[][] copy=new char[8][8];
+            for(int r=0;r<8;r++)System.arraycopy(board[r],0,copy[r],0,8);
+            return copy;
+        }
+        private static boolean inside(int r,int c){return r>=0&&r<8&&c>=0&&c<8;}
+        private static boolean isWhite(char p){return Character.isUpperCase(p);}
+        private static String squareName(int row,int col){return ""+(char)('a'+col)+(8-row);}
+
+        private static final class Snapshot{
+            final char[][] board;final boolean whiteToMove,wks,wqs,bks,bqs;
+            final int epRow,epCol,halfMoveClock,fullMoveNumber;
+            final boolean finished;final String result;final Move lastMove;
+            Snapshot(char[][] b,boolean w,boolean wks,boolean wqs,boolean bks,boolean bqs,
+                     int er,int ec,int hm,int fm,boolean f,String result,Move lm){
+                board=b;whiteToMove=w;this.wks=wks;this.wqs=wqs;this.bks=bks;this.bqs=bqs;
+                epRow=er;epCol=ec;halfMoveClock=hm;fullMoveNumber=fm;finished=f;
+                this.result=result;lastMove=lm;
+            }
+        }
+    }
+
+    private final Context context;
+    private final Engine engine=new Engine();
+    private final BoardView boardView;
+    private final TextView statusText,turnText,moveText,whiteCapturedText,blackCapturedText;
+    private final SeekBar rotationControl, zoomControl;
+    private final PrimeGameViewport.Tracker viewportTracker;
+    private boolean autoFlip;
+    private int selectedRow=-1,selectedCol=-1;
+    private char promotionChoice='Q';
+    private float yaw=35f;
+
+    public PrimeChessGameView(Context context){
+        super(context);
+        this.context=context;
+        setOrientation(VERTICAL);
+        setPadding(PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,7),
+                PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,12));
+        setBackground(PrimeGameUi.gradient(context,0xFF070F20,0xFF172942,0x9961D8EA,19));
+
+        LinearLayout hero=PrimeGameUi.panel(context,0xFF203F5E,0xFF0A172B,0xAAE4C27C,18);
+        hero.setOrientation(HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        TextView emblem=PrimeGameUi.text(context,"♔",40,0xFFFFD77C,true);
+        emblem.setGravity(Gravity.CENTER);
+        hero.addView(emblem,new LayoutParams(PrimeGameUi.dp(context,68),PrimeGameUi.dp(context,68)));
+        LinearLayout copy=new LinearLayout(context);
+        copy.setOrientation(VERTICAL);
+        TextView kicker=PrimeGameUi.text(context,"PRIME ARCADE  /  05 · GRAND ARENA",8,0xFF9BEAF2,true);
+        kicker.setLetterSpacing(.12f);
+        TextView title=PrimeGameUi.text(context,"3D ROTATING CHESS",20,Color.WHITE,true);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
+        TextView subtitle=PrimeGameUi.text(context,"Two players · One phone · Offline match",9,0xFFD9E8F4,false);
+        copy.addView(kicker);
+        LayoutParams titleLp=new LayoutParams(-1,-2);titleLp.topMargin=PrimeGameUi.dp(context,4);copy.addView(title,titleLp);
+        LayoutParams subLp=new LayoutParams(-1,-2);subLp.topMargin=PrimeGameUi.dp(context,4);copy.addView(subtitle,subLp);
+        hero.addView(copy,new LayoutParams(0,-2,1));
+        addView(hero,new LayoutParams(-1,-2));
+
+        LinearLayout stats=new LinearLayout(context);
+        stats.setOrientation(HORIZONTAL);
+        stats.setGravity(Gravity.CENTER);
+        turnText=PrimeGameUi.text(context,"WHITE",17,Color.WHITE,true);
+        TextView moveCount=PrimeGameUi.text(context,"00",17,LIGHT_GOLD,true);
+        addStat(stats,"CURRENT PLAYER",turnText,0xFF55DCCB);
+        addStat(stats,"MOVES",moveCount,0xFFFFD477);
+        LinearLayout.LayoutParams statsLp=new LayoutParams(-1,PrimeGameUi.dp(context,65));
+        statsLp.topMargin=PrimeGameUi.dp(context,8);addView(stats,statsLp);
+
+        statusText=PrimeGameUi.text(context,"WHITE TO MOVE · SELECT A PIECE",10,0xFFE2F3FB,true);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(PrimeGameUi.dp(context,8),PrimeGameUi.dp(context,9),
+                PrimeGameUi.dp(context,8),PrimeGameUi.dp(context,9));
+        statusText.setBackground(PrimeGameUi.gradient(context,0xFF174B63,0xFF0B2941,0x995BDCEB,12));
+        LayoutParams statusLp=new LayoutParams(-1,-2);statusLp.topMargin=PrimeGameUi.dp(context,7);addView(statusText,statusLp);
+
+        boardView=new BoardView(context);
+        boardView.setContentDescription("PRIME TRADE perspective chess board. Two players take turns. Tap a piece and then a highlighted square to move. Drag across the board to rotate the camera through 360 degrees.");
+        LayoutParams boardLp=new LayoutParams(-1,PrimeGameUi.dp(context,430));
+        boardLp.topMargin=PrimeGameUi.dp(context,5);addView(boardView,boardLp);
+
+        TextView cameraLabel=PrimeGameUi.text(context,"CAMERA ORBIT  ·  360°",9,0xFFAED6E5,true);
+        cameraLabel.setGravity(Gravity.CENTER);
+        LayoutParams cameraLabelLp=new LayoutParams(-1,PrimeGameUi.dp(context,20));
+        cameraLabelLp.topMargin=PrimeGameUi.dp(context,3);addView(cameraLabel,cameraLabelLp);
+        rotationControl=new SeekBar(context);
+        rotationControl.setMax(360);
+        rotationControl.setProgress(Math.round(yaw));
+        rotationControl.setContentDescription("Rotate the chessboard camera from zero to 360 degrees");
+        rotationControl.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
+        rotationControl.setThumbTintList(android.content.res.ColorStateList.valueOf(LIGHT_GOLD));
+        rotationControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar seekBar,int progress,boolean fromUser){
+                if(fromUser){yaw=progress;boardView.invalidate();}
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar){}
+            @Override public void onStopTrackingTouch(SeekBar seekBar){}
+        });
+        addView(rotationControl,new LayoutParams(-1,PrimeGameUi.dp(context,34)));
+        TextView zoomLabel=PrimeGameUi.text(context,"CAMERA ZOOM  ·  PINCH OR SLIDE",8,0xFFAED6E5,true);
+        zoomLabel.setGravity(Gravity.CENTER);
+        addView(zoomLabel,new LayoutParams(-1,PrimeGameUi.dp(context,18)));
+        zoomControl=new SeekBar(context);
+        zoomControl.setMax(100);
+        zoomControl.setProgress(50);
+        zoomControl.setContentDescription("Zoom the 3D chess board in or out");
+        zoomControl.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
+        zoomControl.setThumbTintList(android.content.res.ColorStateList.valueOf(LIGHT_GOLD));
+        zoomControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar seekBar,int progress,boolean fromUser){
+                if(fromUser){boardView.zoom=.72f+progress/100f*.95f;boardView.invalidate();}
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar){}
+            @Override public void onStopTrackingTouch(SeekBar seekBar){}
+        });
+        addView(zoomControl,new LayoutParams(-1,PrimeGameUi.dp(context,30)));
+
+        LinearLayout controls=new LinearLayout(context);
+        controls.setOrientation(HORIZONTAL);
+        TextView undo=PrimeGameUi.button(context,"↶  UNDO",0xFFEDF4FA,0xFF14344C,()->{
+            if(engine.undo()){selectedRow=selectedCol=-1;updateUi("LAST MOVE RESTORED");}
+            else updateUi("NO MOVE TO UNDO");
+            boardView.invalidate();
+        });
+        TextView flip=PrimeGameUi.button(context,"⇄  FLIP SEATS",0xFF2D6480,Color.WHITE,()->{
+            yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));boardView.invalidate();
+            updateUi("BOARD VIEW ROTATED 180°");
+        });
+        TextView restart=PrimeGameUi.button(context,"⟲  NEW MATCH",0xFFFFD477,0xFF4A3411,()->confirmRestart());
+        addControl(controls,undo);addControl(controls,flip);addControl(controls,restart);
+        LayoutParams controlsLp=new LayoutParams(-1,-2);controlsLp.topMargin=PrimeGameUi.dp(context,8);addView(controls,controlsLp);
+
+        TextView auto=PrimeGameUi.button(context,"AUTO ROTATE AFTER EACH TURN: OFF",
+                0xFF29435F,0xFFEAF7FF,null);
+        auto.setOnClickListener(v->{
+            autoFlip=!autoFlip;
+            auto.setText("AUTO ROTATE AFTER EACH TURN: "+(autoFlip?"ON":"OFF"));
+        });
+        addView(auto,new LayoutParams(-1,PrimeGameUi.dp(context,38)));
+
+        moveText=PrimeGameUi.text(context,"MOVE HISTORY  ·  NO MOVES YET",9,0xFFD1E2ED,false);
+        moveText.setPadding(PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8),
+                PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8));
+        moveText.setBackground(PrimeGameUi.solid(context,0xFF10243B,0x5579B8D4,10));
+        LayoutParams moveLp=new LayoutParams(-1,-2);moveLp.topMargin=PrimeGameUi.dp(context,7);addView(moveText,moveLp);
+
+        LinearLayout captured=new LinearLayout(context);
+        captured.setOrientation(HORIZONTAL);
+        whiteCapturedText=PrimeGameUi.text(context,"WHITE CAPTURED  ·  —",8,0xFFE6EEF3,true);
+        blackCapturedText=PrimeGameUi.text(context,"BLACK CAPTURED  ·  —",8,LIGHT_GOLD,true);
+        captured.addView(whiteCapturedText,new LayoutParams(0,-2,1));
+        captured.addView(blackCapturedText,new LayoutParams(0,-2,1));
+        LayoutParams capturedLp=new LayoutParams(-1,-2);capturedLp.topMargin=PrimeGameUi.dp(context,6);addView(captured,capturedLp);
+
+        moveCount.setTag("move_count");
+        updateUi("WHITE TO MOVE · SELECT A PIECE");
+        viewportTracker=new PrimeGameViewport.Tracker(this,this::applyResponsiveLayout);
+    }
+
+    private void addStat(LinearLayout row,String caption,TextView value,int accent){
+        LinearLayout tile=PrimeGameUi.stat(getContext(),caption,value,accent);
+        LayoutParams lp=new LayoutParams(0,-1,1);
+        if(row.getChildCount()>0)lp.leftMargin=PrimeGameUi.dp(getContext(),7);
+        row.addView(tile,lp);
+    }
+    private void addControl(LinearLayout row,TextView button){
+        LayoutParams lp=new LayoutParams(0,PrimeGameUi.dp(getContext(),42),1);
+        if(row.getChildCount()>0)lp.leftMargin=PrimeGameUi.dp(getContext(),6);
+        row.addView(button,lp);
+    }
+    private void applyResponsiveLayout(){
+        int width=PrimeGameViewport.widthDp(this),height=PrimeGameViewport.heightDp(this);
+        LayoutParams boardLp=(LayoutParams)boardView.getLayoutParams();
+        boardLp.height=PrimeGameUi.dp(context,PrimeGameViewport.clamp(
+                Math.min(width+90,height-210),320,470));
+        boardView.setLayoutParams(boardLp);
+        setPadding(PrimeGameUi.dp(context,6),PrimeGameUi.dp(context,5),
+                PrimeGameUi.dp(context,6),PrimeGameUi.dp(context,10));
+    }
+
+    private void confirmRestart(){
+        new android.app.AlertDialog.Builder(context)
+                .setTitle("Start a new chess match?")
+                .setMessage("The current two-player match and its move history will be reset.")
+                .setNegativeButton("KEEP MATCH",null)
+                .setPositiveButton("NEW MATCH",(dialog,which)->{
+                    Runnable start = () -> {
+                        engine.reset();selectedRow=selectedCol=-1;
+                        updateUi("NEW MATCH · WHITE TO MOVE");boardView.invalidate();
+                    };
+                    if (engine.isFinished() && context instanceof Activity
+                            && PrimeTradeAds.showGameInterstitial((Activity) context, start)) return;
+                    start.run();
+                }).show();
+    }
+
+    private void onSquareTap(int row,int col){
+        if(engine.isFinished()){updateUi(engine.result());return;}
+        char piece=engine.pieceAt(row,col);
+        if(selectedRow<0){
+            if(piece==0||Character.isUpperCase(piece)!=engine.isWhiteToMove()){
+                updateUi("SELECT A "+(engine.isWhiteToMove()?"WHITE":"BLACK")+" PIECE");
+                return;
+            }
+            List<Move> legal=engine.legalMovesFrom(row,col);
+            if(legal.isEmpty()){updateUi("NO LEGAL MOVE FOR THAT PIECE");return;}
+            selectedRow=row;selectedCol=col;
+            PrimeGameUi.haptic(this,android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            boardView.invalidate();
+            updateUi("PIECE SELECTED · HIGHLIGHTED SQUARES ARE LEGAL");
+            return;
+        }
+        if(row==selectedRow&&col==selectedCol){
+            selectedRow=selectedCol=-1;boardView.invalidate();updateUi("SELECTION CLEARED");return;
+        }
+        if(piece!=0&&Character.isUpperCase(piece)==engine.isWhiteToMove()){
+            selectedRow=row;selectedCol=col;boardView.invalidate();updateUi("PIECE SELECTION CHANGED");return;
+        }
+        char movingPiece=engine.pieceAt(selectedRow,selectedCol);
+        if(Character.toLowerCase(movingPiece)=='p'&&(row==0||row==7)){
+            int fromRow=selectedRow,fromCol=selectedCol;
+            selectedRow=selectedCol=-1;
+            showPromotionChooser(fromRow,fromCol,row,col);
+            return;
+        }
+        completeMove(selectedRow,selectedCol,row,col,'Q');
+    }
+
+    private void showPromotionChooser(int fromRow,int fromCol,int toRow,int toCol){
+        String[] choices={"Queen  ♛","Rook  ♜","Bishop  ♝","Knight  ♞"};
+        char[] pieces={'Q','R','B','N'};
+        new android.app.AlertDialog.Builder(context)
+                .setTitle("Choose pawn promotion")
+                .setItems(choices,(dialog,which)->completeMove(fromRow,fromCol,toRow,toCol,pieces[which]))
+                .setOnCancelListener(dialog->{
+                    selectedRow=fromRow;selectedCol=fromCol;
+                    boardView.invalidate();
+                    updateUi("PROMOTION PAUSED · CHOOSE A PIECE OR SELECT ANOTHER MOVE");
+                })
+                .show();
+    }
+
+    private void completeMove(int fromRow,int fromCol,int toRow,int toCol,char promotion){
+        boolean moved=engine.move(fromRow,fromCol,toRow,toCol,promotion);
+        if(moved){
+            PrimeGameUi.haptic(this,android.view.HapticFeedbackConstants.CONFIRM);
+            if(autoFlip){yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));}
+            boardView.invalidate();updateUi(engine.result().isEmpty()
+                    ?(engine.isWhiteToMove()?"BLACK MOVED · WHITE TO PLAY":"WHITE MOVED · BLACK TO PLAY")
+                    :engine.result());
+        }else{
+            boardView.invalidate();updateUi("ILLEGAL MOVE · CHOOSE A HIGHLIGHTED SQUARE");
+        }
+    }
+
+    private void updateUi(String message){
+        turnText.setText(engine.isFinished()?"DONE":(engine.isWhiteToMove()?"WHITE":"BLACK"));
+        View countView=findViewWithTag("move_count");
+        if(countView instanceof TextView)((TextView)countView).setText(String.format(java.util.Locale.US,"%02d",engine.moveCount()));
+        String status=engine.isKingInCheck(engine.isWhiteToMove())&&!engine.isFinished()
+                ?"CHECK! · "+message:message;
+        statusText.setText(status);
+        List<String> log=engine.moveLog();
+        if(log.isEmpty())moveText.setText("MOVE HISTORY  ·  NO MOVES YET");
+        else{
+            StringBuilder history=new StringBuilder("MOVE HISTORY");
+            int start=Math.max(0,log.size()-8);
+            for(int i=start;i<log.size();i++)history.append(i==start?"  ·  ":"     ").append(log.get(i));
+            moveText.setText(history.toString());
+        }
+        whiteCapturedText.setText("WHITE CAPTURED  ·  "+capturedBy(true));
+        blackCapturedText.setText("BLACK CAPTURED  ·  "+capturedBy(false));
+    }
+    private String capturedBy(boolean capturedWhite){
+        int[] original={8,2,2,2,1};
+        String order="KQRBNP";
+        StringBuilder out=new StringBuilder();
+        char[] current= new char[6];
+        int i=0;
+        for(char p:order.toCharArray()){
+            int expected=p=='K'?1:p=='Q'?1:p=='R'?2:p=='B'?2:p=='N'?2:8;
+            int found=0;
+            for(int r=0;r<8;r++)for(int c=0;c<8;c++){
+                char on=engine.pieceAt(r,c);
+                if(on!=0&&Character.toUpperCase(on)==p
+                        &&Character.isUpperCase(on)==capturedWhite)found++;
+            }
+            int taken=Math.max(0,expected-found);
+            for(int k=0;k<taken;k++)out.append(p);
+        }
+        return out.length()==0?"—":out.toString();
+    }
+
+    private final class BoardView extends View{
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final ScaleGestureDetector scaleDetector;
+        private final Path path=new Path();
+        private final RectF rect=new RectF();
+        private final PointF[][] centers=new PointF[8][8];
+        private final float[][] depths=new float[8][8];
+        private final ArrayList<Tile> tiles=new ArrayList<>();
+        private float pitch=37f,zoom=1f,phase;
+        private float downX,downY,lastX,lastY,downYaw,downPitch;
+        private int downRow=-1,downCol=-1;
+        private boolean moved;
+        private ValueAnimator ambient;
+
+        BoardView(Context context){
+            super(context);
+            setFocusable(true);
+            setClickable(true);
+            scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+                @Override public boolean onScale(ScaleGestureDetector detector){
+                    zoom=Math.max(.72f,Math.min(1.67f,zoom*detector.getScaleFactor()));
+                    zoomControl.setProgress(Math.round((zoom-.72f)/.95f*100f));
+                    invalidate();
+                    return true;
+                }
+            });
+        }
+        @Override protected void onAttachedToWindow(){
+            super.onAttachedToWindow();
+            if(ambient==null)ambient=PrimeArcadeCanvas.startAmbient(this);
+        }
+        @Override protected void onDetachedFromWindow(){
+            if(ambient!=null){ambient.cancel();ambient=null;}
+            super.onDetachedFromWindow();
+        }
+
+        private Point3 project(float x,float y,float z){
+            double a=Math.toRadians(yaw),p=Math.toRadians(pitch);
+            float xr=(float)(x*Math.cos(a)-z*Math.sin(a));
+            float zr=(float)(x*Math.sin(a)+z*Math.cos(a));
+            float yr=(float)(y*Math.cos(p)-zr*Math.sin(p));
+            float depth=(float)(zr*Math.cos(p)+y*Math.sin(p));
+            float focal=Math.min(getWidth(),getHeight())*1.34f;
+            float distance=14.2f/zoom;
+            float perspective=focal/Math.max(5f,distance-depth);
+            return new Point3(getWidth()*.5f+xr*perspective,
+                    getHeight()*.51f-yr*perspective,depth,perspective);
+        }
+
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
+            phase=PrimeArcadeCanvas.phase();
+            paint.setShader(new RadialGradient(w*.5f,h*.46f,Math.max(w,h)*.82f,
+                    new int[]{0xFF203D5A,0xFF0B1B30,0xFF050D1B},null,Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,w,h,paint);paint.setShader(null);
+
+            // Ambient arena lights.
+            PrimeArcadeCanvas.glow(canvas,paint,w*.18f,h*.24f,Math.min(w,h)*.19f,0xFF42BDEB,26);
+            PrimeArcadeCanvas.glow(canvas,paint,w*.82f,h*.72f,Math.min(w,h)*.22f,0xFFB58BFF,22);
+            drawArenaFloor(canvas);
+            buildTiles();
+            tiles.sort(Comparator.comparingDouble(t->t.depth));
+            for(Tile tile:tiles)drawTile(canvas,tile);
+            drawLegalMarkers(canvas);
+            drawPieces(canvas);
+            drawHud(canvas);
+        }
+
+        private void drawArenaFloor(Canvas canvas){
+            Point3 a=project(-4.5f,-.12f,-4.5f),b=project(4.5f,-.12f,-4.5f),
+                    c=project(4.5f,-.12f,4.5f),d=project(-4.5f,-.12f,4.5f);
+            path.reset();path.moveTo(a.x,a.y);path.lineTo(b.x,b.y);path.lineTo(c.x,c.y);path.lineTo(d.x,d.y);path.close();
+            paint.setColor(0xAA050A14);paint.setShadowLayer(PrimeGameUi.dp(context,18),0,PrimeGameUi.dp(context,8),0xAA000000);
+            canvas.drawPath(path,paint);paint.clearShadowLayer();
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,2.2f));
+            paint.setColor(0xAAE2C681);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
+            PrimeArcadeCanvas.neonFrame(canvas,paint,new RectF(
+                    Math.min(Math.min(a.x,b.x),Math.min(c.x,d.x)),
+                    Math.min(Math.min(a.y,b.y),Math.min(c.y,d.y)),
+                    Math.max(Math.max(a.x,b.x),Math.max(c.x,d.x)),
+                    Math.max(Math.max(a.y,b.y),Math.max(c.y,d.y))),
+                    PrimeGameUi.dp(context,12),0xFF5BD9EA,0xFFE6BD75,phase);
+        }
+
+        private void buildTiles(){
+            tiles.clear();
+            for(int r=0;r<8;r++)for(int c=0;c<8;c++){
+                float x=c-4f,z=r-4f;
+                Point3 p1=project(x,0,z),p2=project(x+1,0,z),
+                        p3=project(x+1,0,z+1),p4=project(x,0,z+1);
+                float dep=(p1.depth+p2.depth+p3.depth+p4.depth)*.25f;
+                centers[r][c]=new PointF((p1.x+p2.x+p3.x+p4.x)*.25f,
+                        (p1.y+p2.y+p3.y+p4.y)*.25f);
+                depths[r][c]=dep;
+                tiles.add(new Tile(r,c,p1,p2,p3,p4,dep));
+            }
+        }
+
+        private void drawTile(Canvas canvas,Tile t){
+            boolean light=((t.row+t.col)&1)==0;
+            int base=light?0xFFB9C8CF:0xFF223951;
+            boolean last=engine.lastMove()!=null&&(
+                    (engine.lastMove().fromRow==t.row&&engine.lastMove().fromCol==t.col)
+                    ||(engine.lastMove().toRow==t.row&&engine.lastMove().toCol==t.col));
+            boolean selected=t.row==selectedRow&&t.col==selectedCol;
+            path.reset();path.moveTo(t.p1.x,t.p1.y);path.lineTo(t.p2.x,t.p2.y);
+            path.lineTo(t.p3.x,t.p3.y);path.lineTo(t.p4.x,t.p4.y);path.close();
+            paint.setColor(base);canvas.drawPath(path,paint);
+            if(last){paint.setColor(0x887BE9DA);canvas.drawPath(path,paint);}
+            if(selected){
+                paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
+                        PrimeGameUi.dp(context,42),new int[]{0x99E9D27C,0x5579DBE7,0x0079DBE7},null,Shader.TileMode.CLAMP));
+                canvas.drawPath(path,paint);paint.setShader(null);
+            }
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,.7f));
+            paint.setColor(0x4556A5BF);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
+            if(t.row==7){
+                Point3 label=project(t.col-3.5f,0.015f,4.02f);
+                paint.setColor(0xB8F3D79D);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                paint.setTextSize(PrimeGameUi.dp(context,7));paint.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(String.valueOf((char)('a'+t.col)),label.x,label.y,paint);
+            }
+            if(t.col==0){
+                Point3 label=project(-4.02f,0.015f,t.row-3.5f);
+                paint.setColor(0xB8F3D79D);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                paint.setTextSize(PrimeGameUi.dp(context,7));paint.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(String.valueOf(8-t.row),label.x,label.y,paint);
+            }
+        }
+
+        private void drawLegalMarkers(Canvas canvas){
+            if(selectedRow<0)return;
+            for(Move m:engine.legalMovesFrom(selectedRow,selectedCol)){
+                PointF center=centers[m.toRow][m.toCol];
+                char target=engine.pieceAt(m.toRow,m.toCol);
+                float radius=PrimeGameUi.dp(context,Math.max(5,Math.min(11,Math.min(getWidth(),getHeight())/43)));
+                if(target==0&&!m.enPassant){
+                    paint.setColor(0xB7D1FFF0);canvas.drawCircle(center.x,center.y,radius*.68f,paint);
+                }else{
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(radius*.30f);
+                    paint.setColor(0xFFFFA75F);canvas.drawCircle(center.x,center.y,radius*1.38f,paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+            }
+        }
+
+        private void drawPieces(Canvas canvas){
+            ArrayList<int[]> order=new ArrayList<>();
+            for(int r=0;r<8;r++)for(int c=0;c<8;c++)if(engine.pieceAt(r,c)!=0)order.add(new int[]{r,c});
+            order.sort(Comparator.comparingDouble(s->depths[s[0]][s[1]]));
+            for(int[] sq:order)drawPiece(canvas,engine.pieceAt(sq[0],sq[1]),sq[0],sq[1]);
+        }
+
+        private void drawPiece(Canvas canvas,char piece,int row,int col){
+            PointF center=centers[row][col];
+            Point3 p0=project(col-3.5f,0,row-3.5f);
+            Point3 px=project(col-2.5f,0,row-3.5f);
+            float cell=(float)Math.hypot(px.x-p0.x,px.y-p0.y);
+            float h=cell*.78f,w=cell*.69f;
+            boolean white=Character.isUpperCase(piece);
+            int metal=white?0xFFE9F0EF:0xFF263E5B;
+            int mid=white?0xFFB8C8CC:0xFF102238;
+            int dark=white?0xFF657A89:0xFF061320;
+            float baseY=center.y+cell*.08f;
+            PrimeArcadeCanvas.glow(canvas,paint,center.x,baseY-h*.18f,cell*.44f,
+                    white?0xFFFFD77A:0xFF3EDBE9,selectedRow==row&&selectedCol==col?56:20);
+
+            paint.setShader(new LinearGradient(center.x-w*.55f,baseY,center.x+w*.55f,baseY+cell*.17f,
+                    new int[]{metal,mid,dark},null,Shader.TileMode.CLAMP));
+            rect.set(center.x-w*.54f,baseY-cell*.09f,center.x+w*.54f,baseY+cell*.10f);
+            canvas.drawOval(rect,paint);paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,cell*.025f));
+            paint.setColor(white?0xFFFFE5B2:0xFF71BFD6);canvas.drawOval(rect,paint);paint.setStyle(Paint.Style.FILL);
+
+            char kind=Character.toLowerCase(piece);
+            Path body=new Path();
+            float foot=baseY-cell*.035f;
+            float shoulder=baseY-h*.46f;
+            paint.setShader(new LinearGradient(center.x-w*.42f,shoulder,center.x+w*.42f,foot,
+                    new int[]{metal,mid,dark},new float[]{0f,.56f,1f},Shader.TileMode.CLAMP));
+            if(kind=='r'){
+                rect.set(center.x-w*.38f,baseY-h*.62f,center.x+w*.38f,baseY-h*.09f);
+                canvas.drawRoundRect(rect,cell*.08f,cell*.08f,paint);
+                float top=baseY-h*.64f;
+                rect.set(center.x-w*.47f,top-cell*.06f,center.x+w*.47f,top+cell*.07f);
+                canvas.drawRoundRect(rect,cell*.045f,cell*.045f,paint);
+                paint.setColor(white?0xFFFFEFC4:0xFF7999B4);
+                for(int k=-1;k<=1;k++)canvas.drawRoundRect(center.x+k*w*.27f-cell*.035f,top-cell*.12f,
+                        center.x+k*w*.27f+cell*.035f,top+cell*.015f,cell*.02f,cell*.02f,paint);
+            }else if(kind=='n'){
+                body.moveTo(center.x-w*.30f,foot);
+                body.cubicTo(center.x-w*.17f,baseY-h*.30f,center.x-w*.26f,baseY-h*.43f,
+                        center.x-w*.05f,baseY-h*.54f);
+                body.cubicTo(center.x+w*.04f,baseY-h*.83f,center.x+w*.45f,baseY-h*.75f,
+                        center.x+w*.33f,baseY-h*.45f);
+                body.cubicTo(center.x+w*.54f,baseY-h*.31f,center.x+w*.33f,foot,
+                        center.x+w*.30f,foot);body.close();canvas.drawPath(body,paint);
+                paint.setColor(white?0xFF324B5F:0xFFBDE7EA);
+                canvas.drawCircle(center.x+w*.17f,baseY-h*.67f,cell*.035f,paint);
+            }else if(kind=='b'){
+                rect.set(center.x-w*.28f,baseY-h*.66f,center.x+w*.28f,baseY-h*.17f);
+                canvas.drawOval(rect,paint);
+                rect.set(center.x-w*.20f,baseY-h*.81f,center.x+w*.20f,baseY-h*.48f);
+                canvas.drawOval(rect,paint);
+                paint.setColor(white?0xFF4A6475:0xFFB5D5E3);
+                canvas.drawLine(center.x,baseY-h*.77f,center.x+w*.07f,baseY-h*.58f,paint);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.025f);
+                canvas.drawArc(center.x-w*.19f,baseY-h*.84f,center.x+w*.19f,baseY-h*.48f,
+                        205,130,false,paint);paint.setStyle(Paint.Style.FILL);
+            }else if(kind=='p'){
+                body.moveTo(center.x-w*.30f,foot);
+                body.quadTo(center.x-w*.20f,baseY-h*.30f,center.x-w*.11f,baseY-h*.48f);
+                body.lineTo(center.x+w*.11f,baseY-h*.48f);
+                body.quadTo(center.x+w*.20f,baseY-h*.30f,center.x+w*.30f,foot);
+                body.close();canvas.drawPath(body,paint);
+                rect.set(center.x-cell*.17f,baseY-h*.82f,center.x+cell*.17f,baseY-h*.49f);
+                canvas.drawOval(rect,paint);
+            }else{
+                body.moveTo(center.x-w*.35f,foot);
+                body.quadTo(center.x-w*.30f,baseY-h*.32f,center.x-w*.14f,baseY-h*.52f);
+                body.lineTo(center.x+w*.14f,baseY-h*.52f);
+                body.quadTo(center.x+w*.30f,baseY-h*.32f,center.x+w*.35f,foot);
+                body.close();canvas.drawPath(body,paint);
+                if(kind=='q'){
+                    for(int k=-2;k<=2;k++){
+                        float xx=center.x+k*w*.15f;
+                        Path crown=new Path();crown.moveTo(xx-cell*.04f,baseY-h*.51f);
+                        crown.lineTo(xx,baseY-h*.77f+(Math.abs(k)*cell*.035f));
+                        crown.lineTo(xx+cell*.04f,baseY-h*.51f);crown.close();canvas.drawPath(crown,paint);
+                        paint.setColor(white?0xFFFFE4A0:0xFF5DC9E2);
+                        canvas.drawCircle(xx,baseY-h*.78f+(Math.abs(k)*cell*.035f),cell*.035f,paint);
+                        paint.setShader(new LinearGradient(center.x-w*.42f,shoulder,center.x+w*.42f,foot,
+                                new int[]{metal,mid,dark},null,Shader.TileMode.CLAMP));
+                    }
+                }else{
+                    rect.set(center.x-cell*.045f,baseY-h*.87f,center.x+cell*.045f,baseY-h*.51f);
+                    canvas.drawRoundRect(rect,cell*.025f,cell*.025f,paint);
+                    rect.set(center.x-cell*.17f,baseY-h*.78f,center.x+cell*.17f,baseY-h*.69f);
+                    canvas.drawRoundRect(rect,cell*.025f,cell*.025f,paint);
+                }
+            }
+            paint.setShader(null);
+            paint.setColor(white?0x55FFFFFF:0x556FC7E2);
+            canvas.drawOval(center.x-w*.27f,baseY-cell*.055f,center.x-w*.03f,baseY-cell*.02f,paint);
+        }
+
+        private void drawHud(Canvas canvas){
+            paint.setColor(0xAA081726);
+            rect.set(PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,6),
+                    getWidth()-PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,30));
+            canvas.drawRoundRect(rect,PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,10),paint);
+            paint.setColor(0xFFE6D39F);paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            paint.setTextSize(PrimeGameUi.dp(context,8));
+            canvas.drawText("DRAG TO ORBIT  ·  TAP A PIECE  ·  ROTATE 360°",
+                    getWidth()*.5f,PrimeGameUi.dp(context,21),paint);
+        }
+
+        private int[] hitSquare(float x,float y){
+            float best=Float.MAX_VALUE;int[] result=null;
+            for(int r=0;r<8;r++)for(int c=0;c<8;c++){
+                PointF p=centers[r][c];if(p==null)continue;
+                float dx=p.x-x,dy=p.y-y,dist=dx*dx+dy*dy;
+                if(dist<best){best=dist;result=new int[]{r,c};}
+            }
+            float threshold=Math.min(getWidth(),getHeight())*.105f;
+            return best<=threshold*threshold?result:null;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event){
+            scaleDetector.onTouchEvent(event);
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_POINTER_DOWN){moved=true;return true;}
+            if(event.getPointerCount()>1)return true;
+            if(action==MotionEvent.ACTION_DOWN){
+                downX=lastX=event.getX();downY=lastY=event.getY();
+                downYaw=yaw;downPitch=pitch;moved=false;
+                int[] sq=hitSquare(downX,downY);
+                downRow=sq==null?-1:sq[0];downCol=sq==null?-1:sq[1];
+                ViewParent parent=getParent();if(parent!=null)parent.requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+            if(action==MotionEvent.ACTION_MOVE){
+                float dx=event.getX()-downX,dy=event.getY()-downY;
+                float slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if(Math.abs(dx)>slop||Math.abs(dy)>slop)moved=true;
+                if(moved){
+                    yaw=(downYaw+dx*.72f)%360f;if(yaw<0)yaw+=360f;
+                    pitch=Math.max(18f,Math.min(59f,downPitch-dy*.28f));
+                    rotationControl.setProgress(Math.round(yaw));
+                    invalidate();
+                }
+                lastX=event.getX();lastY=event.getY();return true;
+            }
+            if(action==MotionEvent.ACTION_UP){
+                ViewParent parent=getParent();if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);
+                float distance=(float)Math.hypot(event.getX()-downX,event.getY()-downY);
+                if(moved&&downRow>=0&&distance>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()*2){
+                    int[] end=hitSquare(event.getX(),event.getY());
+                    if(end!=null&&engine.pieceAt(downRow,downCol)!=0
+                            &&Character.isUpperCase(engine.pieceAt(downRow,downCol))==engine.isWhiteToMove()
+                            &&engine.move(downRow,downCol,end[0],end[1])){
+                        selectedRow=selectedCol=-1;
+                        if(autoFlip){yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));}
+                        updateUi(engine.result().isEmpty()?"MOVE MADE · "+engine.turnLabel():engine.result());
+                        invalidate();
+                        return true;
+                    }
+                }else if(!moved){
+                    int[] sq=hitSquare(event.getX(),event.getY());
+                    if(sq!=null)onSquareTap(sq[0],sq[1]);
+                }
+                invalidate();return true;
+            }
+            if(action==MotionEvent.ACTION_CANCEL){
+                ViewParent parent=getParent();if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
+            return true;
+        }
+    }
+
+    private static final class Point3{
+        final float x,y,depth,perspective;
+        Point3(float x,float y,float d,float p){this.x=x;this.y=y;depth=d;perspective=p;}
+    }
+    private static final class Tile{
+        final int row,col;final Point3 p1,p2,p3,p4;final float depth;
+        Tile(int r,int c,Point3 a,Point3 b,Point3 d,Point3 e,float z){
+            row=r;col=c;p1=a;p2=b;p3=d;p4=e;depth=z;
+        }
+    }
+}

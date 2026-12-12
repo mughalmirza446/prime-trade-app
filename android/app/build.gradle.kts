@@ -26,12 +26,13 @@ android {
         minSdk = 24
         targetSdk = 36
         // Adds verified one-tap APK handoff to Android's package installer.
-        versionCode = 64
-        versionName = "1.8.1"
+        versionCode = 65
+        versionName = "1.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
         buildConfigField("String", "PT_ADS_APP_ID", "\"\"")
+        buildConfigField("String", "PT_REWARDED_AD_UNIT_ID", "\"\"")
         buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"\"")
     }
     flavorDimensions += "distribution"
@@ -63,7 +64,8 @@ android {
             manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
             buildConfigField("boolean", "PT_ADS_ENABLED", "true")
             buildConfigField("String", "PT_ADS_APP_ID", "\"ca-app-pub-3940256099942544~3347511713\"")
-            buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"/21775744923/example/interstitial\"")
+            buildConfigField("String", "PT_REWARDED_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
         }
         release {
             if (stableReleaseSigningConfigured) {
@@ -71,15 +73,24 @@ android {
             }
             isDebuggable = false
             isMinifyEnabled = false
-            val ownerAdMobAppId = providers.gradleProperty("PT_ADMOB_APP_ID").orElse("").get()
-            val ownerSnakeAdUnitId = providers.gradleProperty("PT_SNAKE_AD_UNIT_ID").orElse("").get()
+            val ownerAdMobAppId = providers.gradleProperty("PT_ADMOB_APP_ID")
+                .orElse(providers.environmentVariable("PT_ADMOB_APP_ID")).orElse("").get()
+            val ownerGameInterstitialId = providers.gradleProperty("PT_GAME_INTERSTITIAL_AD_UNIT_ID")
+                .orElse(providers.environmentVariable("PT_GAME_INTERSTITIAL_AD_UNIT_ID"))
+                .orElse(providers.gradleProperty("PT_SNAKE_AD_UNIT_ID"))
+                .orElse(providers.environmentVariable("PT_SNAKE_AD_UNIT_ID")).orElse("").get()
+            val ownerRewardedId = providers.gradleProperty("PT_REWARDED_AD_UNIT_ID")
+                .orElse(providers.environmentVariable("PT_REWARDED_AD_UNIT_ID")).orElse("").get()
             val validAppId = Regex("ca-app-pub-[0-9]{16}~[0-9]{10}").matches(ownerAdMobAppId)
-            val validAdUnit = ownerSnakeAdUnitId.isNotBlank() && ownerSnakeAdUnitId.length <= 160
+            val adUnitPattern = Regex("ca-app-pub-[0-9]{16}/[0-9]{10}")
+            val validAdUnit = adUnitPattern.matches(ownerGameInterstitialId)
+            val validRewardedId = adUnitPattern.matches(ownerRewardedId)
             val liveAdsConfigured = validAppId && validAdUnit
             manifestPlaceholders["ptAdmobAppId"] = if (validAppId) ownerAdMobAppId else ""
             buildConfigField("boolean", "PT_ADS_ENABLED", liveAdsConfigured.toString())
             buildConfigField("String", "PT_ADS_APP_ID", "\""+(if (validAppId) ownerAdMobAppId else "")+"\"")
-            buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\""+(if (validAdUnit) ownerSnakeAdUnitId else "")+"\"")
+            buildConfigField("String", "PT_SNAKE_AD_UNIT_ID", "\""+(if (validAdUnit) ownerGameInterstitialId else "")+"\"")
+            buildConfigField("String", "PT_REWARDED_AD_UNIT_ID", "\""+(if (validRewardedId) ownerRewardedId else "")+"\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

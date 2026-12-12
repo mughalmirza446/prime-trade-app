@@ -18,6 +18,9 @@ import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration;
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAd;
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdEventCallback;
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdPreloader;
+import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAd;
+import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdEventCallback;
+import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdPreloader;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
@@ -152,6 +155,12 @@ public final class PrimeTradeAds {
             InterstitialAdPreloader.start(
                     BuildConfig.PT_SNAKE_AD_UNIT_ID,
                     new PreloadConfiguration(request));
+            if (!BuildConfig.PT_REWARDED_AD_UNIT_ID.isEmpty()) {
+                AdRequest rewardedRequest = new AdRequest.Builder(BuildConfig.PT_REWARDED_AD_UNIT_ID).build();
+                RewardedAdPreloader.start(
+                        BuildConfig.PT_REWARDED_AD_UNIT_ID,
+                        new PreloadConfiguration(rewardedRequest));
+            }
         } catch (Throwable error) {
             Log.w(TAG, "Interstitial preloading is unavailable; game continues normally.", error);
         }
@@ -162,6 +171,22 @@ public final class PrimeTradeAds {
      * Returns true only when the SDK accepted the ad display call; otherwise returns false and
      * the caller should continue the game immediately.
      */
+    /** Shared game-only interstitial placement with a five-minute cooldown.
+     * Ads are offered at natural level/match transitions; unavailable inventory never blocks play.
+     */
+    public static boolean showGameInterstitial(Activity activity, Runnable onClosed) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || !isGameSectionActive()) return false;
+        android.content.SharedPreferences pacing = activity.getSharedPreferences(
+                "prime_game_ad_pacing", Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        long last = pacing.getLong("last_game_interstitial", 0L);
+        if (last > 0L && now - last < 5L * 60L * 1000L) return false;
+        boolean accepted = showSnakeInterstitial(activity, onClosed);
+        if (accepted) pacing.edit().putLong("last_game_interstitial", now).apply();
+        return accepted;
+    }
+
     public static boolean showSnakeInterstitial(Activity activity, Runnable onClosed) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() ||
                 !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !sdkReady ||
@@ -210,7 +235,54 @@ public final class PrimeTradeAds {
         }
     }
 
-    /** True only while a game interstitial is visibly covering the host activity. */
+
+    /** Shows an optional rewarded video only inside Game Zone. The reward is granted only
+     * from Google's earned-reward callback; closing/skipping the video gives nothing. */
+    public static boolean showRewardedGameAd(Activity activity, Runnable onRewardEarned) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED
+                || BuildConfig.PT_REWARDED_AD_UNIT_ID.isEmpty() || !sdkReady
+                || fullScreenAdShowing || !hasValidatedInternet(activity)) return false;
+        ConsentInformation info = consentInformation;
+        if (info == null || !info.canRequestAds()) return false;
+        final RewardedAd ad;
+        try {
+            ad = RewardedAdPreloader.pollAd(BuildConfig.PT_REWARDED_AD_UNIT_ID);
+        } catch (Throwable error) {
+            Log.w(TAG, "No rewarded video is ready.", error);
+            return false;
+        }
+        if (ad == null) return false;
+        AtomicBoolean rewardDelivered = new AtomicBoolean(false);
+        ad.setAdEventCallback(new RewardedAdEventCallback() {
+            @Override public void onAdShowedFullScreenContent() {
+                fullScreenAdShowing = true;
+            }
+            @Override public void onAdDismissedFullScreenContent() {
+                fullScreenAdShowing = false;
+            }
+            @Override public void onAdFailedToShowFullScreenContent(
+                    @NonNull FullScreenContentError error) {
+                fullScreenAdShowing = false;
+                Log.w(TAG, "Rewarded video failed to show: " + error.getMessage());
+            }
+        });
+        try {
+            fullScreenAdShowing = true;
+            ad.show(activity, rewardItem -> {
+                if (rewardDelivered.compareAndSet(false, true) && onRewardEarned != null) {
+                    activity.runOnUiThread(onRewardEarned);
+                }
+            });
+            return true;
+        } catch (Throwable error) {
+            fullScreenAdShowing = false;
+            Log.w(TAG, "Rewarded video could not be displayed.", error);
+            return false;
+        }
+    }
+
+    /** True only while a game interstitial or rewarded video is visibly covering the host activity. */
     static boolean isFullScreenAdShowing() {
         return fullScreenAdShowing;
     }

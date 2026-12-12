@@ -31,6 +31,9 @@ jobs:
       PT_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.PT_RELEASE_KEYSTORE_PASSWORD }}
       PT_RELEASE_KEY_ALIAS: ${{ secrets.PT_RELEASE_KEY_ALIAS }}
       PT_RELEASE_KEY_PASSWORD: ${{ secrets.PT_RELEASE_KEY_PASSWORD }}
+      PT_ADMOB_APP_ID: ${{ secrets.PT_ADMOB_APP_ID }}
+      PT_GAME_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.PT_GAME_INTERSTITIAL_AD_UNIT_ID }}
+      PT_REWARDED_AD_UNIT_ID: ${{ secrets.PT_REWARDED_AD_UNIT_ID }}
     steps:
       - name: Check out Android project
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803

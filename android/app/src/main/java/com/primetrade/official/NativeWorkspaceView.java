@@ -525,6 +525,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_block": renderBlockPuzzle(); break;
                 case "game_sort": renderSortPuzzle(); break;
                 case "game_word": renderWordConnect(); break;
+                case "game_chess": renderChess(); break;
                 default: renderDashboard();
             }
         } catch(RuntimeException error) {
@@ -1383,12 +1384,17 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setPadding(dp(13), dp(12), dp(12), dp(12));
         card.setBackground(gradient(0xFF173C57, 0xFF0D2A45, 16, accent));
         card.setElevation(dp(3));
-        card.setMinimumHeight(dp(91));
+        card.setMinimumHeight(dp(106));
         card.setFocusable(true);
         card.setClickable(true);
 
-        SmartIconView icon = new SmartIconView(activity, "game", accent, 0xFF214F69);
-        card.addView(icon, new LinearLayout.LayoutParams(dp(50), dp(50)));
+        String artStyle = destination.endsWith("block") ? "block"
+                : destination.endsWith("sort") ? "sort"
+                : destination.endsWith("word") ? "word"
+                : destination.endsWith("chess") ? "chess" : "snake";
+        PrimeGameHeroArt icon = new PrimeGameHeroArt(activity, artStyle, accent,
+                PrimeGameUi.blend(accent, 0xFFFFFFFF, .20f));
+        card.addView(icon, new LinearLayout.LayoutParams(dp(58), dp(58)));
 
         LinearLayout copy = new LinearLayout(activity);
         copy.setOrientation(VERTICAL);
@@ -1402,7 +1408,7 @@ public class NativeWorkspaceView extends LinearLayout {
         TextView name = new TextView(activity);
         name.setText(title);
         name.setTextColor(Color.WHITE);
-        name.setTextSize(14);
+        name.setTextSize(15);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         TextView detail = new TextView(activity);
         detail.setText(description);
@@ -1433,6 +1439,10 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderGameZone() {
         heading("PRIME TRADE · GAME ZONE", "Premium offline mini-games with independent scores and records.");
+        PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
+        LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(132));
+        arcadeLp.bottomMargin = dp(10);
+        body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
         intro.setText("CHOOSE YOUR GAME  ·  NO BUSINESS DATA REQUIRED  ·  WORKS OFFLINE");
         intro.setTextColor(0xFF597286);
@@ -1446,6 +1456,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 02", "game_block", 0xFF4AC7F4);
         addGameCard("SORT PUZZLE", "20 levels · Glass tubes · Hints & 3-star goals", "LOGIC 03", "game_sort", 0xFFB18AFF);
         addGameCard("WORD CONNECT", "20 levels · Tap or swipe letters · Word challenges", "WORD LAB 04", "game_word", 0xFFFFA76B);
+        addGameCard("CHESS 360°", "Two players · Rotating perspective board · Offline match", "GRAND ARENA 05", "game_chess", 0xFFFFD477);
 
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(VERTICAL);
@@ -1462,6 +1473,16 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(-1, -2);
         footerLp.topMargin = dp(2);
         body.addView(footer, footerLp);
+        addGameAdsPrivacyOption();
+    }
+
+    private void addGameAdsPrivacyOption() {
+        if (!BuildConfig.PT_ADS_ENABLED) return;
+        Button privacy = actionButton("Manage Game Zone ad privacy choices");
+        privacy.setOnClickListener(v -> PrimeTradeAds.showPrivacyOptions(activity));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(7);
+        body.addView(privacy, lp);
     }
 
     private void renderPrimeSnake() {
@@ -1471,14 +1492,12 @@ public class NativeWorkspaceView extends LinearLayout {
             body.addView(gameView, new LinearLayout.LayoutParams(-1, -2));
             if (BuildConfig.PT_ADS_ENABLED) {
                 TextView adPolicy = new TextView(activity);
-                adPolicy.setText("GAME ZONE ADS ONLY · General-audience (G) content filter · No ads in business sections");
+                adPolicy.setText("GAME ZONE ADS ONLY · General-audience (G) content filter · No ads in business modules");
                 adPolicy.setTextColor(MUTED);
                 adPolicy.setTextSize(10);
                 adPolicy.setPadding(dp(6), dp(10), dp(6), dp(5));
                 body.addView(adPolicy);
-                Button adPrivacy = actionButton("Manage game ad privacy choices");
-                adPrivacy.setOnClickListener(v -> PrimeTradeAds.showPrivacyOptions(activity));
-                body.addView(adPrivacy);
+                addGameAdsPrivacyOption();
             }
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Quick Break game could not be opened.", error);
@@ -1490,6 +1509,7 @@ public class NativeWorkspaceView extends LinearLayout {
         heading("Block Puzzle · 20 Levels", "Complete staged line-clear missions, build combos and unlock all 20 crystal challenges.");
         try {
             body.addView(new PrimeBlockPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+            addGameAdsPrivacyOption();
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Block Puzzle could not be opened.", error);
             showGameOpenError("Block Puzzle");
@@ -1500,6 +1520,7 @@ public class NativeWorkspaceView extends LinearLayout {
         heading("Sort Puzzle · 20 Levels", "Pour matching colours into full glass tubes, earn stars and unlock harder stages.");
         try {
             body.addView(new PrimeSortPuzzleGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+            addGameAdsPrivacyOption();
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Sort Puzzle could not be opened.", error);
             showGameOpenError("Sort Puzzle");
@@ -1510,9 +1531,21 @@ public class NativeWorkspaceView extends LinearLayout {
         heading("Word Connect", "Swipe letters to uncover every word. Your progress and scores are saved on this device.");
         try {
             body.addView(new PrimeWordConnectGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+            addGameAdsPrivacyOption();
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Word Connect could not be opened.", error);
             showGameOpenError("Word Connect");
+        }
+    }
+
+    private void renderChess() {
+        heading("Chess 360° · Two Players", "An offline two-player chess match with a rotating 3D-perspective board, legal moves and full chess rules.");
+        try {
+            body.addView(new PrimeChessGameView(activity), new LinearLayout.LayoutParams(-1, -2));
+            addGameAdsPrivacyOption();
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Chess 360 could not be opened.", error);
+            showGameOpenError("Chess 360");
         }
     }
 

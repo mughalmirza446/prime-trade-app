@@ -259,7 +259,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         statsLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(stats, statsLp);
 
-        status = PrimeGameUi.text(context, "TAP A TUBE TO LIFT · TAP A MATCHING TUBE TO POUR", 9,
+        status = PrimeGameUi.text(context, "TAP A TUBE OR DRAG IT TO A MATCHING DESTINATION", 9,
                 0xFFD6E8F2, true);
         status.setGravity(Gravity.CENTER);
         status.setPadding(PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8),
@@ -271,7 +271,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         addView(status, statusLp);
 
         board = new TubeBoard(context);
-        board.setContentDescription("Sort Puzzle colour tubes. Tap a tube, then tap an empty tube or a tube with the same top colour.");
+        board.setContentDescription("Sort Puzzle colour tubes. Tap a tube and tap an empty or matching tube, or drag a tube directly onto a valid destination.");
         addView(board, new LayoutParams(-1, boardHeight(engine.tubeCount())));
 
         TextView goal = PrimeGameUi.text(context, "SORT EACH COLOUR INTO ITS OWN FULL TUBE", 9,
@@ -482,6 +482,10 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         private final float density = getResources().getDisplayMetrics().density;
         private float rowHeight;
         private float selectionLift;
+        private int dragTarget=-1;
+        private int dragSource=-1;
+        private float downX, downY;
+        private boolean dragging;
         private ValueAnimator ambientAnimator;
 
         TubeBoard(Context context) {
@@ -520,8 +524,18 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                 float left = centerX - tubeW / 2f;
 
                 PrimeArcadeCanvas.glow(canvas, paint, centerX, top + tubeH * .52f,
-                        tubeH * .70f, engine.selected == i ? 0xFFFFD477 : 0xFF64DDF5,
-                        engine.selected == i ? 75 : 30);
+                        tubeH * .70f, engine.selected == i ? 0xFFFFD477
+                                : dragTarget == i ? 0xFF63F0BE : 0xFF64DDF5,
+                        engine.selected == i || dragTarget == i ? 82 : 30);
+                if (dragTarget == i) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(2.8f * density);
+                    paint.setColor(0xFF83F8D1);
+                    rect.set(left - 5 * density, top - 7 * density,
+                            left + tubeW + 5 * density, top + tubeH + 5 * density);
+                    canvas.drawRoundRect(rect, 20 * density, 20 * density, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
 
                 // Raised shadow, translucent crystal tube, bright glass lip and weighted base.
                 paint.setColor(0x77303B58);
@@ -640,14 +654,54 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                     0xFF69E6F8, 0xFFFFD477, phase);
         }
 
+        private int tubeAt(float x,float y) {
+            int cols=4;
+            int rows=(engine.tubeCount()+3)/4;
+            int col=(int)(x/Math.max(1f,getWidth()/(float)cols));
+            int row=(int)(y/Math.max(1f,getHeight()/(float)rows));
+            int index=row*cols+col;
+            return index>=0&&index<engine.tubeCount()?index:-1;
+        }
+
         @Override public boolean onTouchEvent(MotionEvent event) {
-            if (event.getAction() == MotionEvent.ACTION_UP) {
-                int cols = 4;
-                int rows = (engine.tubeCount() + 3) / 4;
-                int col = (int) (event.getX() / Math.max(1f, getWidth() / (float) cols));
-                int row = (int) (event.getY() / Math.max(1f, getHeight() / (float) rows));
-                int index = row * cols + col;
-                if (index >= 0 && index < engine.tubeCount()) tapTube(index);
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN) {
+                downX=event.getX();downY=event.getY();
+                dragSource=tubeAt(downX,downY);
+                dragging=false;dragTarget=dragSource;
+                return true;
+            }
+            if(action==MotionEvent.ACTION_MOVE) {
+                float dx=event.getX()-downX,dy=event.getY()-downY;
+                float slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if(!dragging&&dx*dx+dy*dy>slop*slop){
+                    dragging=true;
+                    android.view.ViewParent parent=getParent();
+                    if(parent!=null)parent.requestDisallowInterceptTouchEvent(true);
+                }
+                if(dragging){
+                    dragTarget=tubeAt(event.getX(),event.getY());
+                    invalidate();
+                }
+                return true;
+            }
+            if(action==MotionEvent.ACTION_UP){
+                int destination=tubeAt(event.getX(),event.getY());
+                if(dragging&&dragSource>=0&&destination>=0&&destination!=dragSource){
+                    if(engine.selected<0)tapTube(dragSource);
+                    if(engine.selected>=0&&engine.selected!=destination)tapTube(destination);
+                }else if(!dragging&&destination>=0){
+                    tapTube(destination);
+                }
+                android.view.ViewParent parent=getParent();
+                if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);
+                dragTarget=-1;dragSource=-1;dragging=false;invalidate();
+                return true;
+            }
+            if(action==MotionEvent.ACTION_CANCEL){
+                android.view.ViewParent parent=getParent();
+                if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);
+                dragTarget=-1;dragSource=-1;dragging=false;invalidate();
                 return true;
             }
             return true;

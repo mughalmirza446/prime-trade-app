@@ -132,6 +132,7 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     assertNotNull("Game Zone must show Block Puzzle", findText(workspace, "BLOCK PUZZLE"));
                     assertNotNull("Game Zone must show Sort Puzzle", findText(workspace, "SORT PUZZLE"));
                     assertNotNull("Game Zone must show Word Connect", findText(workspace, "WORD CONNECT"));
+                    assertNotNull("Game Zone must show Chess 360", findText(workspace, "CHESS 360°"));
 
                     Field appBarField = NativeWorkspaceView.class.getDeclaredField("appBar");
                     Field navField = NativeWorkspaceView.class.getDeclaredField("bottomNav");
@@ -141,6 +142,15 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             ((View) appBarField.get(workspace)).getVisibility());
                     assertEquals("Bottom navigation should hide in Game Zone", View.GONE,
                             ((View) navField.get(workspace)).getVisibility());
+
+                    // Chess must expose a perspective board and its 360-degree camera control.
+                    workspace.render("game_chess");
+                    assertNotNull("Chess must expose the rotatable perspective board",
+                            findByDescription(workspace,
+                                    "PRIME TRADE perspective chess board. Two players take turns. Tap a piece and then a highlighted square to move. Drag across the board to rotate the camera through 360 degrees."));
+                    assertNotNull("Chess must expose the 360 degree camera slider",
+                            findByDescription(workspace,
+                                    "Rotate the chessboard camera from zero to 360 degrees"));
 
                     // Block Puzzle must expose the advanced controls on a real attached device.
                     workspace.render("game_block");

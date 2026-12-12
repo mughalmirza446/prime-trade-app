@@ -544,13 +544,18 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             updateUi("20-LEVEL CAMPAIGN COMPLETE · REPLAY LEVEL 20");
             return;
         }
-        int next = engine.level + 1;
-        preferences.edit().putInt("unlocked_level", Math.max(next,
-                preferences.getInt("unlocked_level", 1))).apply();
-        engine = new Engine(next, linesTargetForLevel(next), System.nanoTime());
-        selectedPiece = -1;
-        shownHint = null;
-        updateUi("LEVEL " + next + " · NEW MISSION UNLOCKED");
+        Runnable advance = () -> {
+            int next = engine.level + 1;
+            preferences.edit().putInt("unlocked_level", Math.max(next,
+                    preferences.getInt("unlocked_level", 1))).apply();
+            engine = new Engine(next, linesTargetForLevel(next), System.nanoTime());
+            selectedPiece = -1;
+            shownHint = null;
+            updateUi("LEVEL " + next + " · NEW MISSION UNLOCKED");
+        };
+        if (getContext() instanceof android.app.Activity
+                && PrimeTradeAds.showGameInterstitial((android.app.Activity) getContext(), advance)) return;
+        advance.run();
     }
 
     private void autoPlace() {
