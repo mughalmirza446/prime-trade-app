@@ -1,5 +1,7 @@
 package com.primetrade.official;
 
+import android.animation.ValueAnimator;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
