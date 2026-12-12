@@ -445,14 +445,28 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         private final float density = getResources().getDisplayMetrics().density;
         private float rowHeight;
         private float selectionLift;
+        private ValueAnimator ambientAnimator;
 
         TubeBoard(Context context) {
             super(context);
             // Use Android's accelerated Canvas renderer for glass and liquid gradients.
         }
 
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            super.onDetachedFromWindow();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            float phase = PrimeArcadeCanvas.phase();
+            PrimeArcadeCanvas.backdrop(canvas, paint, getWidth(), getHeight(),
+                    0xFF10142B, 0xFF132E48, 0xFF58DFF5, 0xFFA58AFF, phase);
             int count = engine.tubeCount();
             int rows = (count + 3) / 4;
             rowHeight = getHeight() / (float) rows;
@@ -467,6 +481,10 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                 float lift = engine.selected == i ? PrimeGameUi.dp(getContext(), 9) * selectionLift : 0;
                 float top = baseY + (rowHeight - tubeH) / 2f - lift;
                 float left = centerX - tubeW / 2f;
+
+                PrimeArcadeCanvas.glow(canvas, paint, centerX, top + tubeH * .52f,
+                        tubeH * .70f, engine.selected == i ? 0xFFFFD477 : 0xFF64DDF5,
+                        engine.selected == i ? 75 : 30);
 
                 // Raised shadow, translucent crystal tube, bright glass lip and weighted base.
                 paint.setColor(0x77303B58);
@@ -529,9 +547,17 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                         canvas.drawPath(liquidPath, paint);
                         paint.setStyle(Paint.Style.FILL);
                     }
-                    paint.setColor(0x55FFFFFF);
-                    canvas.drawCircle(liquidLeft + 7 * density, y + segH * .58f, 1.2f * density, paint);
-                    canvas.drawCircle(liquidRight - 8 * density, y + segH * .72f, .8f * density, paint);
+                    float bubblePhase = phase * 6.28318f + i * .73f + layer * 1.17f;
+                    paint.setColor(0x66FFFFFF);
+                    canvas.drawCircle(liquidLeft + inner * (.24f + .07f * (float) Math.sin(bubblePhase)),
+                            y + segH * (.62f + .12f * (float) Math.sin(bubblePhase * .8f)),
+                            1.35f * density, paint);
+                    canvas.drawCircle(liquidLeft + inner * (.72f + .06f * (float) Math.cos(bubblePhase)),
+                            y + segH * (.34f + .10f * (float) Math.cos(bubblePhase * .7f)),
+                            .95f * density, paint);
+                    paint.setColor(0x35FFFFFF);
+                    canvas.drawCircle(liquidLeft + inner * .48f,
+                            y + segH * .78f, .65f * density, paint);
                     paint.setColor(0x3A102B48);
                     rect.set(liquidLeft + 2 * density, liquidBottom - 3 * density,
                             liquidRight - 2 * density, liquidBottom - 1 * density);
@@ -570,6 +596,11 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
                 canvas.drawText(String.valueOf(i + 1), centerX, top + tubeH + 17 * density, paint);
             }
+            rect.set(PrimeGameUi.dp(getContext(), 3), PrimeGameUi.dp(getContext(), 3),
+                    getWidth() - PrimeGameUi.dp(getContext(), 3),
+                    getHeight() - PrimeGameUi.dp(getContext(), 3));
+            PrimeArcadeCanvas.neonFrame(canvas, paint, rect, PrimeGameUi.dp(getContext(), 20),
+                    0xFF69E6F8, 0xFFFFD477, phase);
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {

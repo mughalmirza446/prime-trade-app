@@ -426,15 +426,29 @@ public final class PrimeWordConnectGameView extends LinearLayout {
     private final class WordBoard extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private android.animation.ValueAnimator ambientAnimator;
 
         WordBoard(Context context) { super(context); }
 
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            super.onDetachedFromWindow();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            float phase = PrimeArcadeCanvas.phase();
+            PrimeArcadeCanvas.backdrop(canvas, paint, getWidth(), getHeight(),
+                    0xFF09182B, 0xFF123C51, 0xFF35DDBB, 0xFF62B8FF, phase);
             float pad = PrimeGameUi.dp(getContext(), 7);
             rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
             paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                    0xFF19435F, 0xFF0C2B45, Shader.TileMode.CLAMP));
+                    0xEE19435F, 0xEE0C2B45, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 14), PrimeGameUi.dp(getContext(), 14), paint);
             paint.setShader(null);
             int columns = 2;
@@ -452,8 +466,16 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                 float tileH = Math.min(PrimeGameUi.dp(getContext(), 30), rowHeight - pad * .3f);
                 rect.set(x, y + (rowHeight - tileH) / 2, x + tileWidth, y + (rowHeight + tileH) / 2);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(found ? 0xFF155D57 : 0xFF214A65);
+                paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+                        found ? 0xFF2CCFA0 : 0xFF2D6A89,
+                        found ? 0xFF105B55 : 0xFF173A58, Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), 7), paint);
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), .8f));
+                paint.setColor(found ? 0xAA9FFFF0 : 0x557DCDF0);
+                canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), 7), paint);
+                paint.setStyle(Paint.Style.FILL);
 
                 float gap = PrimeGameUi.dp(getContext(), 2);
                 float box = Math.min(PrimeGameUi.dp(getContext(), 16),
@@ -474,6 +496,9 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                     canvas.drawText(letter, bx + box / 2, rect.centerY() + box * .23f, paint);
                 }
             }
+            rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
+            PrimeArcadeCanvas.neonFrame(canvas, paint, rect, PrimeGameUi.dp(getContext(), 14),
+                    0xFF43E5C4, 0xFF72C8FF, phase);
         }
     }
 
@@ -481,11 +506,22 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private final ArrayList<float[]> centers = new ArrayList<>();
+        private android.animation.ValueAnimator ambientAnimator;
 
         LetterWheel(Context context) {
             super(context);
             setFocusable(true);
             setClickable(true);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            super.onDetachedFromWindow();
         }
 
         private float tokenSize() {
@@ -508,10 +544,15 @@ public final class PrimeWordConnectGameView extends LinearLayout {
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            float phase = PrimeArcadeCanvas.phase();
+            PrimeArcadeCanvas.backdrop(canvas, paint, getWidth(), getHeight(),
+                    0xFF071A2A, 0xFF103D50, 0xFF20D9B6, 0xFF63B7FF, phase);
             calculateCenters();
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
             float radius = Math.min(getWidth() * .33f, getHeight() * .34f);
             radius = Math.max(PrimeGameUi.dp(getContext(), 62), radius);
+            PrimeArcadeCanvas.orbit(canvas, paint, cx, cy, radius * 1.12f,
+                    0xFF45E8C2, 0xFF8BCFFF, phase);
             paint.setShader(new android.graphics.RadialGradient(cx, cy, radius * 1.6f,
                     new int[]{0x5526BBA8, 0x1120B4AC, 0x0010A0A0}, null, Shader.TileMode.CLAMP));
             canvas.drawCircle(cx, cy, radius * 1.6f, paint);
@@ -526,11 +567,17 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                     else path.lineTo(point[0], point[1]);
                 }
                 if (pointerActive) path.lineTo(pointerX, pointerY);
-                paint.setColor(0xCC4AE2C1);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 6));
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 15));
+                paint.setColor(0x334AE2C1);
+                canvas.drawPath(path, paint);
+                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 8));
+                paint.setColor(0xAA38E7C2);
+                canvas.drawPath(path, paint);
+                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 3));
+                paint.setColor(0xFFE4FFF8);
                 canvas.drawPath(path, paint);
                 paint.setStyle(Paint.Style.FILL);
             }
@@ -540,8 +587,13 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                 float x = centers.get(i)[0], y = centers.get(i)[1];
                 boolean selected = selectedLetters.contains(i);
                 if (selected) {
+                    float halo = token * (.73f + .06f * (float) Math.sin(phase * 6.28318f + i));
+                    PrimeArcadeCanvas.glow(canvas, paint, x, y, halo,
+                            0xFF42F2C9, 100);
                     paint.setColor(0x553EE7C4);
                     canvas.drawCircle(x, y, token * .72f, paint);
+                } else {
+                    PrimeArcadeCanvas.glow(canvas, paint, x, y, token * .62f, 0xFF66BFFF, 24);
                 }
                 rect.set(x - token / 2, y - token / 2, x + token / 2, y + token / 2);
                 paint.setColor(0x66202B42);
@@ -549,15 +601,20 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                 shadow.offset(0, PrimeGameUi.dp(getContext(), 3));
                 canvas.drawRoundRect(shadow, token * .32f, token * .32f, paint);
                 paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                        selected ? 0xFF6FF1C9 : 0xFFFFF9EB,
-                        selected ? 0xFF16A886 : 0xFFF0D9A9, Shader.TileMode.CLAMP));
+                        selected ? 0xFF9CFFE7 : 0xFFFFFFFF,
+                        selected ? 0xFF0D9C82 : 0xFFE7C98E, Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(rect, token * .32f, token * .32f, paint);
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 1.4f));
-                paint.setColor(selected ? 0xFFBFFFE9 : 0xFFE5C78D);
+                paint.setColor(selected ? 0xFFCBFFF2 : 0xFFFFF2CB);
                 canvas.drawRoundRect(rect, token * .32f, token * .32f, paint);
                 paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0x88FFFFFF);
+                rect.set(x - token * .31f, y - token * .34f,
+                        x + token * .31f, y - token * .23f);
+                canvas.drawRoundRect(rect, token * .06f, token * .06f, paint);
+                rect.set(x - token / 2, y - token / 2, x + token / 2, y + token / 2);
                 paint.setColor(selected ? 0xFF083D37 : 0xFF24415A);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));

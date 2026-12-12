@@ -853,6 +853,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
             return new int[]{e1,e2,e3};
         }
         private void drawAmbientField(Canvas canvas,float size){
+            float phase = PrimeArcadeCanvas.phase();
             int accent=skinColor(0xFF55D8A5,0xFFFFBD63,0xFF54DDF4);
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new RadialGradient(boardLeft+size*.20f,boardTop+size*.18f,size*.48f,
@@ -862,12 +863,22 @@ public final class PrimeSnakeGameView extends LinearLayout {
                     new int[]{skinColor(0x222F9CCB,0x22D79238,0x224B8DFF),0x00102030},null,Shader.TileMode.CLAMP));
             canvas.drawCircle(boardLeft+size*.83f,boardTop+size*.82f,size*.46f,paint);
             paint.setShader(null);
-            for(int i=0;i<28;i++){
+            for(int i=0;i<34;i++){
                 float x=boardLeft+(((i*37)%97)+1)/99f*size;
-                float y=boardTop+(((i*61)%89)+1)/91f*size;
-                paint.setColor((i%5==0?0x55:0x2C)<<24|(accent&0x00FFFFFF));
-                canvas.drawCircle(x,y,dp(i%7==0?1.15f:.55f),paint);
+                float drift=(phase*(i%4+1)*15f)%size;
+                float y=boardTop+((((i*61)%89)+1)/91f*size+drift)%size;
+                float twinkle=.5f+.5f*(float)Math.sin(phase*6.28318f+i*1.4f);
+                int alpha=16+Math.round(twinkle*(i%5==0?52:18));
+                paint.setColor((alpha<<24)|(accent&0x00FFFFFF));
+                canvas.drawCircle(x,y,dp(i%7==0?1.35f:.65f),paint);
             }
+            // Soft animated scanline gives the arena a living, high-tech feel.
+            float scanY=boardTop+(phase*size);
+            paint.setShader(new LinearGradient(boardLeft,scanY-dp(7),boardLeft,scanY+dp(7),
+                    new int[]{0x00000000,(0x1A000000)|(accent&0x00FFFFFF),0x00000000},
+                    null,Shader.TileMode.CLAMP));
+            canvas.drawRect(boardLeft,scanY-dp(7),boardLeft+size,scanY+dp(7),paint);
+            paint.setShader(null);
         }
         void setOnDirection(DirectionListener value) { listener = value; }
 
@@ -899,6 +910,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
             paint.setColor(skinColor(0x667FE6C0,0x66FFE0A0,0x665CEBFF));
             canvas.drawRoundRect(boardRect.left + dp(3), boardRect.top + dp(3),
                     boardRect.right - dp(3), boardRect.bottom - dp(3), dp(18), dp(18), paint);
+            PrimeArcadeCanvas.neonFrame(canvas, paint, boardRect, dp(21),
+                    skinColor(0xFF53E2B0,0xFFFFC66D,0xFF54E6FF),
+                    skinColor(0xFF8EEFCB,0xFFFFE3A5,0xFFB5F7FF), PrimeArcadeCanvas.phase());
 
             canvas.save();
             canvas.clipRect(boardRect.left + dp(2), boardRect.top + dp(2),
@@ -964,14 +978,15 @@ public final class PrimeSnakeGameView extends LinearLayout {
             if (food != null) {
                 float cx = boardLeft + (food.x + .5f) * cellSize;
                 float cy = boardTop + (food.y + .5f) * cellSize;
-                paint.setShader(new RadialGradient(cx,cy,cellSize*1.08f,
-                        new int[]{skinColor(0x77FF725F,0x77FFB33F,0x7754E7FF),0x00102030},null,Shader.TileMode.CLAMP));
-                canvas.drawCircle(cx,cy,cellSize*1.08f,paint);
+                float foodPulse = .94f + .08f * (float) Math.sin(PrimeArcadeCanvas.phase() * 6.28318f);
+                paint.setShader(new RadialGradient(cx,cy,cellSize*1.35f,
+                        new int[]{skinColor(0x99FF725F,0x99FFB33F,0x9954E7FF),0x00102030},null,Shader.TileMode.CLAMP));
+                canvas.drawCircle(cx,cy,cellSize*1.35f,paint);
                 paint.setShader(null);
-                paint.setColor(skinColor(0x22FF725F,0x22FFB33F,0x2254E7FF));
-                canvas.drawCircle(cx, cy, cellSize * .72f, paint);
-                paint.setColor(skinColor(0x38FF725F,0x38FFB33F,0x3854E7FF));
-                canvas.drawCircle(cx, cy, cellSize * .54f, paint);
+                paint.setColor(skinColor(0x33FF725F,0x33FFB33F,0x3354E7FF));
+                canvas.drawCircle(cx, cy, cellSize * .82f * foodPulse, paint);
+                paint.setColor(skinColor(0x48FF725F,0x48FFB33F,0x4854E7FF));
+                canvas.drawCircle(cx, cy, cellSize * .60f * foodPulse, paint);
                 foodRect.set(cx - cellSize * .34f, cy - cellSize * .29f,
                         cx + cellSize * .34f, cy + cellSize * .34f);
                 paint.setShader(new LinearGradient(foodRect.left, foodRect.top, foodRect.right,
@@ -1011,9 +1026,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
                         segmentRect.right, segmentRect.bottom + dp(1.6f), radius, radius, paint);
 
                 if (i == 0) {
-                    paint.setShader(new RadialGradient(segmentRect.centerX(),segmentRect.centerY(),cellSize*.95f,
-                            new int[]{skinColor(0x66FFD27A,0x66FFD36D,0x6658E7FF),0x00102030},null,Shader.TileMode.CLAMP));
-                    canvas.drawCircle(segmentRect.centerX(),segmentRect.centerY(),cellSize*.95f,paint);
+                    paint.setShader(new RadialGradient(segmentRect.centerX(),segmentRect.centerY(),cellSize*1.18f,
+                            new int[]{skinColor(0x99FFD27A,0x99FFD36D,0x9958E7FF),0x00102030},null,Shader.TileMode.CLAMP));
+                    canvas.drawCircle(segmentRect.centerX(),segmentRect.centerY(),cellSize*1.18f,paint);
                     paint.setShader(null);
                     paint.setColor(0x44FFD27A);
                     canvas.drawCircle(segmentRect.centerX(), segmentRect.centerY(), cellSize * .67f, paint);

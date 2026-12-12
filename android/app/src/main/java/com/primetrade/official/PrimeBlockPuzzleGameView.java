@@ -525,8 +525,23 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             setFocusable(true);
         }
 
+        private ValueAnimator ambientAnimator;
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            super.onDetachedFromWindow();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            float phase = PrimeArcadeCanvas.phase();
+            PrimeArcadeCanvas.backdrop(canvas, paint, getWidth(), getHeight(),
+                    0xFF071626, 0xFF102D47, 0xFF30DDF5, 0xFF9A78FF, phase);
             float side = Math.min(getWidth() - PrimeGameUi.dp(getContext(), 18),
                     getHeight() - PrimeGameUi.dp(getContext(), 12));
             cell = side / SIZE;
@@ -581,6 +596,11 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
                 }
             }
 
+            rect.set(left - cell * .12f, top - cell * .12f,
+                    left + side + cell * .12f, top + side + cell * .12f);
+            PrimeArcadeCanvas.neonFrame(canvas, paint, rect, cell * .28f,
+                    0xFF42E6F4, 0xFFB58BFF, phase);
+
             if (engine.gameOver || engine.won) {
                 paint.setColor(0xB8071728);
                 rect.set(left, top, left + side, top + side);
@@ -595,35 +615,9 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         }
 
         private void drawBlock(Canvas canvas, float x, float y, float size, int color) {
-            float inset = size * .065f;
-            float radius = size * .20f;
-            rect.set(x + inset, y + inset + size * .065f,
-                    x + size - inset, y + size - inset + size * .025f);
-            paint.setColor(PrimeGameUi.blend(color, 0xFF071A2B, .48f));
-            canvas.drawRoundRect(rect, radius, radius, paint);
-
-            rect.set(x + inset, y + inset, x + size - inset, y + size - inset);
-            paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                    new int[]{PrimeGameUi.blend(color, Color.WHITE, .42f),
-                            PrimeGameUi.blend(color, Color.WHITE, .08f),
-                            PrimeGameUi.blend(color, 0xFF07192B, .32f)},
-                    new float[]{0f, .48f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rect, radius, radius, paint);
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, size * .035f));
-            paint.setColor(0xBFFFFFFF);
-            rect.inset(size * .055f, size * .055f);
-            canvas.drawRoundRect(rect, radius * .72f, radius * .72f, paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x8FFFFFFF);
-            rect.set(x + size * .20f, y + size * .16f, x + size * .80f, y + size * .245f);
-            canvas.drawRoundRect(rect, size * .07f, size * .07f, paint);
-            paint.setColor(0x55304A67);
-            rect.set(x + size * .22f, y + size * .79f, x + size * .78f, y + size * .87f);
-            canvas.drawRoundRect(rect, size * .04f, size * .04f, paint);
-            paint.setColor(0x66FFFFFF);
-            canvas.drawCircle(x + size * .22f, y + size * .22f, size * .035f, paint);
+            rect.set(x + size * .065f, y + size * .065f,
+                    x + size * .935f, y + size * .935f);
+            PrimeArcadeCanvas.crystal(canvas, paint, rect, color, PrimeArcadeCanvas.phase());
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
@@ -694,12 +688,7 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
                     rect.set(startX + p[1] * block + block * .06f, startY + p[0] * block + block * .06f,
                             startX + (p[1] + 1) * block - block * .06f,
                             startY + (p[0] + 1) * block - block * .06f);
-                    paint.setColor(color);
-                    canvas.drawRoundRect(rect, block * .18f, block * .18f, paint);
-                    paint.setColor(0x55FFFFFF);
-                    rect.set(rect.left + block * .12f, rect.top + block * .12f,
-                            rect.right - block * .12f, rect.top + block * .28f);
-                    canvas.drawRoundRect(rect, block * .05f, block * .05f, paint);
+                    PrimeArcadeCanvas.crystal(canvas, paint, rect, color, PrimeArcadeCanvas.phase());
                 }
             }
         }
