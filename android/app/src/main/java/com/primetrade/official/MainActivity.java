@@ -124,6 +124,7 @@ public class MainActivity extends FragmentActivity {
     private boolean appUpdateCheckForce=false;
     private boolean appUpdateForceCheckPending=false;
     private boolean appUpdateDownloadRunning=false;
+    private boolean pausedForInterstitial=false;
     private long appUpdateDownloadId=-1L;
     private DownloadManager appDownloadManager;
     private BroadcastReceiver appUpdateReceiver;
@@ -1295,8 +1296,13 @@ public class MainActivity extends FragmentActivity {
     // Authentication system UI is excluded so biometric / device-PIN prompts
     // do not cause a re-lock loop.
     @Override protected void onPause(){
-        // Never keep an ad eligible while the app is backgrounded or another app is foreground.
-        PrimeTradeAds.setGameSectionActive(false);
+        // A Google interstitial temporarily pauses this activity; keep the game gate only for that ad.
+        // All ordinary app/background pauses immediately disable ads.
+        if (PrimeTradeAds.isFullScreenAdShowing()) pausedForInterstitial=true;
+        else {
+            pausedForInterstitial=false;
+            PrimeTradeAds.setGameSectionActive(false);
+        }
         if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
             backgroundedAtElapsed=SystemClock.elapsedRealtime();
             stopNativePresenceHeartbeat();
@@ -1306,6 +1312,8 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onResume(){
         super.onResume();
+        boolean returnedFromInterstitial=pausedForInterstitial;
+        pausedForInterstitial=false;
         if(backgroundedAtElapsed>0L){
             long awayFor=SystemClock.elapsedRealtime()-backgroundedAtElapsed;
             backgroundedAtElapsed=0L;
@@ -1316,7 +1324,8 @@ public class MainActivity extends FragmentActivity {
         if(nativeMode){
             startNativePresenceHeartbeat();
             if(internet())SyncWork.enqueueIfIdle(this);
-            if(nativeWorkspace!=null)nativeWorkspace.render(nativeSection);
+            // Keep the existing Snake view alive so its game loop can resume after the ad closes.
+            if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
         }
     }

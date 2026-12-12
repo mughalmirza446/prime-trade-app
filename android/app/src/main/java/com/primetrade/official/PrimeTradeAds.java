@@ -39,6 +39,7 @@ public final class PrimeTradeAds {
     private static volatile boolean sdkInitialising;
     private static volatile boolean sdkReady;
     private static volatile boolean preloadStarted;
+    private static volatile boolean fullScreenAdShowing;
 
     private PrimeTradeAds() { }
 
@@ -180,8 +181,9 @@ public final class PrimeTradeAds {
 
         AtomicBoolean completed = new AtomicBoolean(false);
         Runnable finish = () -> {
-            if (completed.compareAndSet(false, true) && onClosed != null) {
-                activity.runOnUiThread(onClosed);
+            if (completed.compareAndSet(false, true)) {
+                fullScreenAdShowing = false;
+                if (onClosed != null) activity.runOnUiThread(onClosed);
             }
         };
         ad.setAdEventCallback(new InterstitialAdEventCallback() {
@@ -197,13 +199,20 @@ public final class PrimeTradeAds {
         });
 
         try {
+            fullScreenAdShowing = true;
             ad.show(activity);
             return true;
         } catch (Throwable error) {
+            fullScreenAdShowing = false;
             Log.w(TAG, "Interstitial could not be displayed; resuming the game.", error);
             finish.run();
             return true;
         }
+    }
+
+    /** True only while a game interstitial is visibly covering the host activity. */
+    static boolean isFullScreenAdShowing() {
+        return fullScreenAdShowing;
     }
 
     /** True when UMP says the user must have a persistent privacy-options entry point. */
