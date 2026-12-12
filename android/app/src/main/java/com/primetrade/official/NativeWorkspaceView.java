@@ -1373,17 +1373,6 @@ public class NativeWorkspaceView extends LinearLayout {
         try {
             PrimeSnakeGameView gameView = new PrimeSnakeGameView(activity);
             body.addView(gameView, new LinearLayout.LayoutParams(-1, -2));
-            if (BuildConfig.PT_ADS_ENABLED) {
-                TextView adPolicy = new TextView(activity);
-                adPolicy.setText("GAME ZONE ADS ONLY · General-audience (G) content filter · No ads in business sections");
-                adPolicy.setTextColor(MUTED);
-                adPolicy.setTextSize(10);
-                adPolicy.setPadding(dp(6), dp(10), dp(6), dp(5));
-                body.addView(adPolicy);
-                Button adPrivacy = actionButton("Manage game ad privacy choices");
-                adPrivacy.setOnClickListener(v -> PrimeTradeAds.showPrivacyOptions(activity));
-                body.addView(adPrivacy);
-            }
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Quick Break game could not be opened.", error);
             TextView message = new TextView(activity);
@@ -2561,6 +2550,17 @@ public class NativeWorkspaceView extends LinearLayout {
         addListRow("Screen & app switching",
                 "The app uses Android's secure-window flag to block screenshots / screen recording and re-locks after the app has remained in the background for 15 seconds.",
                 "SCREEN PROTECTED");
+
+        cardTitle("Game ads & privacy choices");
+        String adsStatus = !BuildConfig.PT_ADS_ENABLED
+                ? "RELEASE ADS OFF · APP ID / AD UNIT NOT CONFIGURED"
+                : BuildConfig.DEBUG ? "TEST ADS ONLY · NO EARNINGS" : "OWNER AD CONFIGURATION ACTIVE";
+        addListRow("Prime Snake optional ads",
+                "At most one full-screen ad may appear at the natural break after level 10, only with validated internet and allowed consent. Gameplay itself is never interrupted by an ad. If no ad is ready, the game continues immediately.",
+                adsStatus);
+        Button adPrivacy = actionButton("Manage ad privacy choices");
+        adPrivacy.setOnClickListener(v -> PrimeTradeAds.showPrivacyOptions(activity));
+        body.addView(adPrivacy);
 
         cardTitle("Device protection & privacy");
         addListRow("Google Play Protect",

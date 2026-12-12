@@ -744,6 +744,10 @@ public class MainActivity extends FragmentActivity {
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
+        if (nativeMode && "game".equals(nativeSection)) {
+            PrimeTradeAds.setGameSectionActive(true);
+            PrimeTradeAds.refreshConsentAndPrepare(this);
+        }
     }
 
     private void showNativeWorkspace(){
@@ -1280,6 +1284,7 @@ public class MainActivity extends FragmentActivity {
     private void engageLock(boolean autoPrompt){
         if(!lockEnabled||locked)return;
         locked=true;
+        PrimeTradeAds.setGameSectionActive(false);
         if(lockOverlay!=null){
             lockOverlay.setVisibility(View.VISIBLE);
             if(autoPrompt)lockOverlay.postDelayed(()->requestAuthentication(null),250);
