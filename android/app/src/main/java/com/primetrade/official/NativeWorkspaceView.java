@@ -207,6 +207,8 @@ public class NativeWorkspaceView extends LinearLayout {
                     else {p.moveTo(8,10);p.lineTo(8,7.5f);p.cubicTo(8,2.5f,16,2.5f,16,7.5f);p.lineTo(16,10);}
                     canvas.drawPath(p,paint);circle(canvas,12,15,0.8f);line(canvas,12,16,12,18);break;
                 }
+                case "arrow-left":
+                    line(canvas,19,12,5,12);path(canvas,12,5,5,12,12,19);break;
                 case "home":
                     path(canvas,3,11,12,4,21,11);path(canvas,6,10,6,20,18,20,18,10);
                     line(canvas,10,20,10,14);line(canvas,10,14,14,14);line(canvas,14,14,14,20);break;
