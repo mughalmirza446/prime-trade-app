@@ -380,6 +380,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
         intro.setPadding(dp(10), dp(7), dp(10), dp(7));
         intro.setBackground(gradientPanel(0xFF0B1F34,0xFF245762,19,0xFFD6AA61));
         intro.setElevation(dp(3));
+        // The workspace title already identifies the game; hide this duplicate banner to
+        // preserve vertical room for both the LCD and direction controls on compact phones.
+        intro.setVisibility(View.GONE);
         addView(intro, new LayoutParams(-1, -2));
 
         LinearLayout stats = new LinearLayout(context);
@@ -687,8 +690,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     /** Keeps the playfield square while scaling it to the phone's usable width and height. */
     static int calculateBoardSizeDp(int widthDp, int heightDp) {
-        int safeWidth = Math.max(176, widthDp - 30);
-        int safeHeight = Math.max(176, Math.min(326, heightDp - 560));
+        int safeWidth = Math.max(150, widthDp - 30);
+        int safeHeight = Math.max(150, Math.min(326, heightDp - 372));
         return Math.min(safeWidth, safeHeight);
     }
 
