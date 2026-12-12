@@ -2,7 +2,7 @@ name: PRIME TRADE Android APK
 
 concurrency:
   group: prime-trade-android-professional-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 on:
   push:
@@ -171,11 +171,64 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none -memory 2048 -cores 2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -no-snapshot -camera-back none -camera-front none -memory 2048 -cores 2
           disable-animations: true
-          # Keep all commands in one shell; this action does not preserve cwd between script lines.
-          script: >-
-            cd android && { set +e; ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace; test_exit=$?; diagnostic_dir="app/build/outputs/connected_android_test_additional_output"; mkdir -p "$diagnostic_dir"; adb logcat -d -v threadtime > "$diagnostic_dir/emulator-logcat.txt" 2>&1 || true; adb shell dumpsys activity activities > "$diagnostic_dir/activity-state.txt" 2>&1 || true; adb shell dumpsys window windows > "$diagnostic_dir/window-state.txt" 2>&1 || true; find app/build/outputs/androidTest-results/connected -maxdepth 5 -type f -print 2>/dev/null > "$diagnostic_dir/test-result-files.txt" || true; echo "Android instrumentation exit code: $test_exit"; exit "$test_exit"; }
+          # The emulator action can print a transient ADB error while QEMU starts.
+          # Do not launch Gradle instrumentation until ADB sees a fully booted device.
+          script: |
+            set -Eeuo pipefail
+            adb start-server
+
+            DEVICE_SERIAL=""
+            for attempt in $(seq 1 30); do
+              DEVICE_SERIAL="$(adb devices | awk 'NR > 1 && $2 == "device" { print $1; exit }')"
+              if [[ -n "$DEVICE_SERIAL" ]]; then
+                break
+              fi
+              sleep 2
+            done
+
+            if [[ -z "$DEVICE_SERIAL" ]]; then
+              echo "::error::Android emulator did not register with ADB within 60 seconds."
+              adb devices -l || true
+              exit 1
+            fi
+
+            BOOT_COMPLETE=""
+            for attempt in $(seq 1 60); do
+              BOOT_COMPLETE="$(adb -s "$DEVICE_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [[ "$BOOT_COMPLETE" == "1" ]]; then
+                break
+              fi
+              sleep 2
+            done
+
+            if [[ "$BOOT_COMPLETE" != "1" ]]; then
+              echo "::error::Android emulator connected to ADB but did not finish booting within 120 seconds."
+              adb devices -l || true
+              adb -s "$DEVICE_SERIAL" logcat -d -t 300 || true
+              exit 1
+            fi
+
+            echo "ADB device ready: $DEVICE_SERIAL (sys.boot_completed=1)"
+            adb devices -l
+
+            cd android
+            set +e
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            test_exit=$?
+            set -e
+
+            diagnostic_dir="app/build/outputs/connected_android_test_additional_output"
+            mkdir -p "$diagnostic_dir"
+            adb devices -l > "$diagnostic_dir/adb-devices.txt" 2>&1 || true
+            adb -s "$DEVICE_SERIAL" shell getprop sys.boot_completed > "$diagnostic_dir/boot-completed.txt" 2>&1 || true
+            adb -s "$DEVICE_SERIAL" logcat -d -v threadtime > "$diagnostic_dir/emulator-logcat.txt" 2>&1 || true
+            adb -s "$DEVICE_SERIAL" shell dumpsys activity activities > "$diagnostic_dir/activity-state.txt" 2>&1 || true
+            adb -s "$DEVICE_SERIAL" shell dumpsys window windows > "$diagnostic_dir/window-state.txt" 2>&1 || true
+            find app/build/outputs/androidTest-results/connected -maxdepth 5 -type f -print 2>/dev/null > "$diagnostic_dir/test-result-files.txt" || true
+            echo "Android instrumentation exit code: $test_exit"
+            exit "$test_exit"
 
       - name: Upload Android emulator test diagnostics
         if: always()
