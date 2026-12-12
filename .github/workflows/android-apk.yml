@@ -207,10 +207,12 @@ jobs:
           sudo freshclam --config-file=/etc/clamav/freshclam.conf --stdout --verbose
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/sideload/debug/app-sideload-debug.apk
           clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/playStore/debug/app-playStore-debug.apk
-          clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/sideload/release/app-sideload-release-unsigned.apk
-          if [ -f "android/app/build/outputs/apk/sideload/release/app-sideload-release.apk" ]; then clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/sideload/release/app-sideload-release.apk; fi
-          clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/playStore/release/app-playStore-release-unsigned.apk
-          if [ -f "android/app/build/outputs/apk/playStore/release/app-playStore-release.apk" ]; then clamscan --infected --no-summary --scan-archive=yes android/app/build/outputs/apk/playStore/release/app-playStore-release.apk; fi
+          SIDELOAD_RELEASE_APK="android/app/build/outputs/apk/sideload/release/app-sideload-release-unsigned.apk"
+          PLAY_RELEASE_APK="android/app/build/outputs/apk/playStore/release/app-playStore-release-unsigned.apk"
+          if [ -f "android/app/build/outputs/apk/sideload/release/app-sideload-release.apk" ]; then SIDELOAD_RELEASE_APK="android/app/build/outputs/apk/sideload/release/app-sideload-release.apk"; fi
+          if [ -f "android/app/build/outputs/apk/playStore/release/app-playStore-release.apk" ]; then PLAY_RELEASE_APK="android/app/build/outputs/apk/playStore/release/app-playStore-release.apk"; fi
+          clamscan --infected --no-summary --scan-archive=yes "$SIDELOAD_RELEASE_APK"
+          clamscan --infected --no-summary --scan-archive=yes "$PLAY_RELEASE_APK"
 
       - name: Verify debug and release APK integrity and security flags
         working-directory: android
@@ -290,7 +292,7 @@ jobs:
           VERSION_CODE=$(grep -m1 'versionCode = ' android/app/build.gradle.kts | awk '{print $3}')
           VERSION_NAME=$(grep -m1 'versionName = ' android/app/build.gradle.kts | cut -d '"' -f 2)
           test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
-           RELEASE_APK="android/app/build/outputs/apk/sideload/release/app-sideload-release.apk"
+          RELEASE_APK="android/app/build/outputs/apk/sideload/release/app-sideload-release.apk"
           test -s "$RELEASE_APK"
           APK_SHA256=$(sha256sum "$RELEASE_APK" | awk '{print $1}')
           TAG="v$VERSION_NAME"
@@ -300,7 +302,7 @@ jobs:
             exit 0
           fi
           # Make the real GitHub asset filename match the app updater's accepted pattern.
-          RELEASE_ASSET="android/app/build/outputs/apk/release/PRIME_TRADE_Official_${VERSION_NAME}.apk"
+          RELEASE_ASSET="android/app/build/outputs/apk/sideload/release/PRIME_TRADE_Official_${VERSION_NAME}.apk"
           cp "$RELEASE_APK" "$RELEASE_ASSET"
           gh release create "$TAG" "$RELEASE_ASSET" --target "$(git rev-parse HEAD)" --title "PRIME TRADE Official Android $VERSION_NAME" --notes "$NOTES"
           echo "Published signed PRIME TRADE $VERSION_NAME release."
