@@ -173,7 +173,7 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 8),
                 PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 16));
-        setBackground(PrimeGameUi.gradient(context, 0xFF0C213B, 0xFF183E5A, 0, 18));
+        setBackground(PrimeGameUi.gradient(context, 0xFF061B2A, 0xFF10414B, 0x3356D9C5, 18));
 
         addHero();
         LinearLayout stats = new LinearLayout(context);
@@ -194,7 +194,8 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         status.setGravity(Gravity.CENTER);
         status.setPadding(PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8),
                 PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8));
-        status.setBackground(PrimeGameUi.solid(context, 0xFF1C4964, 0x5579A7C1, 10));
+        status.setBackground(PrimeGameUi.gradient(context, 0xFF14534F, 0xFF0B2F43, 0x8872EBD2, 12));
+        status.setElevation(PrimeGameUi.dp(context, 2));
         LayoutParams statusLp = new LayoutParams(-1, -2);
         statusLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(status, statusLp);
@@ -202,7 +203,9 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         TextView boardCaption = PrimeGameUi.text(context, "FIND THESE WORDS  ·  EACH DOT IS ONE MISSING LETTER",
                 8, PrimeGameUi.GOLD, true);
         boardCaption.setGravity(Gravity.CENTER);
-        LayoutParams boardCaptionLp = new LayoutParams(-1, PrimeGameUi.dp(context, 23));
+        boardCaption.setLetterSpacing(.06f);
+        boardCaption.setBackground(PrimeGameUi.solid(context, 0xFF0E3545, 0x6671D9D0, 9));
+        LayoutParams boardCaptionLp = new LayoutParams(-1, PrimeGameUi.dp(context, 25));
         boardCaptionLp.topMargin = PrimeGameUi.dp(context, 4);
         addView(boardCaption, boardCaptionLp);
 
@@ -214,7 +217,9 @@ public final class PrimeWordConnectGameView extends LinearLayout {
 
         currentWord = PrimeGameUi.text(context, "YOUR WORD", 17, Color.WHITE, true);
         currentWord.setGravity(Gravity.CENTER);
-        currentWord.setBackground(PrimeGameUi.gradient(context, 0xFF235B76, 0xFF18445F, 0x557EAFC6, 12));
+        currentWord.setBackground(PrimeGameUi.gradient(context, 0xFF1E897A, 0xFF10445A, 0xAA72F2D5, 13));
+        currentWord.setElevation(PrimeGameUi.dp(context, 3));
+        currentWord.setLetterSpacing(.12f);
         LayoutParams wordNowLp = new LayoutParams(-1, PrimeGameUi.dp(context, 42));
         wordNowLp.topMargin = PrimeGameUi.dp(context, 6);
         addView(currentWord, wordNowLp);
@@ -266,19 +271,30 @@ public final class PrimeWordConnectGameView extends LinearLayout {
 
     private void addHero() {
         Context context = getContext();
-        LinearLayout hero = PrimeGameUi.panel(context, 0xFF183F5B, 0xFF0C2C49, 0x5575A5BD, 16);
-        TextView kicker = PrimeGameUi.text(context, "PRIME TRADE  ·  GAME ZONE / WORD LAB 03", 8,
-                PrimeGameUi.GOLD, true);
-        TextView title = PrimeGameUi.text(context, "WORD CONNECT", 21, Color.WHITE, true);
-        TextView sub = PrimeGameUi.text(context, "Tap each letter · Press Submit Word · Or swipe to connect",
-                9, 0xFFD0E0EA, false);
-        hero.addView(kicker);
+        LinearLayout hero = PrimeGameUi.panel(context, 0xFF114B53, 0xFF0A2439, 0x9970E9D2, 18);
+        hero.setOrientation(HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        PrimeGameHeroArt art = new PrimeGameHeroArt(context, "word", 0xFF45E8C2, 0xFF76C9FF);
+        LayoutParams artLp = new LayoutParams(PrimeGameUi.dp(context, 78), PrimeGameUi.dp(context, 78));
+        artLp.rightMargin = PrimeGameUi.dp(context, 12);
+        hero.addView(art, artLp);
+        LinearLayout copy = new LinearLayout(context);
+        copy.setOrientation(VERTICAL);
+        TextView kicker = PrimeGameUi.text(context, "PRIME ARCADE  /  03 · WORD LAB", 8,
+                0xFF9DFFE8, true);
+        kicker.setLetterSpacing(.10f);
+        TextView title = PrimeGameUi.text(context, "WORD CONNECT", 23, Color.WHITE, true);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD));
+        TextView sub = PrimeGameUi.text(context, "Tap letters or trace a path. Discover every word.",
+                9, 0xFFD7F2ED, false);
+        copy.addView(kicker);
         LayoutParams titleLp = new LayoutParams(-1, -2);
         titleLp.topMargin = PrimeGameUi.dp(context, 5);
-        hero.addView(title, titleLp);
+        copy.addView(title, titleLp);
         LayoutParams subLp = new LayoutParams(-1, -2);
-        subLp.topMargin = PrimeGameUi.dp(context, 4);
-        hero.addView(sub, subLp);
+        subLp.topMargin = PrimeGameUi.dp(context, 5);
+        copy.addView(sub, subLp);
+        hero.addView(copy, new LayoutParams(0, -2, 1));
         addView(hero, new LayoutParams(-1, -2));
     }
 

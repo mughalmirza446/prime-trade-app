@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -60,9 +62,12 @@ final class PrimeGameUi {
         view.setGravity(Gravity.CENTER);
         view.setMinHeight(dp(context, 43));
         view.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
-        view.setBackground(gradient(context, background, blend(background, 0xFFFFFFFF, .08f),
-                0x335D7890, 13));
-        view.setElevation(dp(context, 2));
+        GradientDrawable buttonSurface = gradient(context, background,
+                blend(background, 0xFFFFFFFF, .10f), 0x667CA7C2, 14);
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF),
+                buttonSurface, null));
+        view.setElevation(dp(context, 3));
+        view.setLetterSpacing(.025f);
         view.setFocusable(true);
         view.setClickable(true);
         view.setHapticFeedbackEnabled(hapticsEnabled(context));
@@ -78,7 +83,7 @@ final class PrimeGameUi {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(context, 12), dp(context, 11), dp(context, 12), dp(context, 11));
         layout.setBackground(gradient(context, start, end, stroke, radius));
-        layout.setElevation(dp(context, 2));
+        layout.setElevation(dp(context, 4));
         return layout;
     }
 
@@ -86,22 +91,30 @@ final class PrimeGameUi {
         LinearLayout tile = new LinearLayout(context);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        tile.setPadding(dp(context, 8), dp(context, 9), dp(context, 8), dp(context, 9));
-        tile.setBackground(gradient(context, 0xFF173D5A, 0xFF0E2B46, 0x335A7E99, 14));
-        TextView cap = text(context, caption.toUpperCase(java.util.Locale.ROOT), 8, 0xFFB7CCDB, true);
+        tile.setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8));
+        tile.setBackground(gradient(context, 0xFF193B59, 0xFF081D31,
+                blend(accent, 0xFF183A55, .34f), 15));
+        tile.setElevation(dp(context, 3));
+        View accentLine = new View(context);
+        accentLine.setBackground(gradient(context, accent, blend(accent, Color.WHITE, .30f), 0, 5));
+        LinearLayout.LayoutParams accentLp = new LinearLayout.LayoutParams(dp(context, 34), dp(context, 3));
+        accentLp.bottomMargin = dp(context, 5);
+        tile.addView(accentLine, accentLp);
+        TextView cap = text(context, caption.toUpperCase(java.util.Locale.ROOT), 8, 0xFFBBD5E5, true);
+        cap.setLetterSpacing(.10f);
         tile.addView(cap);
         valueView.setTextColor(Color.WHITE);
-        valueView.setTextSize(19);
+        valueView.setTextSize(21);
         valueView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(-1, -2);
         valueLp.topMargin = dp(context, 5);
         valueView.setGravity(Gravity.CENTER);
         tile.addView(valueView, valueLp);
-        View accentLine = new View(context);
-        accentLine.setBackground(solid(context, accent, 0, 4));
-        LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(dp(context, 30), dp(context, 3));
-        lineLp.topMargin = dp(context, 6);
-        tile.addView(accentLine, lineLp);
+        View bottomLine = new View(context);
+        bottomLine.setBackground(solid(context, blend(accent, Color.WHITE, .18f), 0, 4));
+        LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(dp(context, 24), dp(context, 2));
+        lineLp.topMargin = dp(context, 5);
+        tile.addView(bottomLine, lineLp);
         return tile;
     }
 

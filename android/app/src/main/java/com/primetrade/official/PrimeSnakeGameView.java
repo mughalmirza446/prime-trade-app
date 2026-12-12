@@ -371,7 +371,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         padButtonWidthDp = calculatePadButtonWidthDp(screenWidthDp);
         setOrientation(VERTICAL);
         setPadding(dp(10), dp(6), dp(10), dp(6));
-        setBackgroundColor(0xFFF3F6FA);
+        setBackground(PrimeGameUi.gradient(context, 0xFF061624, 0xFF102F43, 0x3356DDB7, 18));
 
         TextView intro = label(context,
                 "PRIME SNAKE  /  ARCADE EDITION  ·  20 LEVELS",
@@ -390,16 +390,17 @@ public final class PrimeSnakeGameView extends LinearLayout {
         stats.setOrientation(HORIZONTAL);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(dp(9), dp(6), dp(9), dp(6));
-        stats.setBackground(gradientPanel(0xFFFFFFFF,0xFFF5F8FB,18,0xFFDCE5ED));
-        stats.setElevation(dp(2));
+        stats.setBackground(gradientPanel(0xFF1A3B52,0xFF0A1E32,18,0xFF4D9DAD));
+        stats.setElevation(dp(4));
         LayoutParams statsLp = new LayoutParams(-1, -2);
         statsLp.topMargin = dp(6);
         addView(stats, statsLp);
 
         LinearLayout levelBlock = new LinearLayout(context);
         levelBlock.setOrientation(VERTICAL);
-        levelText = label(context, "LEVEL 01 / 20", 9, 0xFF6B7C8C);
-        TextView levelValue = label(context, "STAGE", 8, 0xFF8998A5);
+        levelText = label(context, "LEVEL 01 / 20", 9, 0xFFB7D8E4);
+        levelText.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        TextView levelValue = label(context, "STAGE", 8, 0xFF7FE9D0);
         levelBlock.addView(levelText);
         levelBlock.addView(levelValue);
         stats.addView(levelBlock, new LayoutParams(0, -2, 1));
@@ -407,8 +408,10 @@ public final class PrimeSnakeGameView extends LinearLayout {
         LinearLayout scoreBlock = new LinearLayout(context);
         scoreBlock.setOrientation(VERTICAL);
         scoreBlock.setGravity(Gravity.CENTER);
-        scoreBlock.addView(label(context, "TOTAL SCORE", 8, 0xFF748494));
-        scoreText = label(context, "0", 20, NAVY);
+        TextView scoreCaption = label(context, "TOTAL SCORE", 8, 0xFFB6D3E0);
+        scoreCaption.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        scoreBlock.addView(scoreCaption);
+        scoreText = label(context, "0", 20, Color.WHITE);
         scoreText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         scoreBlock.addView(scoreText);
         stats.addView(scoreBlock, new LayoutParams(0, -2, 1));
@@ -416,8 +419,10 @@ public final class PrimeSnakeGameView extends LinearLayout {
         LinearLayout bestBlock = new LinearLayout(context);
         bestBlock.setOrientation(VERTICAL);
         bestBlock.setGravity(Gravity.END);
-        bestBlock.addView(label(context, "PERSONAL BEST", 8, 0xFF748494));
-        bestText = label(context, String.valueOf(bestScore), 16, 0xFF9A6A22);
+        TextView bestCaption = label(context, "PERSONAL BEST", 8, 0xFFB6D3E0);
+        bestCaption.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        bestBlock.addView(bestCaption);
+        bestText = label(context, String.valueOf(bestScore), 16, PrimeGameUi.GOLD);
         bestText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         bestBlock.addView(bestText);
         stats.addView(bestBlock, new LayoutParams(0, -2, 1));
@@ -447,11 +452,11 @@ public final class PrimeSnakeGameView extends LinearLayout {
         skinRow.setOrientation(HORIZONTAL);
         skinRow.setGravity(Gravity.CENTER_VERTICAL);
         skinRow.setPadding(dp(9),dp(3),dp(9),dp(3));
-        skinRow.setBackground(gradientPanel(0xFFFFFFFF,0xFFF5F8FB,14,0xFFDCE5ED));
+        skinRow.setBackground(gradientPanel(0xFF18374E,0xFF0C2135,14,0xFF39788A));
         LayoutParams skinRowLp=new LayoutParams(-1,dp(40));
         skinRowLp.topMargin=dp(6);
         addView(skinRow,skinRowLp);
-        TextView skinLabel=label(context,"ARCADE SKIN",9,0xFF6B7C8C);
+        TextView skinLabel=label(context,"ARCADE SKIN",9,0xFFB9D9E6);
         skinLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         skinRow.addView(skinLabel,new LayoutParams(0,-2,1));
         Spinner skinSpinner=new Spinner(context);
@@ -487,11 +492,11 @@ public final class PrimeSnakeGameView extends LinearLayout {
         boardLp.topMargin = dp(7);
         addView(boardView, boardLp);
 
-        stateText = label(context, "READY  ·  TAP START TO ENTER LEVEL 01", 10, NAVY);
+        stateText = label(context, "READY  ·  TAP START TO ENTER LEVEL 01", 10, 0xFFE2F8F4);
         stateText.setGravity(Gravity.CENTER);
         stateText.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         stateText.setPadding(dp(7),dp(3),dp(7),dp(3));
-        stateText.setBackground(panel(0xFFEAF0F5,13,0xFFD9E3EB));
+        stateText.setBackground(gradientPanel(0xFF153A4F,0xFF0A2739,13,0xFF46BFA9));
         LayoutParams stateLp = new LayoutParams(-1, dp(29));
         stateLp.topMargin = dp(4);
         addView(stateText, stateLp);
@@ -499,13 +504,13 @@ public final class PrimeSnakeGameView extends LinearLayout {
         recordNotice = label(context, "NEW RECORDS WILL APPEAR HERE", 10, 0xFF805A20);
         recordNotice.setGravity(Gravity.CENTER);
         recordNotice.setPadding(dp(8), dp(6), dp(8), dp(6));
-        recordNotice.setBackground(gradientPanel(0xFFFFF6E6,0xFFFFEBC6,14,0xFFE9D19D));
+        recordNotice.setBackground(gradientPanel(0xFF473A28,0xFF2A2730,14,0xFFE4B96C));
         LayoutParams noticeLp = new LayoutParams(-1, -2);
         noticeLp.topMargin = dp(3);
         addView(recordNotice, noticeLp);
         recordNotice.setVisibility(View.GONE);
 
-        TextView controllerTitle = label(context, "DIRECTION CONTROLS  ·  LARGE TAP ZONES", 9, 0xFF6B7A89);
+        TextView controllerTitle = label(context, "DIRECTION CONTROLS  ·  LARGE TAP ZONES", 9, 0xFF9FC9D8);
         controllerTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         controllerTitle.setGravity(Gravity.CENTER);
         LayoutParams controllerTitleLp = new LayoutParams(-1, dp(19));
@@ -520,13 +525,14 @@ public final class PrimeSnakeGameView extends LinearLayout {
         addView(actions, actionsLp);
 
         TextView startButton = action(context, "START / NEXT", 0xFF123A5A, Color.WHITE);
-        startButton.setBackground(gradientPanel(0xFF0D2A40,0xFF1E5362,15,0xFFD6AA61));
+        startButton.setBackground(gradientPanel(0xFF1DAB91,0xFF0B564F,15,0xFFB0FFE9));
         startButton.setContentDescription("Start or continue Prime Snake");
         startButton.setOnClickListener(v -> startOrResume());
         actions.addView(startButton, new LayoutParams(0, -1, 1));
 
         pauseButton = action(context, "PAUSE", 0xFFE8EEF3, NAVY);
-        pauseButton.setBackground(gradientPanel(0xFFEDF3F7,0xFFDCE7EE,15,0xFFD1DDE6));
+        pauseButton.setBackground(gradientPanel(0xFF31536B,0xFF183249,15,0xFF74BBD0));
+        pauseButton.setTextColor(Color.WHITE);
         pauseButton.setContentDescription("Pause or resume Prime Snake");
         pauseButton.setOnClickListener(v -> togglePause());
         LayoutParams pauseLp = new LayoutParams(0, -1, 1);
@@ -534,14 +540,15 @@ public final class PrimeSnakeGameView extends LinearLayout {
         actions.addView(pauseButton, pauseLp);
 
         TextView restartButton = action(context, "NEW RUN", 0xFFFFF3DE, 0xFF815A21);
-        restartButton.setBackground(gradientPanel(0xFFFFF7E9,0xFFF1DDB7,15,0xFFE6D0A4));
+        restartButton.setBackground(gradientPanel(0xFF7B3F42,0xFF442A38,15,0xFFFF9D8F));
+        restartButton.setTextColor(Color.WHITE);
         restartButton.setContentDescription("Start a fresh Prime Snake run from level one");
         restartButton.setOnClickListener(v -> restart());
         LayoutParams restartLp = new LayoutParams(0, -1, 1);
         restartLp.leftMargin = dp(7);
         actions.addView(restartButton, restartLp);
 
-        TextView recordTitle = label(context, "🏆  ARCADE RECORDS  ·  TAP TO VIEW TOP 5", 10, NAVY);
+        TextView recordTitle = label(context, "🏆  ARCADE RECORDS  ·  TAP TO VIEW TOP 5", 10, 0xFFFFD989);
         recordTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         LayoutParams recordTitleLp = new LayoutParams(-1, dp(23));
         recordTitleLp.topMargin = dp(8);
@@ -549,7 +556,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
         recordsList = label(context, "No runs recorded yet. Your best runs will be kept on this phone.", 10, 0xFF5F7080);
         recordsList.setPadding(dp(12), dp(9), dp(12), dp(9));
-        recordsList.setBackground(gradientPanel(Color.WHITE,0xFFF6F9FC,16,0xFFDCE5ED));
+        recordsList.setTextColor(0xFFD4E8EF);
+        recordsList.setBackground(gradientPanel(0xFF18374E,0xFF0A2032,16,0xFF3E8191));
         recordsList.setVisibility(View.GONE);
         addView(recordsList, new LayoutParams(-1, -2));
         recordTitle.setContentDescription("Show or hide your Prime Snake top five arcade records");
@@ -598,9 +606,12 @@ public final class PrimeSnakeGameView extends LinearLayout {
             boolean centerKey = "Pause or resume".equals(spec[1]);
             TextView key = action(context, spec[0], centerKey ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
             key.setTextSize(centerKey ? 17 : 29);
+            key.setTextColor(centerKey ? 0xFFD5F8FF : 0xFFFFFFFF);
             key.setPadding(dp(4), dp(4), dp(4), dp(4));
-            key.setBackground(gradientPanel(centerKey ? 0xFFDDE8EF : 0xFFFFFFFF,centerKey ? 0xFFC9D9E3 : 0xFFEAF2F7,18,centerKey ? 0xFFBFCFDA : 0xFFB8CBD7));
-            key.setElevation(dp(3));
+            key.setBackground(gradientPanel(centerKey ? 0xFF244D68 : 0xFF1B6070,
+                    centerKey ? 0xFF102C44 : 0xFF103B50,18,
+                    centerKey ? 0xFF72A9C2 : 0xFF64E6CE));
+            key.setElevation(dp(4));
             key.setMinimumWidth(centerKey ? dp(padButtonWidthDp - 8) : dp(padButtonWidthDp));
             key.setMinimumHeight(dp(padButtonHeightDp));
             key.setFocusable(true);

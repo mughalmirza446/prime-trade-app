@@ -242,7 +242,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 8),
                 PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 16));
-        setBackground(PrimeGameUi.gradient(context, 0xFF0D2340, 0xFF153E59, 0, 18));
+        setBackground(PrimeGameUi.gradient(context, 0xFF0B1028, 0xFF182E4B, 0x335F72E8, 18));
 
         addHero();
         LinearLayout stats = new LinearLayout(context);
@@ -263,7 +263,8 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         status.setGravity(Gravity.CENTER);
         status.setPadding(PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8),
                 PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8));
-        status.setBackground(PrimeGameUi.solid(context, 0xFF1C4964, 0x5579A7C1, 10));
+        status.setBackground(PrimeGameUi.gradient(context, 0xFF26264D, 0xFF122340, 0x887A80E8, 12));
+        status.setElevation(PrimeGameUi.dp(context, 2));
         LayoutParams statusLp = new LayoutParams(-1, -2);
         statusLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(status, statusLp);
@@ -275,7 +276,9 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         TextView goal = PrimeGameUi.text(context, "SORT EACH COLOUR INTO ITS OWN FULL TUBE", 9,
                 0xFFD8E7F0, true);
         goal.setGravity(Gravity.CENTER);
-        LayoutParams goalLp = new LayoutParams(-1, PrimeGameUi.dp(context, 22));
+        goal.setLetterSpacing(.08f);
+        goal.setBackground(PrimeGameUi.solid(context, 0xFF172645, 0x667F8AFF, 9));
+        LayoutParams goalLp = new LayoutParams(-1, PrimeGameUi.dp(context, 26));
         goalLp.topMargin = PrimeGameUi.dp(context, 5);
         addView(goal, goalLp);
 
@@ -321,19 +324,30 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
 
     private void addHero() {
         Context context = getContext();
-        LinearLayout hero = PrimeGameUi.panel(context, 0xFF183F5B, 0xFF0C2C49, 0x5575A5BD, 16);
-        TextView kicker = PrimeGameUi.text(context, "PRIME TRADE  ·  GAME ZONE / LOGIC 02", 8,
-                PrimeGameUi.GOLD, true);
-        TextView title = PrimeGameUi.text(context, "SORT PUZZLE", 21, Color.WHITE, true);
-        TextView sub = PrimeGameUi.text(context, "Glass tubes · Liquid colour layers · 20 progressive stages",
-                9, 0xFFD0E0EA, false);
-        hero.addView(kicker);
+        LinearLayout hero = PrimeGameUi.panel(context, 0xFF292451, 0xFF101A34, 0x997C8BFF, 18);
+        hero.setOrientation(HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        PrimeGameHeroArt art = new PrimeGameHeroArt(context, "sort", 0xFF66DFF6, 0xFFA58AFF);
+        LayoutParams artLp = new LayoutParams(PrimeGameUi.dp(context, 78), PrimeGameUi.dp(context, 78));
+        artLp.rightMargin = PrimeGameUi.dp(context, 12);
+        hero.addView(art, artLp);
+        LinearLayout copy = new LinearLayout(context);
+        copy.setOrientation(VERTICAL);
+        TextView kicker = PrimeGameUi.text(context, "PRIME ARCADE  /  02 · LIQUID LAB", 8,
+                0xFFC7B9FF, true);
+        kicker.setLetterSpacing(.10f);
+        TextView title = PrimeGameUi.text(context, "SORT PUZZLE", 23, Color.WHITE, true);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD));
+        TextView sub = PrimeGameUi.text(context, "Layer by colour. Pour with precision. 20 stages.",
+                9, 0xFFE0E2F7, false);
+        copy.addView(kicker);
         LayoutParams titleLp = new LayoutParams(-1, -2);
         titleLp.topMargin = PrimeGameUi.dp(context, 5);
-        hero.addView(title, titleLp);
+        copy.addView(title, titleLp);
         LayoutParams subLp = new LayoutParams(-1, -2);
-        subLp.topMargin = PrimeGameUi.dp(context, 4);
-        hero.addView(sub, subLp);
+        subLp.topMargin = PrimeGameUi.dp(context, 5);
+        copy.addView(sub, subLp);
+        hero.addView(copy, new LayoutParams(0, -2, 1));
         addView(hero, new LayoutParams(-1, -2));
     }
 

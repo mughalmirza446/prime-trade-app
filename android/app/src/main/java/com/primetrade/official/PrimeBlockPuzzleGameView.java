@@ -293,7 +293,7 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 8),
                 PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 16));
-        setBackground(PrimeGameUi.gradient(context, 0xFF0C213A, 0xFF153F58, 0, 18));
+        setBackground(PrimeGameUi.gradient(context, 0xFF061729, 0xFF12344D, 0x3359CBE8, 18));
 
         addHero();
         LinearLayout stats = new LinearLayout(context);
@@ -314,15 +314,18 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         status.setGravity(Gravity.CENTER);
         status.setPadding(PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 7),
                 PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 7));
-        status.setBackground(PrimeGameUi.solid(context, 0xFF1C4964, 0x5579A7C1, 10));
+        status.setBackground(PrimeGameUi.gradient(context, 0xFF174A64, 0xFF0C2E48, 0x8845DDF5, 12));
+        status.setElevation(PrimeGameUi.dp(context, 2));
         LayoutParams statusLp = new LayoutParams(-1, -2);
         statusLp.topMargin = PrimeGameUi.dp(context, 11);
         addView(status, statusLp);
 
         goalLabel = PrimeGameUi.text(context, "", 9, PrimeGameUi.GOLD, true);
         goalLabel.setGravity(Gravity.CENTER);
-        goalLabel.setPadding(PrimeGameUi.dp(context, 4), PrimeGameUi.dp(context, 7),
-                PrimeGameUi.dp(context, 4), PrimeGameUi.dp(context, 5));
+        goalLabel.setLetterSpacing(.08f);
+        goalLabel.setPadding(PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 7),
+                PrimeGameUi.dp(context, 8), PrimeGameUi.dp(context, 6));
+        goalLabel.setBackground(PrimeGameUi.solid(context, 0xFF102D45, 0x6658D9F1, 10));
         addView(goalLabel, new LayoutParams(-1, -2));
 
         board = new BoardView(context);
@@ -375,19 +378,30 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
 
     private void addHero() {
         Context context = getContext();
-        LinearLayout hero = PrimeGameUi.panel(context, 0xFF183E59, 0xFF0C2B46, 0x5575A5BD, 16);
-        TextView kicker = PrimeGameUi.text(context, "PRIME TRADE  ·  GAME ZONE / ARCADE 01", 8,
-                PrimeGameUi.GOLD, true);
-        TextView title = PrimeGameUi.text(context, "BLOCK PUZZLE", 21, Color.WHITE, true);
-        TextView sub = PrimeGameUi.text(context, "20 mission stages · Crystal blocks · Combo line clears",
-                9, 0xFFD0E0EA, false);
-        hero.addView(kicker);
+        LinearLayout hero = PrimeGameUi.panel(context, 0xFF174B67, 0xFF0A2037, 0x9951D8F3, 18);
+        hero.setOrientation(HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        PrimeGameHeroArt art = new PrimeGameHeroArt(context, "block", 0xFF42E6F4, 0xFF9C7BFF);
+        LayoutParams artLp = new LayoutParams(PrimeGameUi.dp(context, 78), PrimeGameUi.dp(context, 78));
+        artLp.rightMargin = PrimeGameUi.dp(context, 12);
+        hero.addView(art, artLp);
+        LinearLayout copy = new LinearLayout(context);
+        copy.setOrientation(VERTICAL);
+        TextView kicker = PrimeGameUi.text(context, "PRIME ARCADE  /  01 · CRYSTAL LAB", 8,
+                0xFF9DEFFF, true);
+        kicker.setLetterSpacing(.10f);
+        TextView title = PrimeGameUi.text(context, "BLOCK PUZZLE", 23, Color.WHITE, true);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD));
+        TextView sub = PrimeGameUi.text(context, "Build combos. Clear lines. Beat 20 stages.",
+                9, 0xFFD4EAF4, false);
+        copy.addView(kicker);
         LayoutParams titleLp = new LayoutParams(-1, -2);
         titleLp.topMargin = PrimeGameUi.dp(context, 5);
-        hero.addView(title, titleLp);
+        copy.addView(title, titleLp);
         LayoutParams subLp = new LayoutParams(-1, -2);
-        subLp.topMargin = PrimeGameUi.dp(context, 4);
-        hero.addView(sub, subLp);
+        subLp.topMargin = PrimeGameUi.dp(context, 5);
+        copy.addView(sub, subLp);
+        hero.addView(copy, new LayoutParams(0, -2, 1));
         addView(hero, new LayoutParams(-1, -2));
     }
 
