@@ -696,11 +696,10 @@ public final class PrimeChessGameView extends LinearLayout {
             super.onDraw(canvas);
             float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
             phase=PrimeArcadeCanvas.phase();
-            paint.setShader(new RadialGradient(w*.5f,h*.46f,Math.max(w,h)*.82f,
-                    new int[]{0xFF203D5A,0xFF0B1B30,0xFF050D1B},null,Shader.TileMode.CLAMP));
-            canvas.drawRect(0,0,w,h,paint);paint.setShader(null);
+            PrimeArcadeCanvas.backdrop(canvas, paint, w, h,
+                    0xFF203D5A, 0xFF071426, 0xFF42BDEB, 0xFFB58BFF, phase);
 
-            // Ambient arena lights.
+            // Ambient arena lights and atmospheric depth.
             PrimeArcadeCanvas.glow(canvas,paint,w*.18f,h*.24f,Math.min(w,h)*.19f,0xFF42BDEB,26);
             PrimeArcadeCanvas.glow(canvas,paint,w*.82f,h*.72f,Math.min(w,h)*.22f,0xFFB58BFF,22);
             drawArenaFloor(canvas);

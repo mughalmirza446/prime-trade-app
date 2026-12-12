@@ -37,8 +37,10 @@ public final class PrimeMiniGamesSmokeTest {
                 PrimeSortPuzzleGameView sort = new PrimeSortPuzzleGameView(activity);
                 activity.setContentView(sort);
                 View sortBoard = findByDescription(sort,
-                        "Sort Puzzle colour tubes. Tap a tube, then tap an empty tube or a tube with the same top colour.");
+                        "Sort Puzzle colour tubes. Tap a tube and tap an empty or matching tube, or drag a tube directly onto a valid destination.");
                 assertNotNull("Sort Puzzle tubes should render", sortBoard);
+                assertTrue("Sort Puzzle board should have a visible touch area",
+                        sortBoard.getLayoutParams().height > 0);
 
                 PrimeWordConnectGameView words = new PrimeWordConnectGameView(activity);
                 activity.setContentView(words);

@@ -415,12 +415,18 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
 
     private void tapTube(int tube) {
         hintFrom = hintTo = -1;
+        int pourFrom = engine.selected;
+        boolean validPour = pourFrom >= 0 && pourFrom != tube && engine.canPour(pourFrom, tube);
+        int pouredColor = validPour && engine.tubeSize(pourFrom) > 0
+                ? engine.colorArgb(engine.tubeColorAt(pourFrom, engine.tubeSize(pourFrom) - 1))
+                : Color.WHITE;
         boolean changed = engine.tapTube(tube);
         if (!changed) {
             updateUi(engine.selected < 0 ? "PICK A TUBE THAT HAS COLOURS" : "THAT POUR IS NOT ALLOWED");
             return;
         }
         PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        if (validPour) board.playPourEffect(pourFrom, tube, pouredColor);
         animateSelection();
         updateUi(engine.won ? "LEVEL COMPLETE · PERFECT SORT!" :
                 engine.selected >= 0 ? "TUBE LIFTED · CHOOSE A MATCHING DESTINATION"
@@ -487,6 +493,10 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         private float downX, downY;
         private boolean dragging;
         private ValueAnimator ambientAnimator;
+        private ValueAnimator pourAnimator;
+        private float pourProgress;
+        private int pourFrom = -1, pourTo = -1, pourColor = Color.WHITE;
+        private final Path pourPath = new Path();
 
         TubeBoard(Context context) {
             super(context);
@@ -500,7 +510,82 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
 
         @Override protected void onDetachedFromWindow() {
             if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            if (pourAnimator != null) { pourAnimator.cancel(); pourAnimator = null; }
             super.onDetachedFromWindow();
+        }
+
+        void playPourEffect(int from, int to, int color) {
+            if (pourAnimator != null) pourAnimator.cancel();
+            pourFrom = from;
+            pourTo = to;
+            pourColor = color;
+            pourProgress = 0f;
+            pourAnimator = ValueAnimator.ofFloat(0f, 1f);
+            pourAnimator.setDuration(440L);
+            pourAnimator.setInterpolator(new DecelerateInterpolator());
+            pourAnimator.addUpdateListener(value -> {
+                pourProgress = (float) value.getAnimatedValue();
+                invalidate();
+            });
+            pourAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    pourProgress = 0f;
+                    pourFrom = pourTo = -1;
+                    invalidate();
+                }
+            });
+            pourAnimator.start();
+        }
+
+        private float tubeCenterX(int index) {
+            return ((index % 4) + .5f) * (getWidth() / 4f);
+        }
+
+        private float tubeTopY(int index) {
+            int rows = (engine.tubeCount() + 3) / 4;
+            float row = getHeight() / (float) Math.max(1, rows);
+            float tubeHeight = Math.min(PrimeGameUi.dp(getContext(), 118), row * .70f);
+            return (index / 4) * row + (row - tubeHeight) / 2f;
+        }
+
+        private void drawPourEffect(Canvas canvas) {
+            if (pourFrom < 0 || pourTo < 0 || pourProgress <= 0f) return;
+            float sx = tubeCenterX(pourFrom);
+            float sy = tubeTopY(pourFrom) + PrimeGameUi.dp(getContext(), 9);
+            float ex = tubeCenterX(pourTo);
+            float ey = tubeTopY(pourTo) + PrimeGameUi.dp(getContext(), 9);
+            float arc = Math.max(PrimeGameUi.dp(getContext(), 24),
+                    Math.abs(ex - sx) * .15f + Math.abs(ey - sy) * .18f);
+            float cx = (sx + ex) * .5f;
+            float cy = Math.min(sy, ey) - arc;
+
+            pourPath.reset();
+            pourPath.moveTo(sx, sy);
+            pourPath.quadTo(cx, cy, ex, ey);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 8));
+            paint.setColor(0x40FFFFFF);
+            canvas.drawPath(pourPath, paint);
+            paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 3.1f));
+            paint.setShader(new LinearGradient(sx, sy, ex, ey,
+                    new int[]{PrimeGameUi.blend(pourColor, Color.WHITE, .55f), pourColor,
+                            PrimeGameUi.blend(pourColor, Color.BLACK, .20f)},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawPath(pourPath, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setStrokeCap(Paint.Cap.BUTT);
+
+            float t = pourProgress, inv = 1f - t;
+            float px = inv * inv * sx + 2f * inv * t * cx + t * t * ex;
+            float py = inv * inv * sy + 2f * inv * t * cy + t * t * ey;
+            float bead = PrimeGameUi.dp(getContext(), 5f);
+            PrimeArcadeCanvas.glow(canvas, paint, px, py, bead * 2.8f, pourColor, 105);
+            paint.setColor(0xFFF7FFFF);
+            canvas.drawCircle(px, py, bead * .62f, paint);
+            paint.setColor(PrimeGameUi.blend(pourColor, Color.WHITE, .28f));
+            canvas.drawCircle(px - bead * .8f, py + bead * .85f, bead * .35f, paint);
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -647,6 +732,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
                 canvas.drawText(String.valueOf(i + 1), centerX, top + tubeH + 17 * density, paint);
             }
+            drawPourEffect(canvas);
             rect.set(PrimeGameUi.dp(getContext(), 3), PrimeGameUi.dp(getContext(), 3),
                     getWidth() - PrimeGameUi.dp(getContext(), 3),
                     getHeight() - PrimeGameUi.dp(getContext(), 3));

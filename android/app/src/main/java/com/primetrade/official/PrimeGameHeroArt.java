@@ -1,5 +1,6 @@
 package com.primetrade.official;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -10,7 +11,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.view.View;
 
-/** Static premium game emblem artwork for each arcade title. */
+/** Animated premium game emblem artwork for each arcade title. */
 final class PrimeGameHeroArt extends View {
     private final String style;
     private final int accent;
@@ -18,6 +19,7 @@ final class PrimeGameHeroArt extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final Path path = new Path();
+    private ValueAnimator ambient;
 
     PrimeGameHeroArt(Context context, String style, int accent, int secondary) {
         super(context);
@@ -26,6 +28,16 @@ final class PrimeGameHeroArt extends View {
         this.secondary = secondary;
         setContentDescription(style + " game emblem");
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (ambient == null) ambient = PrimeArcadeCanvas.startAmbient(this);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (ambient != null) { ambient.cancel(); ambient = null; }
+        super.onDetachedFromWindow();
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -52,8 +64,22 @@ final class PrimeGameHeroArt extends View {
         else if ("chess".equals(style)) drawChessEmblem(canvas, w, h);
         else drawWordEmblem(canvas, w, h);
 
+        float phase = PrimeArcadeCanvas.phase();
         PrimeArcadeCanvas.neonFrame(canvas, paint, rect, PrimeGameUi.dp(getContext(), 17),
-                accent, secondary, .25f);
+                accent, secondary, phase);
+
+        // A soft holographic reflection travels across the emblem while it is on screen.
+        canvas.save();
+        canvas.clipRect(rect);
+        float stripeWidth = Math.max(PrimeGameUi.dp(getContext(), 7), w * .12f);
+        float stripeX = rect.left - h + (rect.width() + h + stripeWidth) * phase;
+        paint.setShader(new LinearGradient(stripeX, rect.bottom,
+                stripeX + h * .52f, rect.top,
+                new int[]{0x00FFFFFF, 0x1AFFFFFF, 0x00FFFFFF},
+                null, Shader.TileMode.CLAMP));
+        canvas.drawRect(rect, paint);
+        paint.setShader(null);
+        canvas.restore();
     }
 
     private void drawBlockEmblem(Canvas canvas, float w, float h) {

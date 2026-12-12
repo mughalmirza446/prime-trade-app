@@ -58,16 +58,25 @@ final class PrimeArcadeCanvas {
                 Math.max(width, height) * .48f, secondAccent, 28);
 
         // A restrained moving star field adds depth without obscuring puzzle pieces.
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < 38; i++) {
             float x = ((i * 47) % 101) / 100f * width;
-            float drift = (phase * (i % 4 + 1) * 17f) % Math.max(1f, height);
+            float drift = (phase * (i % 4 + 1) * 19f) % Math.max(1f, height);
             float y = (((i * 61) % 97) / 96f * height + drift) % height;
             float twinkle = .5f + .5f * (float) Math.sin((phase * 6.28318f) + i * 1.7f);
-            int a = 10 + Math.round(twinkle * (i % 6 == 0 ? 32 : 13));
+            int a = 9 + Math.round(twinkle * (i % 6 == 0 ? 34 : 15));
             paint.setColor(alpha(i % 3 == 0 ? secondAccent : accent, a));
-            float r = i % 7 == 0 ? 1.7f : (i % 3 == 0 ? 1.15f : .7f);
+            float r = i % 9 == 0 ? 1.9f : (i % 3 == 0 ? 1.15f : .7f);
             canvas.drawCircle(x, y, r, paint);
+            if (i % 11 == 0) {
+                paint.setStrokeWidth(.7f);
+                paint.setColor(alpha(Color.WHITE, 18 + Math.round(twinkle * 18f)));
+                canvas.drawLine(x - 3f, y, x + 3f, y, paint);
+                canvas.drawLine(x, y - 3f, x, y + 3f, paint);
+            }
         }
+
+        // A restrained perspective floor adds depth without reducing puzzle contrast.
+        drawPerspectiveGrid(canvas, paint, width, height, accent, secondAccent, phase);
 
         // Slow scanning band; intentionally very subtle.
         float scanY = (phase * 1.18f % 1f) * height;
@@ -76,6 +85,43 @@ final class PrimeArcadeCanvas {
                 null, Shader.TileMode.CLAMP));
         canvas.drawRect(0f, scanY - 18f, width, scanY + 18f, paint);
         paint.setShader(null);
+
+        // Edge vignette keeps foreground pieces readable on bright phone displays.
+        paint.setShader(new RadialGradient(width * .5f, height * .48f,
+                Math.max(width, height) * .76f,
+                new int[]{0x00000000, 0x16020B19}, null, Shader.TileMode.CLAMP));
+        canvas.drawRect(0f, 0f, width, height, paint);
+        paint.setShader(null);
+    }
+
+    private static void drawPerspectiveGrid(Canvas canvas, Paint paint, float width,
+            float height, int accent, int secondary, float phase) {
+        if (height < 100f || width < 100f) return;
+        float horizon = height * .72f;
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 0; i <= 10; i++) {
+            float edgeX = width * i / 10f;
+            paint.setStrokeWidth(i % 5 == 0 ? 1f : .65f);
+            paint.setColor(alpha(i % 5 == 0 ? secondary : accent,
+                    i % 5 == 0 ? 22 : 11));
+            canvas.drawLine(width * .5f, horizon, edgeX, height, paint);
+        }
+        for (int i = 1; i <= 6; i++) {
+            float t = i / 6f;
+            float y = horizon + (height - horizon) * t * t;
+            paint.setStrokeWidth(i == 6 ? 1f : .7f);
+            paint.setColor(alpha(i % 2 == 0 ? secondary : accent, 9 + i * 2));
+            canvas.drawLine(0f, y, width, y, paint);
+        }
+        float sweep = (phase % 1f) * width;
+        paint.setStrokeWidth(1f);
+        paint.setColor(alpha(secondary, 22));
+        canvas.drawLine(Math.max(0f, sweep - width * .07f), horizon + 2f,
+                Math.min(width, sweep + width * .07f), horizon + 2f, paint);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     static void neonFrame(Canvas canvas, Paint paint, RectF bounds, float radius,
@@ -108,6 +154,19 @@ final class PrimeArcadeCanvas {
                 bounds.left + radius + mark, bounds.top + 1.5f, paint);
         canvas.drawLine(bounds.right - radius - mark, bounds.bottom - 1.5f,
                 bounds.right - radius, bounds.bottom - 1.5f, paint);
+
+        // A travelling specular highlight gives the cabinet frame a subtle metallic sheen.
+        float glintWidth = Math.max(18f, bounds.width() * .13f);
+        float glintLeft = bounds.left - glintWidth
+                + (bounds.width() + glintWidth) * (phase % 1f);
+        RectF glint = new RectF(glintLeft, bounds.top + 1f,
+                glintLeft + glintWidth, bounds.top + 3.2f);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new LinearGradient(glint.left, glint.top, glint.right, glint.bottom,
+                new int[]{0x00FFFFFF, alpha(Color.WHITE, 135), 0x00FFFFFF},
+                null, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(glint, 2f, 2f, paint);
+        paint.setShader(null);
     }
 
     /** Faceted, glossy block with a soft coloured aura and a crisp bevel. */
@@ -153,6 +212,20 @@ final class PrimeArcadeCanvas {
         paint.setColor(alpha(Color.WHITE, 35 + Math.round(glint * 55f)));
         canvas.drawCircle(bounds.left + size * .22f, bounds.top + size * .22f,
                 Math.max(.8f, size * .035f), paint);
+
+        // A diagonal moving reflection gives crystal blocks an extra glass-cut highlight.
+        canvas.save();
+        canvas.clipRect(bounds);
+        float sweep = phase % 1f;
+        float sweepX = bounds.left - size + (bounds.width() + size) * sweep;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(Math.max(1f, size * .045f));
+        paint.setColor(alpha(Color.WHITE, 16 + Math.round(glint * 25f)));
+        canvas.drawLine(sweepX, bounds.bottom, sweepX + size * .44f, bounds.top, paint);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.restore();
     }
 
     static void orbit(Canvas canvas, Paint paint, float cx, float cy, float radius,

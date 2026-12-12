@@ -650,6 +650,7 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         private float left, top;
         private float pulseAlpha;
         private ValueAnimator pulseAnimator;
+        private ValueAnimator ambientAnimator;
         private int previewRow = -1, previewCol = -1;
 
         void playPlacementPulse() {
@@ -667,6 +668,17 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             super(context);
             // Keep drawing on Android's hardware-accelerated Canvas path.
             setFocusable(true);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            if (pulseAnimator != null) { pulseAnimator.cancel(); pulseAnimator = null; }
+            super.onDetachedFromWindow();
         }
 
         @Override protected void onDraw(Canvas canvas) {

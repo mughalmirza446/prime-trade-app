@@ -875,6 +875,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         private final RectF boardRect = new RectF();
         private final RectF segmentRect = new RectF();
         private final RectF highlightRect = new RectF();
+        private ValueAnimator ambientAnimator;
         private final RectF foodRect = new RectF();
 
         BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_NONE, null); }
@@ -929,8 +930,23 @@ public final class PrimeSnakeGameView extends LinearLayout {
         }
         void setOnDirection(DirectionListener value) { listener = value; }
 
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            super.onDetachedFromWindow();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            PrimeArcadeCanvas.backdrop(canvas, paint, getWidth(), getHeight(),
+                    0xFF061624, 0xFF10364A,
+                    skinColor(0xFF41D9AA, 0xFFFFC36B, 0xFF55DFF6),
+                    skinColor(0xFF64EAC6, 0xFFFFE3A5, 0xFFB5F7FF),
+                    PrimeArcadeCanvas.phase());
             float size = Math.max(0f, Math.min(getWidth(), getHeight()) - dp(8));
             if (size <= 0f) return;
             cellSize = size / 18f;
