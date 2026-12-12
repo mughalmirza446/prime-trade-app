@@ -228,6 +228,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
     private final TextView levelValue, movesValue, bestValue, status, nextButton;
     private final TextView undoButton;
     private final TextView hintButton;
+    private final PrimeGameViewport.Tracker viewportTracker;
     private ValueAnimator selectionAnimator;
     private int bestMoves;
     private int hintFrom = -1;
@@ -315,11 +316,33 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
         noteLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(note, noteLp);
         updateUi("READY · SORT THE COLOURS");
+        viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveLayout);
+    }
+
+    private void applyResponsiveLayout() {
+        int widthDp = PrimeGameViewport.widthDp(this);
+        int heightDp = PrimeGameViewport.heightDp(this);
+        boolean compact = heightDp < 740 || widthDp < 360;
+        View stats = getChildAt(1);
+        if (stats != null) {
+            LayoutParams statsLp = (LayoutParams) stats.getLayoutParams();
+            statsLp.height = PrimeGameUi.dp(getContext(), compact ? 62 : 74);
+            stats.setLayoutParams(statsLp);
+        }
+        LayoutParams boardLp = (LayoutParams) board.getLayoutParams();
+        boardLp.height = boardHeight(engine.tubeCount());
+        board.setLayoutParams(boardLp);
+        setPadding(PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), compact ? 5 : 8),
+                PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), compact ? 8 : 14));
+        View footer = getChildAt(getChildCount() - 1);
+        if (footer != null) footer.setVisibility(heightDp < 720 ? View.GONE : View.VISIBLE);
     }
 
     private int boardHeight(int tubeCount) {
         int rows = (tubeCount + 3) / 4;
-        return PrimeGameUi.dp(getContext(), rows * 170 + 10);
+        int heightDp = PrimeGameViewport.heightDp(this);
+        int rowHeightDp = PrimeGameViewport.clamp((heightDp - 430) / Math.max(1, rows), 118, 170);
+        return PrimeGameUi.dp(getContext(), rows * rowHeightDp + 10);
     }
 
     private void addHero() {

@@ -142,6 +142,18 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     assertEquals("Bottom navigation should hide in Game Zone", View.GONE,
                             ((View) navField.get(workspace)).getVisibility());
 
+                    // Block Puzzle must expose the advanced controls on a real attached device.
+                    workspace.render("game_block");
+                    assertNotNull("Block Puzzle must expose its responsive 10 by 10 board",
+                            findByDescription(workspace,
+                                    "Block Puzzle 10 by 10 board. Select a piece, then tap its top-left placement cell."));
+                    assertNotNull("Block Puzzle must expose Smart Auto-Place",
+                            findByDescription(workspace,
+                                    "Smart auto-place the available block in the best valid position to clear a line when possible."));
+                    assertNotNull("Block Puzzle tray must support drag-to-place",
+                            findByDescription(workspace,
+                                    "Three available block shapes. Tap to select a shape or drag it onto the board to place it."));
+
                     // Word Connect must expose both manual tap-to-build and swipe controls.
                     workspace.render("game_word");
                     assertNotNull("Word Connect must expose Submit Word",

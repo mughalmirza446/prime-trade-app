@@ -289,8 +289,12 @@ public final class PrimeSnakeGameView extends LinearLayout {
     private final TextView recordsList;
     private final ProgressBar levelProgress;
     private final BoardView boardView;
-    private final int padButtonHeightDp;
-    private final int padButtonWidthDp;
+    private int padButtonHeightDp;
+    private int padButtonWidthDp;
+    private final PrimeGameViewport.Tracker viewportTracker;
+    private final ArrayList<LinearLayout> padRows = new ArrayList<>();
+    private final ArrayList<View> padCells = new ArrayList<>();
+    private final ArrayList<Boolean> narrowPadCells = new ArrayList<>();
     private boolean started;
     private boolean running;
     private boolean runSaved;
@@ -567,6 +571,36 @@ public final class PrimeSnakeGameView extends LinearLayout {
         updateScores();
         updateLevelProgress();
         renderRecords();
+        viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveLayout);
+    }
+
+    private void applyResponsiveLayout() {
+        int widthDp = PrimeGameViewport.widthDp(this);
+        int heightDp = PrimeGameViewport.heightDp(this);
+        padButtonHeightDp = calculatePadButtonHeightDp(widthDp, heightDp);
+        padButtonWidthDp = calculatePadButtonWidthDp(widthDp);
+
+        LayoutParams boardLp = (LayoutParams) boardView.getLayoutParams();
+        boardLp.height = dp(calculateBoardSizeDp(widthDp, heightDp));
+        boardView.setLayoutParams(boardLp);
+
+        for (LinearLayout row : padRows) {
+            LayoutParams rowLp = (LayoutParams) row.getLayoutParams();
+            rowLp.height = dp(padButtonHeightDp);
+            row.setLayoutParams(rowLp);
+        }
+        for (int i = 0; i < padCells.size(); i++) {
+            View cell = padCells.get(i);
+            boolean narrow = narrowPadCells.get(i);
+            int cellWidth = padButtonWidthDp - (narrow ? 8 : 0);
+            cell.setLayoutParams(new LayoutParams(dp(cellWidth), dp(padButtonHeightDp)));
+            if (cell instanceof TextView) {
+                TextView key = (TextView) cell;
+                key.setMinimumWidth(dp(cellWidth));
+                key.setMinimumHeight(dp(padButtonHeightDp));
+                key.setTextSize(narrow ? 16 : Math.min(29, padButtonWidthDp * .42f));
+            }
+        }
     }
 
     private interface DirectionListener { void onDirection(Direction direction); }
@@ -592,6 +626,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
         LayoutParams rowLp = new LayoutParams(-2, dp(padButtonHeightDp));
         rowLp.bottomMargin = dp(2);
         host.addView(row, rowLp);
+        padRows.add(row);
         addPadCell(context, row, left);
         addPadCell(context, row, center);
         addPadCell(context, row, right);
@@ -599,11 +634,13 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     private void addPadCell(Context context, LinearLayout row, String[] spec) {
         View cell;
+        boolean narrowCell = false;
         if (spec == null) {
             cell = new View(context);
             cell.setLayoutParams(new LayoutParams(dp(padButtonWidthDp), dp(padButtonHeightDp)));
         } else {
             boolean centerKey = "Pause or resume".equals(spec[1]);
+            narrowCell = centerKey;
             TextView key = action(context, spec[0], centerKey ? 0xFFE5EBF0 : 0xFFFFFFFF, NAVY);
             key.setTextSize(centerKey ? 17 : 29);
             key.setTextColor(centerKey ? 0xFFD5F8FF : 0xFFFFFFFF);
@@ -625,6 +662,8 @@ public final class PrimeSnakeGameView extends LinearLayout {
             key.setLayoutParams(new LayoutParams(centerKey ? dp(padButtonWidthDp - 8) : dp(padButtonWidthDp), dp(padButtonHeightDp)));
             cell = key;
         }
+        padCells.add(cell);
+        narrowPadCells.add(narrowCell);
         LinearLayout.LayoutParams lp = (LayoutParams) cell.getLayoutParams();
         lp.leftMargin = dp(3);
         lp.rightMargin = dp(3);
@@ -702,12 +741,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     /** Keeps the playfield square while reserving room for system insets and game controls. */
     static int calculateBoardSizeDp(int widthDp, int heightDp) {
-        int safeWidth = Math.max(150, widthDp - 30);
-        // Configuration height includes space that the app cannot use on every Android device.
-        // Reserve 500dp for system insets, the game heading, score/theme rows, state, D-pad and actions.
-        // This is intentionally conservative so the LCD and all three D-pad rows fit together.
-        int safeHeight = Math.max(150, Math.min(326, heightDp - 500));
-        return Math.min(safeWidth, safeHeight);
+        // heightDp is the actual ScrollView viewport when available, not nominal device resolution.
+        // Keep a square playfield while reserving room for the level HUD, status and touch controls.
+        return PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 190, 326, 420);
     }
 
     /** Smaller D-pad keys preserve comfortable touch targets without pushing the board away. */

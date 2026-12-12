@@ -7,11 +7,11 @@ import static org.junit.Assert.*;
 public final class PrimeSnakeGameEngineTest {
     @Test
     public void responsiveBoardAndControlsFitDifferentPhoneSizes() {
-        assertEquals(150, PrimeSnakeGameView.calculateBoardSizeDp(320, 640));
-        assertEquals(183, PrimeSnakeGameView.calculateBoardSizeDp(411, 683));
-        assertEquals(260, PrimeSnakeGameView.calculateBoardSizeDp(360, 760));
+        assertEquals(220, PrimeSnakeGameView.calculateBoardSizeDp(320, 640));
+        assertEquals(263, PrimeSnakeGameView.calculateBoardSizeDp(411, 683));
+        assertEquals(326, PrimeSnakeGameView.calculateBoardSizeDp(360, 760));
         assertEquals(326, PrimeSnakeGameView.calculateBoardSizeDp(420, 900));
-        assertEquals(150, PrimeSnakeGameView.calculateBoardSizeDp(800, 360));
+        assertEquals(190, PrimeSnakeGameView.calculateBoardSizeDp(800, 360));
         assertEquals(42, PrimeSnakeGameView.calculatePadButtonHeightDp(320, 640));
         assertEquals(46, PrimeSnakeGameView.calculatePadButtonHeightDp(360, 760));
         assertEquals(50, PrimeSnakeGameView.calculatePadButtonHeightDp(420, 900));

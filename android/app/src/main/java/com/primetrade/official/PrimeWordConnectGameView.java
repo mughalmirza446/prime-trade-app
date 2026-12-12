@@ -159,6 +159,7 @@ public final class PrimeWordConnectGameView extends LinearLayout {
     private final LetterWheel wheelView;
     private final TextView levelValue, scoreValue, bestValue, status, currentWord, nextButton;
     private final TextView submitButton;
+    private final PrimeGameViewport.Tracker viewportTracker;
     private final ArrayList<Integer> selectedLetters = new ArrayList<>();
     private int bestScore;
     private boolean wheelGesture;
@@ -262,6 +263,29 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         footLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(foot, footLp);
         updateUi("FIND THE HIDDEN WORDS");
+        viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveLayout);
+    }
+
+    private void applyResponsiveLayout() {
+        int widthDp = PrimeGameViewport.widthDp(this);
+        int heightDp = PrimeGameViewport.heightDp(this);
+        boolean compact = heightDp < 740 || widthDp < 360;
+        int available = Math.max(170, heightDp - 420);
+        int clueHeight = PrimeGameViewport.clamp(Math.round(available * .50f), 150, 238);
+        int wheelHeight = PrimeGameViewport.clamp(Math.round(available * .52f), 156, 246);
+        LayoutParams statsLp = (LayoutParams) getChildAt(1).getLayoutParams();
+        statsLp.height = PrimeGameUi.dp(getContext(), compact ? 62 : 74);
+        getChildAt(1).setLayoutParams(statsLp);
+        LayoutParams clueLp = (LayoutParams) wordBoard.getLayoutParams();
+        clueLp.height = PrimeGameUi.dp(getContext(), Math.min(clueHeight, Math.max(150, widthDp - 92)));
+        wordBoard.setLayoutParams(clueLp);
+        LayoutParams wheelLp = (LayoutParams) wheelView.getLayoutParams();
+        wheelLp.height = PrimeGameUi.dp(getContext(), Math.min(wheelHeight, Math.max(156, widthDp - 60)));
+        wheelView.setLayoutParams(wheelLp);
+        setPadding(PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), compact ? 5 : 8),
+                PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), compact ? 8 : 14));
+        View footer = getChildAt(getChildCount() - 1);
+        if (footer != null) footer.setVisibility(heightDp < 760 ? View.GONE : View.VISIBLE);
     }
 
     private Engine createEngine(int level) {

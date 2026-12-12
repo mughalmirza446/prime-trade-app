@@ -211,15 +211,73 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         }
 
         Hint findHint() {
+            return findBestHint();
+        }
+
+        /** Prioritises an immediate line clear, then a compact central placement. */
+        Hint findBestHint() {
+            Hint best = null;
+            int bestScore = Integer.MIN_VALUE;
             for (int i = 0; i < 3; i++) {
                 if (isUsed(i)) continue;
-                for (int r = 0; r < SIZE; r++) {
-                    for (int c = 0; c < SIZE; c++) {
-                        if (canPlace(i, r, c)) return new Hint(i, r, c);
+                int[][] shape = SHAPES[pieceIds[i]];
+                int maxRow = 0, maxCol = 0;
+                for (int[] offset : shape) {
+                    maxRow = Math.max(maxRow, offset[0]);
+                    maxCol = Math.max(maxCol, offset[1]);
+                }
+                for (int r = 0; r <= SIZE - 1 - maxRow; r++) {
+                    for (int c = 0; c <= SIZE - 1 - maxCol; c++) {
+                        if (!canPlace(i, r, c)) continue;
+                        int clears = completedLinesIfPlaced(shape, r, c);
+                        int centrePenalty = Math.abs((r * 2 + maxRow) - (SIZE - 1))
+                                + Math.abs((c * 2 + maxCol) - (SIZE - 1));
+                        int score = clears * 10000 + shape.length * 20 - centrePenalty;
+                        if (score > bestScore) {
+                            bestScore = score;
+                            best = new Hint(i, r, c);
+                        }
                     }
                 }
             }
-            return null;
+            return best;
+        }
+
+        int completedLinesForTest(Hint hint) {
+            if (hint == null || !canPlace(hint.trayIndex, hint.row, hint.col)) return 0;
+            return completedLinesIfPlaced(SHAPES[pieceIds[hint.trayIndex]], hint.row, hint.col);
+        }
+
+        private int completedLinesIfPlaced(int[][] shape, int row, int col) {
+            int completed = 0;
+            for (int r = 0; r < SIZE; r++) {
+                boolean full = true;
+                for (int c = 0; c < SIZE; c++) {
+                    if (cells[r][c] == 0 && !shapeCovers(shape, row, col, r, c)) {
+                        full = false;
+                        break;
+                    }
+                }
+                if (full) completed++;
+            }
+            for (int c = 0; c < SIZE; c++) {
+                boolean full = true;
+                for (int r = 0; r < SIZE; r++) {
+                    if (cells[r][c] == 0 && !shapeCovers(shape, row, col, r, c)) {
+                        full = false;
+                        break;
+                    }
+                }
+                if (full) completed++;
+            }
+            return completed;
+        }
+
+        private boolean shapeCovers(int[][] shape, int row, int col, int targetRow, int targetCol) {
+            for (int[] offset : shape) {
+                if (row + offset[0] == targetRow && col + offset[1] == targetCol) return true;
+            }
+            return false;
         }
 
         boolean hasAnyMove() {
@@ -282,6 +340,8 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
     private final TextView goalLabel;
     private final TextView hintButton;
     private final TextView nextButton;
+    private TextView autoPlaceButton;
+    private final PrimeGameViewport.Tracker viewportTracker;
     private int selectedPiece = -1;
     private Hint shownHint;
 
@@ -341,10 +401,17 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         addView(trayLabel, trayTitleLp);
 
         tray = new TrayView(context);
-        tray.setContentDescription("Three available block shapes. Tap one to select it.");
-        LayoutParams trayLp = new LayoutParams(-1, PrimeGameUi.dp(context, 112));
+        tray.setContentDescription("Three available block shapes. Tap to select a shape or drag it onto the board to place it.");
+        LayoutParams trayLp = new LayoutParams(-1, PrimeGameUi.dp(context, 96));
         trayLp.topMargin = PrimeGameUi.dp(context, 4);
         addView(tray, trayLp);
+
+        autoPlaceButton = PrimeGameUi.button(context, "⚡  SMART AUTO-PLACE",
+                0xFF2BC9A8, 0xFF062E35, this::autoPlace);
+        autoPlaceButton.setContentDescription("Smart auto-place the available block in the best valid position to clear a line when possible.");
+        LayoutParams autoPlaceLp = new LayoutParams(-1, PrimeGameUi.dp(context, 40));
+        autoPlaceLp.topMargin = PrimeGameUi.dp(context, 5);
+        addView(autoPlaceButton, autoPlaceLp);
 
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(HORIZONTAL);
@@ -373,7 +440,48 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         LayoutParams footLp = new LayoutParams(-1, -2);
         footLp.topMargin = PrimeGameUi.dp(context, 11);
         addView(foot, footLp);
-        updateUi("READY · SELECT YOUR FIRST SHAPE");
+        updateUi("READY · SELECT OR DRAG A SHAPE");
+        viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveLayout);
+    }
+
+    private void applyResponsiveLayout() {
+        int widthDp = PrimeGameViewport.widthDp(this);
+        int heightDp = PrimeGameViewport.heightDp(this);
+        boolean compact = heightDp < 740 || widthDp < 360;
+        int boardSide = PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 210, 346, 430);
+        LayoutParams boardLp = (LayoutParams) board.getLayoutParams();
+        boardLp.height = PrimeGameUi.dp(getContext(), boardSide + 12);
+        boardLp.topMargin = PrimeGameUi.dp(getContext(), compact ? 4 : 8);
+        board.setLayoutParams(boardLp);
+
+        LayoutParams trayLp = (LayoutParams) tray.getLayoutParams();
+        trayLp.height = PrimeGameUi.dp(getContext(), PrimeGameViewport.clamp(
+                Math.round(boardSide * .30f), 76, 108));
+        tray.setLayoutParams(trayLp);
+
+        View statRow = getChildAt(1);
+        if (statRow != null && statRow.getLayoutParams() instanceof LayoutParams) {
+            LayoutParams statsLp = (LayoutParams) statRow.getLayoutParams();
+            statsLp.height = PrimeGameUi.dp(getContext(), compact ? 62 : 74);
+            statRow.setLayoutParams(statsLp);
+        }
+        LayoutParams autoLp = (LayoutParams) autoPlaceButton.getLayoutParams();
+        autoLp.height = PrimeGameUi.dp(getContext(), compact ? 38 : 42);
+        autoPlaceButton.setLayoutParams(autoLp);
+
+        View footer = getChildAt(getChildCount() - 1);
+        if (footer != null) footer.setVisibility(heightDp < 760 ? View.GONE : View.VISIBLE);
+        setPadding(PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), compact ? 5 : 8),
+                PrimeGameUi.dp(getContext(), 7), PrimeGameUi.dp(getContext(), compact ? 8 : 14));
+        LinearLayout hero = (LinearLayout) getChildAt(0);
+        if (hero != null && hero.getChildCount() > 0) {
+            View art = hero.getChildAt(0);
+            LayoutParams artLp = (LayoutParams) art.getLayoutParams();
+            int artSide = PrimeGameUi.dp(getContext(), compact ? 62 : 78);
+            artLp.width = artSide;
+            artLp.height = artSide;
+            art.setLayoutParams(artLp);
+        }
     }
 
     private void addHero() {
@@ -445,8 +553,22 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         updateUi("LEVEL " + next + " · NEW MISSION UNLOCKED");
     }
 
+    private void autoPlace() {
+        if (engine.gameOver || engine.won) return;
+        Hint best = engine.findBestHint();
+        if (best == null) {
+            updateUi("NO VALID FIT · RESTART THIS LEVEL");
+            return;
+        }
+        selectedPiece = best.trayIndex;
+        shownHint = best;
+        board.invalidate();
+        PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.CONFIRM);
+        placeAt(best.row, best.col);
+    }
+
     private void showHint() {
-        shownHint = engine.findHint();
+        shownHint = engine.findBestHint();
         if (shownHint == null) updateUi("NO VALID MOVE · START A NEW GAME");
         else {
             selectedPiece = shownHint.trayIndex;
@@ -480,6 +602,9 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         nextButton.setEnabled(engine.won);
         nextButton.setAlpha(engine.won ? 1f : .42f);
         nextButton.setText(engine.level >= MAX_LEVEL ? "REPLAY ↻" : "NEXT →");
+        boolean hasFit = !engine.gameOver && !engine.won && engine.findBestHint() != null;
+        autoPlaceButton.setEnabled(hasFit);
+        autoPlaceButton.setAlpha(hasFit ? 1f : .42f);
         tray.invalidate();
         board.invalidate();
     }
@@ -616,6 +741,47 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             }
         }
 
+        boolean isRawPointInside(float rawX, float rawY) {
+            if (cell <= 0) return false;
+            int[] location = new int[2];
+            getLocationOnScreen(location);
+            return rawX >= location[0] + left && rawX <= location[0] + left + cell * SIZE
+                    && rawY >= location[1] + top && rawY <= location[1] + top + cell * SIZE;
+        }
+
+        void updateDragPreview(float rawX, float rawY) {
+            if (cell <= 0) return;
+            int[] location = new int[2];
+            getLocationOnScreen(location);
+            float x = rawX - location[0];
+            float y = rawY - location[1];
+            previewCol = (int) ((x - left) / cell);
+            previewRow = (int) ((y - top) / cell);
+            if (previewRow < 0 || previewRow >= SIZE || previewCol < 0 || previewCol >= SIZE) {
+                previewRow = previewCol = -1;
+            }
+            invalidate();
+        }
+
+        boolean dropFromRaw(float rawX, float rawY, int pieceIndex) {
+            if (!isRawPointInside(rawX, rawY) || cell <= 0) return false;
+            int[] location = new int[2];
+            getLocationOnScreen(location);
+            int col = (int) (((rawX - location[0]) - left) / cell);
+            int row = (int) (((rawY - location[1]) - top) / cell);
+            if (row < 0 || row >= SIZE || col < 0 || col >= SIZE
+                    || !engine.canPlace(pieceIndex, row, col)) return false;
+            selectedPiece = pieceIndex;
+            shownHint = null;
+            placeAt(row, col);
+            return true;
+        }
+
+        void clearDragPreview() {
+            previewRow = previewCol = -1;
+            invalidate();
+        }
+
         private void drawBlock(Canvas canvas, float x, float y, float size, int color) {
             rect.set(x + size * .065f, y + size * .065f,
                     x + size * .935f, y + size * .935f);
@@ -651,8 +817,12 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
     private final class TrayView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private int dragIndex = -1;
+        private int selectionBeforeDown = -1;
+        private float downRawX, downRawY;
+        private boolean dragging;
 
-        TrayView(Context context) { super(context); }
+        TrayView(Context context) { super(context); setClickable(true); }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
@@ -696,9 +866,68 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
-            if (event.getAction() == MotionEvent.ACTION_UP) {
-                int index = Math.min(2, Math.max(0, (int) (event.getX() / Math.max(1f, getWidth() / 3f))));
-                choosePiece(index);
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                dragIndex = Math.min(2, Math.max(0,
+                        (int) (event.getX() / Math.max(1f, getWidth() / 3f))));
+                if (engine.isUsed(dragIndex) || engine.gameOver || engine.won) {
+                    dragIndex = -1;
+                    return true;
+                }
+                downRawX = event.getRawX();
+                downRawY = event.getRawY();
+                dragging = false;
+                selectionBeforeDown = selectedPiece;
+                android.view.ViewParent downParent = getParent();
+                if (downParent != null) downParent.requestDisallowInterceptTouchEvent(true);
+                selectedPiece = dragIndex;
+                shownHint = null;
+                updateUi("SHAPE SELECTED · DRAG IT ONTO THE BOARD OR TAP A CELL");
+                board.invalidate();
+                tray.invalidate();
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE && dragIndex >= 0) {
+                float dx = event.getRawX() - downRawX;
+                float dy = event.getRawY() - downRawY;
+                float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!dragging && dx * dx + dy * dy > slop * slop) {
+                    dragging = true;
+                    android.view.ViewParent parent = getParent();
+                    if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                    PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.LONG_PRESS);
+                }
+                if (dragging) board.updateDragPreview(event.getRawX(), event.getRawY());
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP && dragIndex >= 0) {
+                int piece = dragIndex;
+                boolean wasDragging = dragging;
+                dragIndex = -1;
+                dragging = false;
+                android.view.ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+                if (wasDragging) {
+                    if (!board.dropFromRaw(event.getRawX(), event.getRawY(), piece)) {
+                        updateUi("DROP ON A VALID HIGHLIGHTED CELL · SHAPE IS STILL SELECTED");
+                    }
+                } else {
+                    selectedPiece = selectionBeforeDown == piece ? -1 : piece;
+                    shownHint = null;
+                    updateUi(selectedPiece < 0 ? "SHAPE DESELECTED"
+                            : "SHAPE SELECTED · TAP A CELL OR DRAG TO PLACE");
+                }
+                selectionBeforeDown = -1;
+                board.clearDragPreview();
+                tray.invalidate();
+                return true;
+            }
+            if (action == MotionEvent.ACTION_CANCEL) {
+                dragIndex = -1;
+                dragging = false;
+                android.view.ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+                board.clearDragPreview();
                 return true;
             }
             return true;

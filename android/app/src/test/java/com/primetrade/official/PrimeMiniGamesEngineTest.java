@@ -18,6 +18,21 @@ public final class PrimeMiniGamesEngineTest {
     }
 
     @Test
+    public void blockPuzzleSmartAutoFitChoosesAnImmediateLineClear() {
+        PrimeBlockPuzzleGameView.Engine engine =
+                new PrimeBlockPuzzleGameView.Engine(1, 1, 22L);
+        for (int col = 0; col < 9; col++) engine.cells[0][col] = 1;
+        engine.pieceIds[0] = 0;
+        engine.pieceColors[0] = 3;
+        PrimeBlockPuzzleGameView.Hint best = engine.findBestHint();
+        assertNotNull(best);
+        assertEquals(0, best.trayIndex);
+        assertEquals(0, best.row);
+        assertEquals(9, best.col);
+        assertEquals(1, engine.completedLinesForTest(best));
+    }
+
+    @Test
     public void blockPuzzlePlacesScoresAndUndoRestoresBoard() {
         PrimeBlockPuzzleGameView.Engine engine = new PrimeBlockPuzzleGameView.Engine(10L);
         engine.pieceIds[0] = 0; // single-cell piece
