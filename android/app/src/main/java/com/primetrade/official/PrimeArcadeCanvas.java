@@ -114,7 +114,6 @@ final class PrimeArcadeCanvas {
     static void crystal(Canvas canvas, Paint paint, RectF bounds, int color, float phase) {
         float size = Math.min(bounds.width(), bounds.height());
         float radius = size * .20f;
-        glow(canvas, paint, bounds.centerX(), bounds.centerY(), size * .72f, color, 32);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(alpha(0xFF020A16, 145));
@@ -132,16 +131,16 @@ final class PrimeArcadeCanvas {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1f, size * .035f));
         paint.setColor(alpha(Color.WHITE, 190));
-        RectF edge = new RectF(bounds);
-        edge.inset(size * .055f, size * .055f);
-        canvas.drawRoundRect(edge, radius * .72f, radius * .72f, paint);
+        canvas.drawRoundRect(bounds.left + size * .055f, bounds.top + size * .055f,
+                bounds.right - size * .055f, bounds.bottom - size * .055f,
+                radius * .72f, radius * .72f, paint);
         paint.setStyle(Paint.Style.FILL);
 
         // Upper glass reflection and lower-cut gemstone facet.
         paint.setColor(alpha(Color.WHITE, 118));
-        RectF shine = new RectF(bounds.left + size * .18f, bounds.top + size * .13f,
-                bounds.right - size * .18f, bounds.top + size * .225f);
-        canvas.drawRoundRect(shine, size * .05f, size * .05f, paint);
+        canvas.drawRoundRect(bounds.left + size * .18f, bounds.top + size * .13f,
+                bounds.right - size * .18f, bounds.top + size * .225f,
+                size * .05f, size * .05f, paint);
         paint.setColor(alpha(PrimeGameUi.blend(color, Color.WHITE, .36f), 92));
         canvas.drawLine(bounds.left + size * .13f, bounds.top + size * .30f,
                 bounds.centerX(), bounds.top + size * .48f, paint);
