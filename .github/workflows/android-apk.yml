@@ -176,7 +176,7 @@ jobs:
           # The emulator action can print a transient ADB error while QEMU starts.
           # Do not launch Gradle instrumentation until ADB sees a fully booted device.
           script: >-
-./gradlew :app:connectedSideloadDebugAndroidTest :app:connectedPlayStoreDebugAndroidTest --no-daemon --stacktrace;
+            adb start-server && timeout 120 adb -s emulator-5554 wait-for-device && timeout 120 adb -s emulator-5554 shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' && echo "ADB device ready: emulator-5554 (sys.boot_completed=1)" && cd android && (./gradlew :app:connectedSideloadDebugAndroidTest :app:connectedPlayStoreDebugAndroidTest --no-daemon --stacktrace; test_exit=$?; diagnostic_dir="app/build/outputs/connected_android_test_additional_output"; mkdir -p "$diagnostic_dir"; adb devices -l > "$diagnostic_dir/adb-devices.txt" 2>&1 || true; adb -s emulator-5554 shell getprop sys.boot_completed > "$diagnostic_dir/boot-completed.txt" 2>&1 || true; adb -s emulator-5554 logcat -d -v threadtime > "$diagnostic_dir/emulator-logcat.txt" 2>&1 || true; adb -s emulator-5554 shell dumpsys activity activities > "$diagnostic_dir/activity-state.txt" 2>&1 || true; adb -s emulator-5554 shell dumpsys window windows > "$diagnostic_dir/window-state.txt" 2>&1 || true; find app/build/outputs/androidTest-results/connected -maxdepth 5 -type f -print 2>/dev/null > "$diagnostic_dir/test-result-files.txt" || true; echo "Android instrumentation exit code: $test_exit"; exit "$test_exit")
 
       - name: Upload Android emulator test diagnostics
         if: always()
