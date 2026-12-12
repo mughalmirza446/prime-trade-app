@@ -142,6 +142,14 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     assertEquals("Bottom navigation should hide in Game Zone", View.GONE,
                             ((View) navField.get(workspace)).getVisibility());
 
+                    // Word Connect must expose both manual tap-to-build and swipe controls.
+                    workspace.render("game_word");
+                    assertNotNull("Word Connect must expose Submit Word",
+                            findText(workspace, "✓  SUBMIT WORD"));
+                    assertNotNull("Word Connect must expose its interactive letter wheel",
+                            findByDescription(workspace,
+                                    "Letter buttons. Tap letters one by one, then press Submit Word. Or swipe across letters to submit a word."));
+
                     // Open the Snake child page to verify its actual board and touch controls.
                     workspace.render("game_snake");
                     View backToHub = findByDescription(workspace, "Back to PRIME TRADE Game Zone");

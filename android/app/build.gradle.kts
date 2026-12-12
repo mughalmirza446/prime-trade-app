@@ -26,8 +26,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Adds verified one-tap APK handoff to Android's package installer.
-        versionCode = 59
-        versionName = "1.6.9"
+        versionCode = 60
+        versionName = "1.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")

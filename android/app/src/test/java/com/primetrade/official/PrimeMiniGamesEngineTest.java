@@ -99,6 +99,22 @@ public final class PrimeMiniGamesEngineTest {
     }
 
     @Test
+    public void wordConnectBuildsAWordByTappingIndividualLetterButtons() {
+        PrimeWordConnectGameView.Engine engine = new PrimeWordConnectGameView.Engine(1, 0, "");
+        java.util.List<Integer> taps = java.util.Arrays.asList(0, 1, 2, 3, 4, 5);
+        assertEquals("PLANET", engine.buildWord(taps));
+        assertTrue(engine.submit(engine.buildWord(taps)));
+    }
+
+    @Test
+    public void wordConnectRejectsInvalidOrRepeatedLetterButtonIndexes() {
+        PrimeWordConnectGameView.Engine engine = new PrimeWordConnectGameView.Engine(1, 0, "");
+        assertEquals("", engine.buildWord(java.util.Arrays.asList(0, 0, 2)));
+        assertEquals("", engine.buildWord(java.util.Arrays.asList(0, 99)));
+        assertEquals("", engine.buildWord(java.util.Collections.emptyList()));
+    }
+
+    @Test
     public void wordConnectAcceptsValidWordsAndBlocksDuplicates() {
         PrimeWordConnectGameView.Engine engine = new PrimeWordConnectGameView.Engine(1, 0, "");
         assertTrue(engine.submit("planet"));

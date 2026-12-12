@@ -1445,7 +1445,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("PRIME SNAKE", "20 levels · Arcade survival · Personal best", "ARCADE 01", "game_snake", 0xFF49D8A7);
         addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 02", "game_block", 0xFF4AC7F4);
         addGameCard("SORT PUZZLE", "20 levels · Glass tubes · Hints & 3-star goals", "LOGIC 03", "game_sort", 0xFFB18AFF);
-        addGameCard("WORD CONNECT", "20 word levels · Swipe letters · Hints", "WORD LAB 04", "game_word", 0xFFFFA76B);
+        addGameCard("WORD CONNECT", "20 levels · Tap or swipe letters · Word challenges", "WORD LAB 04", "game_word", 0xFFFFA76B);
 
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(VERTICAL);

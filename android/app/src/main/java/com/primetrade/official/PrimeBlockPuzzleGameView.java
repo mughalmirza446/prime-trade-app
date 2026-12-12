@@ -1,5 +1,6 @@
 package com.primetrade.official;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -489,6 +490,7 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             return;
         }
         PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.CONFIRM);
+        board.playPlacementPulse();
         selectedPiece = -1;
         shownHint = null;
         updateUi(engine.gameOver ? "GAME OVER · YOUR RECORD IS SAVED"
@@ -502,7 +504,20 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         private final RectF rect = new RectF();
         private float cell;
         private float left, top;
+        private float pulseAlpha;
+        private ValueAnimator pulseAnimator;
         private int previewRow = -1, previewCol = -1;
+
+        void playPlacementPulse() {
+            if (pulseAnimator != null) pulseAnimator.cancel();
+            pulseAnimator = ValueAnimator.ofFloat(.13f, 0f);
+            pulseAnimator.setDuration(220L);
+            pulseAnimator.addUpdateListener(value -> {
+                pulseAlpha = (float) value.getAnimatedValue();
+                invalidate();
+            });
+            pulseAnimator.start();
+        }
 
         BoardView(Context context) {
             super(context);
@@ -540,6 +555,13 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
                         drawBlock(canvas, x, y, cell, color);
                     }
                 }
+            }
+
+            if (pulseAlpha > 0f) {
+                int alpha = Math.max(0, Math.min(255, (int) (pulseAlpha * 255)));
+                paint.setColor((alpha << 24) | 0x00B8F4DB);
+                rect.set(left, top, left + side, top + side);
+                canvas.drawRoundRect(rect, cell * .18f, cell * .18f, paint);
             }
 
             if (selectedPiece >= 0 && !engine.isUsed(selectedPiece)) {
@@ -617,6 +639,12 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             if (event.getAction() == MotionEvent.ACTION_UP) {
                 previewRow = -1; previewCol = -1;
                 if (r >= 0 && r < SIZE && c >= 0 && c < SIZE) placeAt(r, c);
+                invalidate();
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_CANCEL) {
+                previewRow = -1;
+                previewCol = -1;
                 invalidate();
                 return true;
             }

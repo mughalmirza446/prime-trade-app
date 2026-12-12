@@ -85,6 +85,18 @@ public final class PrimeWordConnectGameView extends LinearLayout {
             return true;
         }
 
+        String buildWord(List<Integer> letterIndexes) {
+            if (letterIndexes == null || letterIndexes.isEmpty()) return "";
+            boolean[] used = new boolean[wheel.size()];
+            StringBuilder word = new StringBuilder(letterIndexes.size());
+            for (int index : letterIndexes) {
+                if (index < 0 || index >= wheel.size() || used[index]) return "";
+                used[index] = true;
+                word.append(wheel.get(index));
+            }
+            return word.toString();
+        }
+
         boolean submit(String rawWord) {
             if (rawWord == null) return false;
             String word = rawWord.trim().toUpperCase(Locale.ROOT);
@@ -146,9 +158,11 @@ public final class PrimeWordConnectGameView extends LinearLayout {
     private final WordBoard wordBoard;
     private final LetterWheel wheelView;
     private final TextView levelValue, scoreValue, bestValue, status, currentWord, nextButton;
+    private final TextView submitButton;
     private final ArrayList<Integer> selectedLetters = new ArrayList<>();
     private int bestScore;
     private boolean wheelGesture;
+    private boolean wheelSwipeGesture;
 
     public PrimeWordConnectGameView(Context context) {
         super(context);
@@ -175,7 +189,7 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         statLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(stats, statLp);
 
-        status = PrimeGameUi.text(context, "SWIPE THE LETTERS · BUILD A WORD", 9,
+        status = PrimeGameUi.text(context, "TAP LETTERS TO BUILD A WORD", 9,
                 0xFFD6E8F2, true);
         status.setGravity(Gravity.CENTER);
         status.setPadding(PrimeGameUi.dp(context, 7), PrimeGameUi.dp(context, 8),
@@ -185,8 +199,15 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         statusLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(status, statusLp);
 
+        TextView boardCaption = PrimeGameUi.text(context, "FIND THESE WORDS  ·  EACH DOT IS ONE MISSING LETTER",
+                8, PrimeGameUi.GOLD, true);
+        boardCaption.setGravity(Gravity.CENTER);
+        LayoutParams boardCaptionLp = new LayoutParams(-1, PrimeGameUi.dp(context, 23));
+        boardCaptionLp.topMargin = PrimeGameUi.dp(context, 4);
+        addView(boardCaption, boardCaptionLp);
+
         wordBoard = new WordBoard(context);
-        wordBoard.setContentDescription("Word Connect crossword area. Empty letter tiles show words you still need to discover.");
+        wordBoard.setContentDescription("Word Connect word board. Each hidden word is shown as dots. Find words by tapping letters or swiping.");
         LayoutParams wordLp = new LayoutParams(-1, PrimeGameUi.dp(context, 238));
         wordLp.topMargin = PrimeGameUi.dp(context, 7);
         addView(wordBoard, wordLp);
@@ -199,21 +220,33 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         addView(currentWord, wordNowLp);
 
         wheelView = new LetterWheel(context);
-        wheelView.setContentDescription("Letter wheel. Swipe across letters to spell a word, then lift your finger to submit.");
+        wheelView.setContentDescription("Letter buttons. Tap letters one by one, then press Submit Word. Or swipe across letters to submit a word.");
         LayoutParams wheelLp = new LayoutParams(-1, PrimeGameUi.dp(context, 246));
         wheelLp.topMargin = PrimeGameUi.dp(context, 4);
         addView(wheelView, wheelLp);
+
+        LinearLayout inputControls = new LinearLayout(context);
+        inputControls.setOrientation(HORIZONTAL);
+        TextView backspace = PrimeGameUi.button(context, "⌫  DELETE", 0xFFFFE2B8, 0xFF553916, this::backspace);
+        TextView clear = PrimeGameUi.button(context, "CLEAR", 0xFFEEF5FA, 0xFF1B405A, this::clearWord);
+        submitButton = PrimeGameUi.button(context, "✓  SUBMIT WORD", 0xFF1FC99A, Color.WHITE, this::submitWord);
+        addControl(inputControls, backspace);
+        addControl(inputControls, clear);
+        addControl(inputControls, submitButton);
+        LayoutParams inputControlsLp = new LayoutParams(-1, -2);
+        inputControlsLp.topMargin = PrimeGameUi.dp(context, 8);
+        addView(inputControls, inputControlsLp);
 
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(HORIZONTAL);
         TextView shuffle = PrimeGameUi.button(context, "⤨  SHUFFLE", 0xFFEEF5FA, 0xFF1B405A, this::shuffle);
         TextView hint = PrimeGameUi.button(context, "✦  HINT −35", 0xFFFFD477, 0xFF4D3816, this::hint);
-        nextButton = PrimeGameUi.button(context, "NEXT  →", 0xFF20BE91, Color.WHITE, this::nextLevel);
+        nextButton = PrimeGameUi.button(context, "NEXT  →", 0xFF5C79FF, Color.WHITE, this::nextLevel);
         addControl(controls, shuffle);
         addControl(controls, hint);
         addControl(controls, nextButton);
         LayoutParams controlsLp = new LayoutParams(-1, -2);
-        controlsLp.topMargin = PrimeGameUi.dp(context, 9);
+        controlsLp.topMargin = PrimeGameUi.dp(context, 7);
         addView(controls, controlsLp);
 
         TextView foot = PrimeGameUi.text(context,
@@ -237,7 +270,7 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         TextView kicker = PrimeGameUi.text(context, "PRIME TRADE  ·  GAME ZONE / WORD LAB 03", 8,
                 PrimeGameUi.GOLD, true);
         TextView title = PrimeGameUi.text(context, "WORD CONNECT", 21, Color.WHITE, true);
-        TextView sub = PrimeGameUi.text(context, "Swipe letters · Discover words · Build your vocabulary offline",
+        TextView sub = PrimeGameUi.text(context, "Tap each letter · Press Submit Word · Or swipe to connect",
                 9, 0xFFD0E0EA, false);
         hero.addView(kicker);
         LayoutParams titleLp = new LayoutParams(-1, -2);
@@ -266,9 +299,35 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         engine.shuffleWheel(System.nanoTime());
         selectedLetters.clear();
         wheelGesture = false;
-        currentWord.setText("YOUR WORD");
+        wheelSwipeGesture = false;
+        currentWord.setText("TAP LETTERS BELOW");
         wheelView.invalidate();
-        updateUi("LETTERS SHUFFLED");
+        updateUi("LETTERS SHUFFLED · BUILD A NEW WORD");
+    }
+
+    private void backspace() {
+        if (!selectedLetters.isEmpty()) selectedLetters.remove(selectedLetters.size() - 1);
+        currentWord.setText(selectedLetters.isEmpty() ? "TAP LETTERS BELOW" : selectedWord());
+        wheelView.invalidate();
+        updateUi("LAST LETTER REMOVED");
+    }
+
+    private void clearWord() {
+        selectedLetters.clear();
+        wheelGesture = false;
+        wheelSwipeGesture = false;
+        currentWord.setText("TAP LETTERS BELOW");
+        wheelView.invalidate();
+        updateUi("WORD CLEARED · START AGAIN");
+    }
+
+    private void submitWord() {
+        String value = selectedWord();
+        if (value.isEmpty()) {
+            updateUi("TAP THE LETTER BUTTONS TO BUILD A WORD");
+            return;
+        }
+        acceptWord(value);
     }
 
     private void hint() {
@@ -286,14 +345,22 @@ public final class PrimeWordConnectGameView extends LinearLayout {
             Toast.makeText(getContext(), "Find the remaining words first.", Toast.LENGTH_SHORT).show();
             return;
         }
-        int next = Math.min(Engine.levelCount(), engine.level + 1);
+        if (engine.level >= Engine.levelCount()) {
+            currentWord.setText("ALL 20 LEVELS COMPLETE");
+            updateUi("WORD CONNECT CAMPAIGN COMPLETE · WELL PLAYED!");
+            nextButton.setEnabled(false);
+            return;
+        }
+        int next = engine.level + 1;
         preferences.edit()
                 .putInt("unlocked_level", Math.max(next, preferences.getInt("unlocked_level", 1)))
                 .putInt("total_score", engine.score)
                 .apply();
         engine = createEngine(next);
         selectedLetters.clear();
-        currentWord.setText("YOUR WORD");
+        wheelGesture = false;
+        wheelSwipeGesture = false;
+        currentWord.setText("TAP LETTERS BELOW");
         wheelView.invalidate();
         updateUi("LEVEL " + next + " · NEW LETTER CHALLENGE");
     }
@@ -304,13 +371,14 @@ public final class PrimeWordConnectGameView extends LinearLayout {
             PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.CONFIRM);
             selectedLetters.clear();
             wheelGesture = false;
+            wheelSwipeGesture = false;
             currentWord.setText("✓  " + value);
             saveProgress();
             updateUi(engine.isComplete() ? "LEVEL COMPLETE · ALL WORDS FOUND!" : "GREAT WORD · FIND THE NEXT ONE");
         } else {
             selectedLetters.clear();
             wheelGesture = false;
-            currentWord.setText("TRY ANOTHER WORD");
+            currentWord.setText("NOT A WORD · TRY AGAIN");
             wheelView.invalidate();
             updateUi("NOT IN THIS PUZZLE · KEEP TRYING");
         }
@@ -332,24 +400,26 @@ public final class PrimeWordConnectGameView extends LinearLayout {
         scoreValue.setText(String.valueOf(engine.score));
         bestValue.setText(String.valueOf(bestScore));
         status.setText(engine.isComplete() ? "✓  LEVEL " + engine.level + " COMPLETE · " + engine.words.length + " / " + engine.words.length : message);
-        nextButton.setAlpha(engine.isComplete() ? 1f : .6f);
+        nextButton.setEnabled(engine.isComplete() && engine.level < Engine.levelCount());
+        nextButton.setText(engine.level >= Engine.levelCount() ? "DONE ★" : "NEXT →");
+        nextButton.setAlpha(engine.isComplete() && engine.level < Engine.levelCount() ? 1f : .42f);
+        submitButton.setAlpha(selectedLetters.isEmpty() ? .52f : 1f);
         wordBoard.invalidate();
         wheelView.invalidate();
     }
 
     private String selectedWord() {
-        StringBuilder word = new StringBuilder();
-        for (int index : selectedLetters) word.append(engine.wheel.get(index));
-        return word.toString();
+        return engine.buildWord(selectedLetters);
     }
 
     private void touchLetter(int index) {
         if (index < 0 || index >= engine.wheel.size()) return;
         if (!selectedLetters.contains(index)) {
             selectedLetters.add(index);
-            wheelGesture = true;
+            PrimeGameUi.haptic(this, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
             currentWord.setText(selectedWord());
             wheelView.invalidate();
+            updateUi("WORD IN PROGRESS · " + selectedLetters.size() + " LETTERS");
         }
     }
 
@@ -414,7 +484,12 @@ public final class PrimeWordConnectGameView extends LinearLayout {
 
         LetterWheel(Context context) {
             super(context);
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            setFocusable(true);
+            setClickable(true);
+        }
+
+        private float tokenSize() {
+            return Math.min(PrimeGameUi.dp(getContext(), 50), getWidth() * .145f);
         }
 
         private void calculateCenters() {
@@ -450,6 +525,7 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                     if (i == 0) path.moveTo(point[0], point[1]);
                     else path.lineTo(point[0], point[1]);
                 }
+                if (pointerActive) path.lineTo(pointerX, pointerY);
                 paint.setColor(0xCC4AE2C1);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 6));
@@ -459,10 +535,14 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                 paint.setStyle(Paint.Style.FILL);
             }
 
-            float token = Math.min(PrimeGameUi.dp(getContext(), 42), getWidth() * .14f);
+            float token = tokenSize();
             for (int i = 0; i < centers.size(); i++) {
                 float x = centers.get(i)[0], y = centers.get(i)[1];
                 boolean selected = selectedLetters.contains(i);
+                if (selected) {
+                    paint.setColor(0x553EE7C4);
+                    canvas.drawCircle(x, y, token * .72f, paint);
+                }
                 rect.set(x - token / 2, y - token / 2, x + token / 2, y + token / 2);
                 paint.setColor(0x66202B42);
                 RectF shadow = new RectF(rect);
@@ -488,39 +568,126 @@ public final class PrimeWordConnectGameView extends LinearLayout {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
             paint.setTextSize(PrimeGameUi.dp(getContext(), 8));
-            canvas.drawText("SWIPE TO CONNECT", cx, cy + PrimeGameUi.dp(getContext(), 5), paint);
+            canvas.drawText("TAP LETTERS  ·  OR SWIPE TO CONNECT", cx,
+                    cy + PrimeGameUi.dp(getContext(), 5), paint);
         }
 
+        private float gestureStartX, gestureStartY, lastTouchX, lastTouchY;
+        private float pointerX, pointerY;
+        private int downLetter = -1;
+        private boolean pointerActive;
+
         private int hitLetter(float x, float y) {
-            float hit = PrimeGameUi.dp(getContext(), 27);
+            if (centers.size() != engine.wheel.size()) calculateCenters();
+            float hit = Math.max(PrimeGameUi.dp(getContext(), 30), tokenSize() * .62f);
+            int bestIndex = -1;
+            float bestDistance = hit * hit;
             for (int i = 0; i < centers.size(); i++) {
                 float dx = centers.get(i)[0] - x;
                 float dy = centers.get(i)[1] - y;
-                if (dx * dx + dy * dy <= hit * hit) return i;
+                float distance = dx * dx + dy * dy;
+                if (distance <= bestDistance) {
+                    bestDistance = distance;
+                    bestIndex = i;
+                }
             }
-            return -1;
+            return bestIndex;
+        }
+
+        private void addLettersAlongSegment(float x1, float y1, float x2, float y2) {
+            if (centers.size() != engine.wheel.size()) calculateCenters();
+            float dx = x2 - x1;
+            float dy = y2 - y1;
+            float lengthSquared = dx * dx + dy * dy;
+            if (lengthSquared < 1f) return;
+            float hit = Math.max(PrimeGameUi.dp(getContext(), 30), tokenSize() * .62f);
+            float hitSquared = hit * hit;
+            float[] progress = new float[centers.size()];
+            ArrayList<Integer> crossed = new ArrayList<>();
+            for (int i = 0; i < centers.size(); i++) {
+                if (selectedLetters.contains(i)) continue;
+                float[] point = centers.get(i);
+                float t = ((point[0] - x1) * dx + (point[1] - y1) * dy) / lengthSquared;
+                t = Math.max(0f, Math.min(1f, t));
+                float nearestX = x1 + t * dx;
+                float nearestY = y1 + t * dy;
+                float px = point[0] - nearestX;
+                float py = point[1] - nearestY;
+                if (px * px + py * py <= hitSquared) {
+                    progress[i] = t;
+                    crossed.add(i);
+                }
+            }
+            Collections.sort(crossed, (a, b) -> Float.compare(progress[a], progress[b]));
+            for (int index : crossed) touchLetter(index);
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (engine.isComplete()) return true;
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                selectedLetters.clear();
-                int index = hitLetter(event.getX(), event.getY());
-                if (index >= 0) {
-                    touchLetter(index);
-                    wheelGesture = true;
+            int action = event.getActionMasked();
+            float x = event.getX();
+            float y = event.getY();
+
+            if (action == MotionEvent.ACTION_DOWN) {
+                calculateCenters();
+                wheelGesture = true;
+                wheelSwipeGesture = false;
+                gestureStartX = lastTouchX = x;
+                gestureStartY = lastTouchY = y;
+                pointerX = x;
+                pointerY = y;
+                pointerActive = false;
+                downLetter = hitLetter(x, y);
+                if (downLetter >= 0) touchLetter(downLetter);
+                android.view.ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                invalidate();
+                return true;
+            }
+
+            if (action == MotionEvent.ACTION_MOVE && wheelGesture) {
+                float fromStartX = x - gestureStartX;
+                float fromStartY = y - gestureStartY;
+                float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!wheelSwipeGesture && fromStartX * fromStartX + fromStartY * fromStartY > slop * slop) {
+                    wheelSwipeGesture = true;
                 }
+                if (wheelSwipeGesture) {
+                    addLettersAlongSegment(lastTouchX, lastTouchY, x, y);
+                    pointerX = x;
+                    pointerY = y;
+                    pointerActive = true;
+                    invalidate();
+                }
+                lastTouchX = x;
+                lastTouchY = y;
                 return true;
             }
-            if (event.getAction() == MotionEvent.ACTION_MOVE && wheelGesture) {
-                int index = hitLetter(event.getX(), event.getY());
-                if (index >= 0) touchLetter(index);
-                return true;
-            }
-            if (event.getAction() == MotionEvent.ACTION_UP && wheelGesture) {
-                String value = selectedWord();
+
+            if (action == MotionEvent.ACTION_UP && wheelGesture) {
+                if (wheelSwipeGesture) addLettersAlongSegment(lastTouchX, lastTouchY, x, y);
+                boolean wasSwipe = wheelSwipeGesture;
                 wheelGesture = false;
-                acceptWord(value);
+                wheelSwipeGesture = false;
+                pointerActive = false;
+                android.view.ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+                if (wasSwipe) {
+                    acceptWord(selectedWord());
+                } else if (downLetter >= 0) {
+                    updateUi("LETTER ADDED · TAP MORE LETTERS, THEN SUBMIT");
+                }
+                invalidate();
+                return true;
+            }
+
+            if (action == MotionEvent.ACTION_CANCEL) {
+                wheelGesture = false;
+                wheelSwipeGesture = false;
+                pointerActive = false;
+                android.view.ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+                invalidate();
                 return true;
             }
             return true;

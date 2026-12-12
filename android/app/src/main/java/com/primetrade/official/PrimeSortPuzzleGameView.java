@@ -228,6 +228,7 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
     private final TextView levelValue, movesValue, bestValue, status, nextButton;
     private final TextView undoButton;
     private final TextView hintButton;
+    private ValueAnimator selectionAnimator;
     private int bestMoves;
     private int hintFrom = -1;
     private int hintTo = -1;
@@ -362,16 +363,17 @@ public final class PrimeSortPuzzleGameView extends LinearLayout {
     }
 
     private void animateSelection() {
+        if (selectionAnimator != null) selectionAnimator.cancel();
         float start = board.selectionLift;
         float target = engine.selected >= 0 ? 1f : 0f;
-        ValueAnimator animator = ValueAnimator.ofFloat(start, target);
-        animator.setDuration(170L);
-        animator.setInterpolator(new DecelerateInterpolator());
-        animator.addUpdateListener(value -> {
+        selectionAnimator = ValueAnimator.ofFloat(start, target);
+        selectionAnimator.setDuration(155L);
+        selectionAnimator.setInterpolator(new DecelerateInterpolator());
+        selectionAnimator.addUpdateListener(value -> {
             board.selectionLift = (float) value.getAnimatedValue();
             board.invalidate();
         });
-        animator.start();
+        selectionAnimator.start();
     }
 
     private void tapTube(int tube) {
