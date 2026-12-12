@@ -43,7 +43,7 @@ public final class PrimeMiniGamesSmokeTest {
                 PrimeWordConnectGameView words = new PrimeWordConnectGameView(activity);
                 activity.setContentView(words);
                 View wheel = findByDescription(words,
-                        "Letter wheel. Swipe across letters to spell a word, then lift your finger to submit.");
+                        "Letter buttons. Tap letters one by one, then press Submit Word. Or swipe across letters to submit a word.");
                 assertNotNull("Word Connect letter wheel should render", wheel);
             });
             scenario.onActivity(activity -> activity.setContentView(new View(activity)));
