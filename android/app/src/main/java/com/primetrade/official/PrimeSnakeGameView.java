@@ -691,7 +691,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
     /** Keeps the playfield square while scaling it to the phone's usable width and height. */
     static int calculateBoardSizeDp(int widthDp, int heightDp) {
         int safeWidth = Math.max(150, widthDp - 30);
-        int safeHeight = Math.max(150, Math.min(326, heightDp - 372));
+        // Keep the complete LCD and the three D-pad rows inside the usable portrait viewport.
+        // The app bar, sync strip and bottom navigation are hidden while the game is active.
+        int safeHeight = Math.max(150, Math.min(326, heightDp - 450));
         return Math.min(safeWidth, safeHeight);
     }
 
