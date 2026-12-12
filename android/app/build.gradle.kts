@@ -25,9 +25,9 @@ android {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        // Includes the responsive Prime Snake playfield and compact mobile controls.
-        versionCode = 55
-        versionName = "1.6.5"
+        // Adds verified one-tap APK handoff to Android's package installer.
+        versionCode = 56
+        versionName = "1.6.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")

@@ -18,6 +18,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -60,6 +61,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.FragmentActivity;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
@@ -92,6 +94,8 @@ public class MainActivity extends FragmentActivity {
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
     private static final int FINANCIAL_DOCUMENT_REQUEST=4302;
     private static final int PROFILE_PHOTO_REQUEST=4303;
+    private static final int APP_UPDATE_INSTALL_PERMISSION_REQUEST=4304;
+    private static final int APP_UPDATE_INSTALL_REQUEST=4305;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -123,6 +127,9 @@ public class MainActivity extends FragmentActivity {
     private long appUpdateDownloadId=-1L;
     private DownloadManager appDownloadManager;
     private BroadcastReceiver appUpdateReceiver;
+    private File verifiedUpdateApk;
+    private long pendingUpdateVersionCode=0L;
+    private String pendingUpdateVersionName="";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -1310,6 +1317,32 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==APP_UPDATE_INSTALL_PERMISSION_REQUEST){
+            if(Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls()){
+                openVerifiedAppUpdateInstaller();
+            }else{
+                updateInstallStatus("Install permission was not enabled. The verified update is still on this phone; allow installs for PRIME TRADE and try again.");
+                Toast.makeText(this,"Allow PRIME TRADE to install updates, then return here.",Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if(requestCode==APP_UPDATE_INSTALL_REQUEST){
+            boolean installed=false;
+            try{
+                PackageInfo current=getPackageManager().getPackageInfo(getPackageName(),0);
+                long currentCode=Build.VERSION.SDK_INT>=28?current.getLongVersionCode():current.versionCode;
+                installed=pendingUpdateVersionCode>0L&&currentCode>=pendingUpdateVersionCode;
+            }catch(Exception ignored){}
+            if(installed){
+                updateInstallStatus("PRIME TRADE "+pendingUpdateVersionName+" installed successfully.");
+                Toast.makeText(this,"PRIME TRADE updated successfully.",Toast.LENGTH_LONG).show();
+                verifiedUpdateApk=null;
+            }else{
+                updateInstallStatus("The update was not installed. Your verified download is still available; tap Install update to try again.");
+                Toast.makeText(this,"Update installation was not completed. You can retry from Check Update.",Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if(requestCode==PROFILE_PHOTO_REQUEST){
             NativeWorkspaceView.ProfilePhotoCallback callback=pendingProfilePhotoCallback;
             pendingProfilePhotoCallback=null;
@@ -1476,10 +1509,10 @@ public class MainActivity extends FragmentActivity {
             }
             appUpdateDownloadRunning=false;
             appUpdateDownloadId=-1L;
-            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
-                    "Update "+latestAppUpdate.versionName+" downloaded and verified. Tap its Android notification to install.",
-                    latestAppUpdate.versionName,latestAppUpdate.releaseNotes,true);
-            Toast.makeText(this,"PRIME TRADE update downloaded and verified. Tap the Android Downloads notification to install it; Android will ask for your final confirmation.",Toast.LENGTH_LONG).show();
+            verifiedUpdateApk=apk;
+            pendingUpdateVersionCode=newCode;
+            pendingUpdateVersionName=latestAppUpdate.versionName;
+            openVerifiedAppUpdateInstaller();
         }catch(Exception error){
             if(appDownloadManager!=null&&downloadId>0)appDownloadManager.remove(downloadId);
             appUpdateDownloadRunning=false;
@@ -1490,6 +1523,41 @@ public class MainActivity extends FragmentActivity {
                     latestAppUpdate==null?"":latestAppUpdate.versionName,
                     latestAppUpdate==null?"":latestAppUpdate.releaseNotes,false);
             Toast.makeText(this,"PRIME TRADE update download was rejected: "+message,Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openVerifiedAppUpdateInstaller(){
+        try{
+            if(verifiedUpdateApk==null||!verifiedUpdateApk.isFile()||verifiedUpdateApk.length()<1024){
+                throw new IllegalStateException("The verified update APK is no longer available. Download it again.");
+            }
+            if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+                updateInstallStatus("Download verified. Allow PRIME TRADE to install apps once; the installer will open when you return.");
+                Intent permission=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:"+getPackageName()));
+                startActivityForResult(permission,APP_UPDATE_INSTALL_PERMISSION_REQUEST);
+                return;
+            }
+            Uri apkUri=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",verifiedUpdateApk);
+            Intent install=new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            install.setDataAndType(apkUri,"application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            install.putExtra(Intent.EXTRA_RETURN_RESULT,true);
+            updateInstallStatus("Download and security checks passed. Android installer opened; confirm Install to finish the update.");
+            startActivityForResult(install,APP_UPDATE_INSTALL_REQUEST);
+        }catch(Exception error){
+            String message=error.getMessage()==null?"unknown error":error.getMessage();
+            updateInstallStatus("The update was verified, but Android could not open the installer: "+message);
+            Toast.makeText(this,"Could not open Android installer: "+message,Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updateInstallStatus(String message){
+        if(nativeWorkspace!=null){
+            nativeWorkspace.setAppUpdateInfo(message,
+                    pendingUpdateVersionName,
+                    latestAppUpdate==null?"":latestAppUpdate.releaseNotes,
+                    latestAppUpdate!=null&&latestAppUpdate.available);
         }
     }
 
