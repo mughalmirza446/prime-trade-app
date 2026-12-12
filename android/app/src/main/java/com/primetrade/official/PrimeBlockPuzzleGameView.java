@@ -525,18 +525,6 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
             setFocusable(true);
         }
 
-        private ValueAnimator ambientAnimator;
-
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
-            super.onDetachedFromWindow();
-        }
-
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float phase = PrimeArcadeCanvas.phase();
