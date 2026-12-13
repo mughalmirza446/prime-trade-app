@@ -1586,6 +1586,36 @@ public class MainActivity extends FragmentActivity {
         return intent.optString("hint","");
     }
 
+    public void captureOfflineBusinessActionLocation(String dataType,JSONObject body,NativeWorkspaceView.RemoteCallback callback){
+        if(callback==null)return;
+        JSONObject intent=nativeBusinessActionIntent("/api/data?type="+Uri.encode(String.valueOf(dataType||"")),"POST",body);
+        if(intent==null){
+            callback.complete(null,"This offline action does not have a location-audit rule yet. It was not saved.");
+            return;
+        }
+        captureOneShotActionLocation((fix,error)->{
+            if(error!=null||fix==null){
+                callback.complete(null,error==null?"A fresh location is required before saving this business action.":error);
+                return;
+            }
+            try{
+                JSONObject audit=new JSONObject(intent.toString());
+                audit.put("event_id",UUID.randomUUID().toString());
+                audit.put("entity_id",intent.optString("hint",""));
+                audit.remove("hint");
+                audit.put("latitude",fix.optDouble("latitude"));
+                audit.put("longitude",fix.optDouble("longitude"));
+                audit.put("accuracy_m",fix.optDouble("accuracy_m"));
+                audit.put("captured_at",fix.optString("captured_at"));
+                audit.put("device_label",fix.optString("device_label","Android"));
+                audit.put("app_platform","Android APK");
+                callback.complete(audit,null);
+            }catch(Exception buildError){
+                callback.complete(null,"The location audit record could not be prepared. The business action was not saved.");
+            }
+        });
+    }
+
     private void nativeApiRequest(String path,String method,JSONObject body,NativeWorkspaceView.RemoteCallback callback){
         JSONObject credentials=AuthVault.read(this);
         if(credentials==null){callback.complete(null,"Please sign in again to use PRIME TRADE.");return;}
