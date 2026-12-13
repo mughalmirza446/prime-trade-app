@@ -661,13 +661,16 @@ public final class PrimeChessGameView extends LinearLayout {
         LinearLayout controls=new LinearLayout(context);
         controls.setOrientation(HORIZONTAL);
         TextView undo=PrimeGameUi.button(context,"↶  UNDO",0xFFEDF4FA,0xFF14344C,()->{
-            if(engine.undo()){selectedRow=selectedCol=-1;updateUi("LAST MOVE RESTORED");}
-            else updateUi("NO MOVE TO UNDO");
+            cancelComputerMove();
+            boolean undone=engine.undo();
+            if(undone&&computerMode&&!engine.isWhiteToMove()&&engine.canUndo())engine.undo();
+            selectedRow=selectedCol=-1;
+            updateUi(undone?"LAST TURN RESTORED":"NO MOVE TO UNDO");
             boardView.invalidate();
         });
         TextView flip=PrimeGameUi.button(context,"⇄  FLIP SEATS",0xFF2D6480,Color.WHITE,()->{
-            yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));boardView.invalidate();
-            updateUi("BOARD VIEW ROTATED 180°");
+            animateCameraRotation(180f);
+            updateUi("BOARD VIEW ROTATING · NORMAL SPEED");
         });
         TextView restart=PrimeGameUi.button(context,"⟲  NEW MATCH",0xFFFFD477,0xFF4A3411,()->confirmRestart());
         addControl(controls,undo);addControl(controls,flip);addControl(controls,restart);
@@ -900,8 +903,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 .setNegativeButton("KEEP MATCH",null)
                 .setPositiveButton("NEW MATCH",(dialog,which)->{
                     Runnable start = () -> {
-                        engine.reset();selectedRow=selectedCol=-1;
-                        updateUi("NEW MATCH · WHITE TO MOVE");boardView.invalidate();
+                        startNewMatch("NEW MATCH · LEVEL "+String.format(java.util.Locale.US,"%02d",chessLevel)+" · WHITE TO MOVE");
                     };
                     if (engine.isFinished() && context instanceof Activity
                             && PrimeTradeAds.showGameInterstitial((Activity) context, start)) return;
@@ -911,6 +913,7 @@ public final class PrimeChessGameView extends LinearLayout {
 
     private void onSquareTap(int row,int col){
         if(engine.isFinished()){updateUi(engine.result());return;}
+        if(!isHumanTurn()){updateUi("COMPUTER IS THINKING · PLEASE WAIT");return;}
         char piece=engine.pieceAt(row,col);
         if(selectedRow<0){
             if(piece==0||Character.isUpperCase(piece)!=engine.isWhiteToMove()){
@@ -956,20 +959,18 @@ public final class PrimeChessGameView extends LinearLayout {
     }
 
     private void completeMove(int fromRow,int fromCol,int toRow,int toCol,char promotion){
+        if(computerThinking)return;
         boolean moved=engine.move(fromRow,fromCol,toRow,toCol,promotion);
         if(moved){
             PrimeGameUi.haptic(this,android.view.HapticFeedbackConstants.CONFIRM);
-            if(autoFlip){yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));}
-            boardView.invalidate();updateUi(engine.result().isEmpty()
-                    ?(engine.isWhiteToMove()?"BLACK MOVED · WHITE TO PLAY":"WHITE MOVED · BLACK TO PLAY")
-                    :engine.result());
+            afterHumanMove();
         }else{
             boardView.invalidate();updateUi("ILLEGAL MOVE · CHOOSE A HIGHLIGHTED SQUARE");
         }
     }
 
     private void updateUi(String message){
-        turnText.setText(engine.isFinished()?"DONE":(engine.isWhiteToMove()?"WHITE":"BLACK"));
+        turnText.setText(engine.isFinished()?"DONE":computerThinking?"AI":(engine.isWhiteToMove()?"WHITE":computerMode?"AI":"BLACK"));
         View countView=findViewWithTag("move_count");
         if(countView instanceof TextView)((TextView)countView).setText(String.format(java.util.Locale.US,"%02d",engine.moveCount()));
         String status=engine.isKingInCheck(engine.isWhiteToMove())&&!engine.isFinished()
@@ -1281,6 +1282,7 @@ public final class PrimeChessGameView extends LinearLayout {
             if(action==MotionEvent.ACTION_POINTER_DOWN){moved=true;return true;}
             if(event.getPointerCount()>1)return true;
             if(action==MotionEvent.ACTION_DOWN){
+                if(cameraAnimator!=null)cameraAnimator.cancel();
                 downX=lastX=event.getX();downY=lastY=event.getY();
                 downYaw=yaw;downPitch=pitch;moved=false;
                 int[] sq=hitSquare(downX,downY);
@@ -1293,8 +1295,8 @@ public final class PrimeChessGameView extends LinearLayout {
                 float slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 if(Math.abs(dx)>slop||Math.abs(dy)>slop)moved=true;
                 if(moved){
-                    yaw=(downYaw+dx*.72f)%360f;if(yaw<0)yaw+=360f;
-                    pitch=Math.max(18f,Math.min(59f,downPitch-dy*.28f));
+                    yaw=(downYaw+dx*.24f)%360f;if(yaw<0)yaw+=360f;
+                    pitch=Math.max(18f,Math.min(59f,downPitch-dy*.16f));
                     rotationControl.setProgress(Math.round(yaw));
                     invalidate();
                 }
@@ -1305,12 +1307,10 @@ public final class PrimeChessGameView extends LinearLayout {
                 float distance=(float)Math.hypot(event.getX()-downX,event.getY()-downY);
                 if(moved&&downRow>=0&&distance>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()*2){
                     int[] end=hitSquare(event.getX(),event.getY());
-                    if(end!=null&&engine.pieceAt(downRow,downCol)!=0
+                    if(end!=null&&isHumanTurn()&&engine.pieceAt(downRow,downCol)!=0
                             &&Character.isUpperCase(engine.pieceAt(downRow,downCol))==engine.isWhiteToMove()
                             &&engine.move(downRow,downCol,end[0],end[1])){
-                        selectedRow=selectedCol=-1;
-                        if(autoFlip){yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));}
-                        updateUi(engine.result().isEmpty()?"MOVE MADE · "+engine.turnLabel():engine.result());
+                        afterHumanMove();
                         invalidate();
                         return true;
                     }
