@@ -104,6 +104,12 @@ public final class NativeWorkspaceNavigationSmokeTest {
                 InstrumentationRegistry.getInstrumentation().getTargetContext();
         AuthVault.clear(context);
 
+        // The viewport assertions do not depend on animated polish. Disable decorative
+        // arcade motion and haptics in this instrumentation process to keep the emulator
+        // graphics/memory budget stable while several game pages are measured.
+        context.getSharedPreferences("pt_global_preferences", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("reduced_motion", true).putBoolean("haptics_enabled", false).apply();
+
         Intent launch = new Intent(context, MainActivity.class);
         launch.putExtra("pt_test_skip_startup_lock", true);
         launch.putExtra("pt_test_skip_ads", true);
