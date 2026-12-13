@@ -533,13 +533,27 @@ public final class PrimeChessGameView extends LinearLayout {
     private final SeekBar rotationControl, zoomControl;
     private final PrimeGameViewport.Tracker viewportTracker;
     private boolean autoFlip;
+    private boolean computerMode=true;
+    private boolean computerThinking=false;
+    private boolean suppressLevelSelection=false;
+    private int chessLevel=1;
+    private int highestUnlockedLevel=1;
     private int selectedRow=-1,selectedCol=-1;
     private char promotionChoice='Q';
     private float yaw=35f;
+    private TextView rankText,modeButton;
+    private Spinner levelSpinner;
+    private ValueAnimator cameraAnimator;
+    private ExecutorService aiExecutor;
+    private Future<?> aiFuture;
+    private long computerGeneration=0L;
 
     public PrimeChessGameView(Context context){
         super(context);
         this.context=context;
+        android.content.SharedPreferences chessPreferences=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
+        highestUnlockedLevel=Math.max(1,Math.min(35,chessPreferences.getInt("ai_highest_unlocked",1)));
+        chessLevel=Math.max(1,Math.min(highestUnlockedLevel,chessPreferences.getInt("ai_selected_level",1)));
         setOrientation(VERTICAL);
         setPadding(PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,7),
                 PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,12));
@@ -563,6 +577,28 @@ public final class PrimeChessGameView extends LinearLayout {
         LayoutParams subLp=new LayoutParams(-1,-2);subLp.topMargin=PrimeGameUi.dp(context,4);copy.addView(subtitle,subLp);
         hero.addView(copy,new LayoutParams(0,-2,1));
         addView(hero,new LayoutParams(-1,-2));
+
+        LinearLayout levelPanel=PrimeGameUi.panel(context,0xFF1B3853,0xFF0B1C30,0x9973D6E5,14);
+        levelPanel.setOrientation(VERTICAL);
+        levelPanel.setPadding(PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8),
+                PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8));
+        LinearLayout levelRow=new LinearLayout(context);
+        levelRow.setOrientation(HORIZONTAL);
+        levelRow.setGravity(Gravity.CENTER_VERTICAL);
+        rankText=PrimeGameUi.text(context,"LEVEL 01  ·  STARTER",10,LIGHT_GOLD,true);
+        levelRow.addView(rankText,new LayoutParams(0,PrimeGameUi.dp(context,40),1));
+        levelSpinner=new Spinner(context);
+        levelSpinner.setContentDescription("Select one of the unlocked numbered chess levels");
+        levelSpinner.setBackground(PrimeGameUi.solid(context,0xFF102A42,0x9979DCE9,10));
+        levelRow.addView(levelSpinner,new LayoutParams(PrimeGameUi.dp(context,154),PrimeGameUi.dp(context,42)));
+        levelPanel.addView(levelRow);
+        modeButton=PrimeGameUi.button(context,"COMPUTER OPPONENT  ·  ON",
+                0xFF2C756F,Color.WHITE,()->toggleComputerMode());
+        LayoutParams modeLp=new LayoutParams(-1,PrimeGameUi.dp(context,38));
+        modeLp.topMargin=PrimeGameUi.dp(context,5);
+        levelPanel.addView(modeButton,modeLp);
+        addView(levelPanel,new LayoutParams(-1,-2));
+        populateLevelSpinner();
 
         LinearLayout stats=new LinearLayout(context);
         stats.setOrientation(HORIZONTAL);
