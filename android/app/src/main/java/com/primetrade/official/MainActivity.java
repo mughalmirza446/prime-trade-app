@@ -487,6 +487,12 @@ public class MainActivity extends FragmentActivity {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
         if(requestCode==LOCATION_PERMISSION_REQUEST){
             finishPendingLocationPermission(hasLocationPermission());
+        }else if(requestCode==ACTION_LOCATION_PERMISSION_REQUEST){
+            ActionLocationCallback callback=pendingActionLocationPermissionCallback;
+            pendingActionLocationPermissionCallback=null;
+            if(callback==null)return;
+            if(hasLocationPermission())captureOneShotActionLocation(callback);
+            else callback.complete(null,"Location permission is required before saving this business action. Allow it and try again.");
         }
     }
 
@@ -1385,6 +1391,8 @@ public class MainActivity extends FragmentActivity {
                 }else{
                     manager.requestSingleUpdate(provider,new LocationListener(){
                         @Override public void onLocationChanged(Location location){accept(location);}
+                        @Override public void onStatusChanged(String provider,int status,Bundle extras){}
+                        @Override public void onProviderEnabled(String provider){}
                         @Override public void onProviderDisabled(String provider){requestNext();}
                     },Looper.getMainLooper());
                 }
