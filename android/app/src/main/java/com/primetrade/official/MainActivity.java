@@ -1915,11 +1915,9 @@ public class MainActivity extends FragmentActivity {
                 staffCache.put("profile",data.optJSONObject("staff"));
                 cacheStaffProfile(staffCache);
                 CookieManager.getInstance().flush();
-                if(!gameOnly)SyncWork.schedulePeriodic(MainActivity.this);
                 runOnUiThread(()->{
                     Toast.makeText(MainActivity.this,"Secure native sign-in successful.",Toast.LENGTH_SHORT).show();
-                    showNativeWorkspace();
-                    if(!gameOnly)syncNow();
+                    showNativeWorkspace(); // Starts attendance and business sync only after the verified location flag is set.
                 });
             }catch(Exception e){
                 android.util.Log.e("PRIME TRADE","Native sign-in could not be saved",e);
