@@ -5078,12 +5078,12 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         Toast.makeText(activity,"Checking one-time location before saving…",Toast.LENGTH_SHORT).show();
         ((MainActivity)activity).captureOfflineBusinessActionLocation(dataType,body,(audit,error)->{
-            if(error!=null||audit==null){
-                Toast.makeText(activity,"Record was not saved: "+(error==null?"A fresh location is required.":error),Toast.LENGTH_LONG).show();
+            if(error!=null){
+                Toast.makeText(activity,"The optional location check could not be completed: "+error,Toast.LENGTH_LONG).show();
                 return;
             }
             try{
-                jsonPut(body,"_pt_location_audit",audit);
+                if(audit!=null)jsonPut(body,"_pt_location_audit",audit);
                 store.enqueue(type,dataType,localId,body,row);
                 Toast.makeText(activity,offlineSavedMessage(dataType),Toast.LENGTH_LONG).show();
                 syncAction.run();
