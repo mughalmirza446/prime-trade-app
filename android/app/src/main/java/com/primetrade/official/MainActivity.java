@@ -402,8 +402,112 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private String gameCodeForSection(String value){
+        if(value==null)return "";
+        switch(value){
+            case "game_snake":return "prime_snake";
+            case "game_block":return "block_puzzle";
+            case "game_sort":return "sort_puzzle";
+            case "game_word":return "word_connect";
+            case "game_chess":return "chess_360";
+            default:return "";
+        }
+    }
+
+    private String gameTitleForCode(String code){
+        switch(code){
+            case "prime_snake":return "PRIME SNAKE";
+            case "block_puzzle":return "BLOCK PUZZLE";
+            case "sort_puzzle":return "SORT PUZZLE";
+            case "word_connect":return "WORD CONNECT";
+            case "chess_360":return "CHESS 360";
+            default:return "Game Zone";
+        }
+    }
+
+    private void postGameZoneActivity(String action,String gameCode,String gameTitle,String label,Runnable after){
+        if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||!internet()){
+            if(after!=null)after.run();
+            return;
+        }
+        JSONObject body=new JSONObject();
+        try{
+            body.put("action",action);
+            body.put("session_id",gameZoneAuditSessionId());
+            body.put("event_id",UUID.randomUUID().toString());
+            body.put("device_label",Build.MANUFACTURER+" "+Build.MODEL);
+            body.put("app_platform","Android APK");
+            if(gameCode!=null&&!gameCode.isEmpty())body.put("game_code",gameCode);
+            if(gameTitle!=null&&!gameTitle.isEmpty())body.put("game_title",gameTitle);
+            if(label!=null&&!label.isEmpty())body.put("label",label);
+        }catch(Exception ignored){}
+        nativeApiRequest("/api/game-zone-activity","POST",body,(data,error)->{
+            if(error!=null)android.util.Log.w("PRIME TRADE","Game Zone activity timestamp could not be synced: "+error);
+            if(after!=null)after.run();
+        });
+    }
+
+    private void startGameZoneSession(){
+        if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||!nativeMode||!internet())return;
+        if(!gameZoneSessionStarted){
+            gameZoneSessionStarted=true;
+            postGameZoneActivity("start",null,null,"Game Zone app opened / signed in",null);
+        }else{
+            postGameZoneActivity("heartbeat",null,null,"Game Zone foreground heartbeat",null);
+        }
+        if(gameZoneHeartbeat!=null)presenceHandler.removeCallbacks(gameZoneHeartbeat);
+        gameZoneHeartbeat=new Runnable(){
+            @Override public void run(){
+                if(!nativeMode||!locationVerifiedThisLaunch||!AuthVault.hasCredentials(MainActivity.this))return;
+                postGameZoneActivity("heartbeat",null,null,"Game Zone session active",null);
+                presenceHandler.postDelayed(this,45000L);
+            }
+        };
+        presenceHandler.postDelayed(gameZoneHeartbeat,45000L);
+    }
+
+    private void stopGameZoneHeartbeat(){
+        if(gameZoneHeartbeat!=null)presenceHandler.removeCallbacks(gameZoneHeartbeat);
+        gameZoneHeartbeat=null;
+    }
+
+    private void trackGameZoneSection(String section){
+        String next=gameCodeForSection(section);
+        boolean gameArea="game".equals(section)||(section!=null&&section.startsWith("game_"));
+        if(!gameArea){next="";}
+        if(gameArea&&locationVerifiedThisLaunch)startGameZoneSession();
+        if(next.equals(lastAuditedGameCode))return;
+        if(!lastAuditedGameCode.isEmpty()){
+            String oldCode=lastAuditedGameCode;
+            postGameZoneActivity("game_close",oldCode,gameTitleForCode(oldCode),"Closed "+gameTitleForCode(oldCode),null);
+        }
+        lastAuditedGameCode=next;
+        if(!next.isEmpty()&&locationVerifiedThisLaunch){
+            String title=gameTitleForCode(next);
+            postGameZoneActivity("game_open",next,title,"Opened "+title,null);
+        }
+    }
+
+    private void closeGameZoneSession(Runnable after){
+        stopGameZoneHeartbeat();
+        if(gameZoneSessionStarted&&locationVerifiedThisLaunch){
+            gameZoneSessionStarted=false;
+            postGameZoneActivity("logout",null,null,"Signed out / closed Game Zone app",()->{
+                gameZoneSessionId=null;
+                lastAuditedGameCode="";
+                if(after!=null)after.run();
+            });
+        }else{
+            gameZoneSessionStarted=false;
+            gameZoneSessionId=null;
+            lastAuditedGameCode="";
+            if(after!=null)after.run();
+        }
+    }
+
     private void onNativeSectionChanged(String nextSection){
         nativeSection=nextSection==null||nextSection.trim().isEmpty()?"dashboard":nextSection;
+        trackGameZoneSection(nativeSection);
         boolean gameActive = ("game".equals(nativeSection) || nativeSection.startsWith("game_")) && !locked;
         PrimeTradeAds.setGameSectionActive(gameActive);
         if (gameActive) PrimeTradeAds.refreshConsentAndPrepare(this);
@@ -921,6 +1025,7 @@ public class MainActivity extends FragmentActivity {
         if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||nativeWorkspace==null)return;
         if(nativeWorkspace.isGamingOnly()){
             stopNativePresenceHeartbeat();
+            startGameZoneSession();
             return;
         }
         startNativePresenceHeartbeat();
@@ -945,8 +1050,10 @@ public class MainActivity extends FragmentActivity {
             nativeWorkspace.updateStatus();
         }
         boolean gameOnly=nativeWorkspace!=null&&nativeWorkspace.isGamingOnly();
-        if(gameOnly)stopNativePresenceHeartbeat();
-        else if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
+        if(gameOnly){
+            stopNativePresenceHeartbeat();
+            if(locationVerifiedThisLaunch)startGameZoneSession();
+        }else if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
         checkForAppUpdate(false);
         if(gameOnly)requestGameNotificationPermissionIfNeeded();
     }
