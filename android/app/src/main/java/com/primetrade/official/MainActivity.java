@@ -1,5 +1,6 @@
 package com.primetrade.official;
 
+import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.Manifest;
 import android.os.Build;
@@ -1496,6 +1497,8 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    // Permission is gated by PT_PLAY_STORE_DISTRIBUTION and hasLocationPermission() before construction.
+    @SuppressLint("MissingPermission")
     private final class OneShotActionLocation{
         private final ActionLocationCallback callback;
         private final LocationManager manager;
