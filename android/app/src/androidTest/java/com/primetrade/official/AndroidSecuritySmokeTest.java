@@ -195,6 +195,8 @@ public final class AndroidSecuritySmokeTest {
         String[] requested = info.requestedPermissions == null ? new String[0] : info.requestedPermissions;
         for (String forbidden : new String[]{
                 android.Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.REQUEST_INSTALL_PACKAGES,
                 android.Manifest.permission.CAMERA,
                 android.Manifest.permission.READ_CONTACTS,
                 android.Manifest.permission.WRITE_CONTACTS,
@@ -212,17 +214,18 @@ public final class AndroidSecuritySmokeTest {
         }
         assertTrue("Internet permission is required",
                 contains(requested, android.Manifest.permission.INTERNET));
-        assertTrue("One-shot GPS verification requires precise location permission",
-                contains(requested, android.Manifest.permission.ACCESS_FINE_LOCATION));
-        assertTrue("One-shot GPS verification requires approximate location fallback",
+        assertTrue("Optional approximate foreground location must be available for user-approved actions",
                 contains(requested, android.Manifest.permission.ACCESS_COARSE_LOCATION));
+        assertFalse("Precise location must not be requested",
+                contains(requested, android.Manifest.permission.ACCESS_FINE_LOCATION));
+        assertFalse("No distribution may request package installation permission",
+                contains(requested, android.Manifest.permission.REQUEST_INSTALL_PACKAGES));
         assertFalse("Background location must never be requested",
                 contains(requested, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION));
         assertTrue("Biometric permission is required",
                 contains(requested, android.Manifest.permission.USE_BIOMETRIC));
         boolean sideloadDistribution = BuildConfig.FLAVOR.startsWith("sideload");
-        assertEquals("Only the GitHub sideload build may request user-approved APK installation",
-                sideloadDistribution,
+        assertFalse("Sideload and Play Store builds must not request unknown-source install privilege",
                 contains(requested, android.Manifest.permission.REQUEST_INSTALL_PACKAGES));
         assertFalse("Plain HTTP must remain blocked by network policy",
                 NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(

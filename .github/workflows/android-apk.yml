@@ -242,16 +242,17 @@ jobs:
             fi
             case "$APK" in
               */sideload/*)
-                grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE" || { echo "::error::Sideload APK is missing user-approved update installer permission."; exit 1; }
+                if grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE"; then echo "::error::Sideload APK must not request package-install privilege."; exit 1; fi
                 ;;
               *)
                 if grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE"; then echo "::error::Google Play APK must not request direct APK installation permission."; exit 1; fi
                 ;;
             esac
             grep -q "android.permission.INTERNET" "$PERMISSIONS_FILE"
-            grep -q "android.permission.ACCESS_FINE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL is missing one-shot GPS precise location permission."; exit 1; }
-            grep -q "android.permission.ACCESS_COARSE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL is missing one-shot GPS approximate location permission."; exit 1; }
+            grep -q "android.permission.ACCESS_COARSE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL is missing optional approximate foreground location support."; exit 1; }
+            ! grep -q "android.permission.ACCESS_FINE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request precise location."; exit 1; }
             ! grep -q "android.permission.ACCESS_BACKGROUND_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request background location."; exit 1; }
+            ! grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request package installation privilege."; exit 1; }
             grep -q "android.permission.USE_BIOMETRIC" "$PERMISSIONS_FILE"
             grep -q "android.permission.ACCESS_NETWORK_STATE" "$PERMISSIONS_FILE"
             $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$APK" | tee "$BADGING_FILE"

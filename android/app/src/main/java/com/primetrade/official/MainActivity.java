@@ -4,7 +4,6 @@ import android.app.Dialog;
 import android.Manifest;
 import android.os.Build;
 import android.content.pm.PackageManager;
-import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
@@ -101,8 +100,6 @@ public class MainActivity extends FragmentActivity {
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
     private static final int FINANCIAL_DOCUMENT_REQUEST=4302;
     private static final int PROFILE_PHOTO_REQUEST=4303;
-    private static final int APP_UPDATE_INSTALL_PERMISSION_REQUEST=4304;
-    private static final int APP_UPDATE_INSTALL_REQUEST=4305;
     private static final int LOCATION_PERMISSION_REQUEST=4306;
     private static final int ACTION_LOCATION_PERMISSION_REQUEST=4307;
     
@@ -146,14 +143,7 @@ public class MainActivity extends FragmentActivity {
     private boolean appUpdateCheckRunning=false;
     private boolean appUpdateCheckForce=false;
     private boolean appUpdateForceCheckPending=false;
-    private boolean appUpdateDownloadRunning=false;
     private boolean pausedForInterstitial=false;
-    private long appUpdateDownloadId=-1L;
-    private DownloadManager appDownloadManager;
-    private BroadcastReceiver appUpdateReceiver;
-    private File verifiedUpdateApk;
-    private long pendingUpdateVersionCode=0L;
-    private String pendingUpdateVersionName="";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -251,7 +241,6 @@ public class MainActivity extends FragmentActivity {
         root.addView(appFrame,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         uiReady=true;
-        registerAppUpdateReceiver();
 
         securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         if(AuthVault.hasCredentials(this)){
@@ -594,8 +583,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private boolean hasLocationPermission(){
-        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
-                ||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
     }
 
     private void finishPendingLocationPermission(boolean granted){
@@ -604,7 +592,7 @@ public class MainActivity extends FragmentActivity {
         pendingLocationCallback=null;
         pendingLocationOrigin="";
         if(callback!=null)callback.invoke(origin,granted,false);
-        if(!granted)Toast.makeText(this,"Allow location access to complete PRIME TRADE sign-in or fingerprint verification.",Toast.LENGTH_LONG).show();
+        // Location is optional. A denial must never block sign-in, unlock or ordinary records.
     }
 
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
@@ -616,7 +604,7 @@ public class MainActivity extends FragmentActivity {
             pendingActionLocationPermissionCallback=null;
             if(callback==null)return;
             if(hasLocationPermission())captureOneShotActionLocation(callback);
-            else callback.complete(null,"Location permission is required before saving this business action. Allow it and try again.");
+            else callback.complete(null,null); // Continue saving the business record without a GPS stamp.
         }
     }
 
@@ -701,10 +689,10 @@ public class MainActivity extends FragmentActivity {
                 pendingLocationCallback=callback;
                 pendingLocationOrigin=origin;
                 new AlertDialog.Builder(MainActivity.this)
-                    .setTitle("One-time device location")
-                    .setMessage("PRIME TRADE uses your location once when you sign in and after each fingerprint / device-lock re-verification. The point and time are saved for the Owner security map. No background or continuous GPS tracking is used. You can turn Location Services off after verification; the next check needs a fresh location.")
-                    .setPositiveButton("Continue",(dialog,which)->requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION_REQUEST))
-                    .setNegativeButton("Cancel",(dialog,which)->finishPendingLocationPermission(false))
+                    .setTitle("Optional approximate location")
+                    .setMessage("Allow approximate location only for this sign-in or device-unlock security record. PRIME TRADE does not use precise or background GPS. Choose Not now to continue without adding a location stamp.")
+                    .setPositiveButton("Allow approximate location",(dialog,which)->requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION_REQUEST))
+                    .setNegativeButton("Not now",(dialog,which)->finishPendingLocationPermission(false))
                     .setOnCancelListener(dialog->finishPendingLocationPermission(false))
                     .show();
             }
@@ -1465,19 +1453,33 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void captureOneShotActionLocation(ActionLocationCallback callback){
+        if(callback==null)return;
         if(!hasLocationPermission()){
             if(pendingActionLocationPermissionCallback!=null){
-                callback.complete(null,"A location permission request is already open. Finish it before saving this action.");
+                callback.complete(null,null);
                 return;
             }
             pendingActionLocationPermissionCallback=callback;
-            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},ACTION_LOCATION_PERMISSION_REQUEST);
+            new AlertDialog.Builder(this)
+                    .setTitle("Add approximate location?")
+                    .setMessage("PRIME TRADE can attach one approximate location stamp to this action for the Owner's activity audit. This is optional. Your record will still save when you choose Not now.")
+                    .setPositiveButton("Allow location",(dialog,which)->requestPermissions(
+                            new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},ACTION_LOCATION_PERMISSION_REQUEST))
+                    .setNegativeButton("Not now",(dialog,which)->{
+                        pendingActionLocationPermissionCallback=null;
+                        callback.complete(null,null);
+                    })
+                    .setOnCancelListener(dialog->{
+                        pendingActionLocationPermissionCallback=null;
+                        callback.complete(null,null);
+                    })
+                    .show();
             return;
         }
         try{
             new OneShotActionLocation(callback).start();
-        }catch(Exception error){
-            callback.complete(null,"Turn on Location Services to save this business action with its location.");
+        }catch(Exception ignored){
+            callback.complete(null,null);
         }
     }
 
@@ -1496,7 +1498,8 @@ public class MainActivity extends FragmentActivity {
         }
         void start(){
             if(manager==null)throw new IllegalStateException("Location Services are unavailable.");
-            try{if(manager.isProviderEnabled(LocationManager.GPS_PROVIDER))providers.add(LocationManager.GPS_PROVIDER);}catch(Exception ignored){}
+            // ACCESS_COARSE_LOCATION is the only declared permission. Use network-derived
+            // approximate location; never probe GPS or request precise coordinates.
             try{if(manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))providers.add(LocationManager.NETWORK_PROVIDER);}catch(Exception ignored){}
             if(providers.isEmpty()){
                 finish(null,"Turn on your phone's Location Services before saving this business action.");
@@ -1690,11 +1693,9 @@ public class MainActivity extends FragmentActivity {
 
         if(actionIntent!=null){
             captureOneShotActionLocation((location,error)->{
-                if(error!=null||location==null){
-                    callback.complete(null,error==null?"A fresh location is required before saving this action.":error);
-                    return;
-                }
-                locationHolder[0]=location;
+                // A location denial / unavailable provider is not a business-operation failure.
+                // Save the requested record normally; only attach a GPS audit event when a fix exists.
+                if(location!=null)locationHolder[0]=location;
                 request.run();
             });
         }else{
@@ -1914,32 +1915,6 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==APP_UPDATE_INSTALL_PERMISSION_REQUEST){
-            if(Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls()){
-                openVerifiedAppUpdateInstaller();
-            }else{
-                updateInstallStatus("Install permission was not enabled. The verified update is still on this phone; allow installs for PRIME TRADE and try again.");
-                Toast.makeText(this,"Allow PRIME TRADE to install updates, then return here.",Toast.LENGTH_LONG).show();
-            }
-            return;
-        }
-        if(requestCode==APP_UPDATE_INSTALL_REQUEST){
-            boolean installed=false;
-            try{
-                PackageInfo current=getPackageManager().getPackageInfo(getPackageName(),0);
-                long currentCode=Build.VERSION.SDK_INT>=28?current.getLongVersionCode():current.versionCode;
-                installed=pendingUpdateVersionCode>0L&&currentCode>=pendingUpdateVersionCode;
-            }catch(Exception ignored){}
-            if(installed){
-                updateInstallStatus("PRIME TRADE "+pendingUpdateVersionName+" installed successfully.");
-                Toast.makeText(this,"PRIME TRADE updated successfully.",Toast.LENGTH_LONG).show();
-                verifiedUpdateApk=null;
-            }else{
-                updateInstallStatus("The update was not installed. Your verified download is still available; tap Install update to try again.");
-                Toast.makeText(this,"Update installation was not completed. You can retry from Check Update.",Toast.LENGTH_LONG).show();
-            }
-            return;
-        }
         if(requestCode==PROFILE_PHOTO_REQUEST){
             NativeWorkspaceView.ProfilePhotoCallback callback=pendingProfilePhotoCallback;
             pendingProfilePhotoCallback=null;
@@ -1995,9 +1970,9 @@ public class MainActivity extends FragmentActivity {
             String notes=info==null?"":info.releaseNotes;
             boolean available=info!=null&&info.available;
             if(force&&available){
-                status="PRIME TRADE "+version+" found. Starting secure download…";
+                status="PRIME TRADE "+version+" is ready. Open the official GitHub release page to review and download the update.";
                 if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,true);
-                beginAppUpdateDownload();
+                Toast.makeText(this,status,Toast.LENGTH_LONG).show();
             }else{
                 if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,available);
                 if(force)Toast.makeText(this,status,Toast.LENGTH_LONG).show();
@@ -2016,14 +1991,27 @@ public class MainActivity extends FragmentActivity {
         }
         if(latestAppUpdate==null||!latestAppUpdate.available){
             checkForAppUpdate(true);
-            Toast.makeText(this,"Check the latest version before downloading.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Check for the latest official PRIME TRADE release first.",Toast.LENGTH_LONG).show();
             return;
         }
         if(!internet()){
-            Toast.makeText(this,"Connect to the internet before downloading the PRIME TRADE update.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Connect to the internet to open the official update page.",Toast.LENGTH_LONG).show();
             return;
         }
-        beginAppUpdateDownload();
+        try{
+            Uri releaseUri=Uri.parse(latestAppUpdate.releaseUrl);
+            if(!"https".equalsIgnoreCase(releaseUri.getScheme())
+                    ||!"github.com".equalsIgnoreCase(releaseUri.getHost())
+                    ||!releaseUri.getPath().startsWith("/mughalmirza446/prime-trade-app/releases/tag/")){
+                throw new IllegalStateException("The update link is not the official PRIME TRADE GitHub release.");
+            }
+            Intent browser=new Intent(Intent.ACTION_VIEW,releaseUri);
+            browser.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(browser);
+            Toast.makeText(this,"Official release page opened. Download the PRIME TRADE APK and confirm installation in Android.",Toast.LENGTH_LONG).show();
+        }catch(Exception error){
+            Toast.makeText(this,"The official PRIME TRADE release page could not be opened.",Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openGooglePlayListing(){
@@ -2038,177 +2026,6 @@ public class MainActivity extends FragmentActivity {
                 Toast.makeText(this,"Google Play Store could not be opened on this device.",Toast.LENGTH_LONG).show();
             }
         }
-    }
-
-    private void beginAppUpdateDownload(){
-        if(latestAppUpdate==null||!latestAppUpdate.available)return;
-        if(appUpdateDownloadRunning||appUpdateDownloadId>0){
-            Toast.makeText(this,"A PRIME TRADE update is already downloading.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        try{
-            if(appDownloadManager==null)appDownloadManager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
-            if(appDownloadManager==null)throw new IllegalStateException("Android Download Manager is unavailable.");
-            File folder=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if(folder==null)throw new IllegalStateException("Android app download storage is unavailable.");
-            File previous=new File(folder,"prime-trade-update.apk");
-            if(previous.exists()&&!previous.delete())throw new IllegalStateException("Could not replace the previous update file.");
-            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(latestAppUpdate.apkUrl));
-            request.setTitle("PRIME TRADE "+latestAppUpdate.versionName);
-            request.setDescription("Downloading and verifying the official signed PRIME TRADE update.");
-            request.setMimeType("application/vnd.android.package-archive");
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setAllowedOverMetered(true);
-            request.setAllowedOverRoaming(false);
-            request.setDestinationInExternalFilesDir(this,Environment.DIRECTORY_DOWNLOADS,"prime-trade-update.apk");
-            appUpdateDownloadId=appDownloadManager.enqueue(request);
-            appUpdateDownloadRunning=true;
-            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
-                    "Downloading PRIME TRADE "+latestAppUpdate.versionName+". Check the Android notification for progress.",
-                    latestAppUpdate.versionName,latestAppUpdate.releaseNotes,true);
-            Toast.makeText(this,"PRIME TRADE "+latestAppUpdate.versionName+" download started. Android will show its progress.",Toast.LENGTH_LONG).show();
-        }catch(Exception error){
-            appUpdateDownloadRunning=false;
-            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
-                    "Download could not start: "+(error.getMessage()==null?"Please retry.":error.getMessage()),
-                    latestAppUpdate==null?"":latestAppUpdate.versionName,
-                    latestAppUpdate==null?"":latestAppUpdate.releaseNotes,
-                    latestAppUpdate!=null&&latestAppUpdate.available);
-            Toast.makeText(this,"Update download could not start: "+(error.getMessage()==null?"unknown error":error.getMessage()),Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void registerAppUpdateReceiver(){
-        appUpdateReceiver=new BroadcastReceiver(){
-            @Override public void onReceive(Context context,Intent intent){
-                if(intent==null||!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction()))return;
-                long finishedId=intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L);
-                if(finishedId<=0||finishedId!=appUpdateDownloadId)return;
-                finishAppUpdateDownload(finishedId);
-            }
-        };
-        IntentFilter filter=new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        ContextCompat.registerReceiver(this,appUpdateReceiver,filter,ContextCompat.RECEIVER_NOT_EXPORTED);
-    }
-
-    private void finishAppUpdateDownload(long downloadId){
-        try{
-            if(appDownloadManager==null)appDownloadManager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
-            try(Cursor cursor=appDownloadManager.query(new DownloadManager.Query().setFilterById(downloadId))){
-                if(cursor==null||!cursor.moveToFirst())throw new IllegalStateException("Download status could not be read.");
-                int state=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                if(state!=DownloadManager.STATUS_SUCCESSFUL){
-                    int reason=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
-                    throw new IllegalStateException("Android download failed (code "+reason+").");
-                }
-            }
-            File folder=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            File apk=folder==null?null:new File(folder,"prime-trade-update.apk");
-            if(apk==null||!apk.isFile()||apk.length()<1024)throw new IllegalStateException("Downloaded update file is missing or incomplete.");
-            if(latestAppUpdate==null||latestAppUpdate.apkSha256==null
-                    ||!latestAppUpdate.apkSha256.matches("(?i)[0-9a-f]{64}")){
-                throw new IllegalStateException("The official release is missing its verified SHA-256 checksum.");
-            }
-            String downloadedSha256=sha256File(apk);
-            if(!downloadedSha256.equalsIgnoreCase(latestAppUpdate.apkSha256)){
-                throw new IllegalStateException("Downloaded APK checksum does not match the official release. The file was rejected.");
-            }
-            int flags=Build.VERSION.SDK_INT>=28
-                    ?PackageManager.GET_SIGNING_CERTIFICATES
-                    :PackageManager.GET_SIGNATURES;
-            PackageInfo archive=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),flags);
-            PackageInfo installed=getPackageManager().getPackageInfo(getPackageName(),flags);
-            if(archive==null||!getPackageName().equals(archive.packageName)){
-                throw new IllegalStateException("Downloaded APK package identity does not match this installed PRIME TRADE app.");
-            }
-            long newCode=Build.VERSION.SDK_INT>=28?archive.getLongVersionCode():archive.versionCode;
-            long currentCode=Build.VERSION.SDK_INT>=28?installed.getLongVersionCode():installed.versionCode;
-            if(newCode<=currentCode)throw new IllegalStateException("The downloaded APK is not a newer version.");
-            String currentSigner=firstSignerSha256(installed);
-            String newSigner=firstSignerSha256(archive);
-            if(currentSigner.isEmpty()||!currentSigner.equals(newSigner)){
-                throw new IllegalStateException("The APK signing certificate does not match this installation. The downloaded file was rejected.");
-            }
-            appUpdateDownloadRunning=false;
-            appUpdateDownloadId=-1L;
-            verifiedUpdateApk=apk;
-            pendingUpdateVersionCode=newCode;
-            pendingUpdateVersionName=latestAppUpdate.versionName;
-            openVerifiedAppUpdateInstaller();
-        }catch(Exception error){
-            if(appDownloadManager!=null&&downloadId>0)appDownloadManager.remove(downloadId);
-            appUpdateDownloadRunning=false;
-            appUpdateDownloadId=-1L;
-            String message=error.getMessage()==null?"unknown error":error.getMessage();
-            if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
-                    "Update was rejected: "+message,
-                    latestAppUpdate==null?"":latestAppUpdate.versionName,
-                    latestAppUpdate==null?"":latestAppUpdate.releaseNotes,false);
-            Toast.makeText(this,"PRIME TRADE update download was rejected: "+message,Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void openVerifiedAppUpdateInstaller(){
-        try{
-            if(verifiedUpdateApk==null||!verifiedUpdateApk.isFile()||verifiedUpdateApk.length()<1024){
-                throw new IllegalStateException("The verified update APK is no longer available. Download it again.");
-            }
-            if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-                updateInstallStatus("Download verified. Allow PRIME TRADE to install apps once; the installer will open when you return.");
-                Intent permission=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:"+getPackageName()));
-                startActivityForResult(permission,APP_UPDATE_INSTALL_PERMISSION_REQUEST);
-                return;
-            }
-            Uri apkUri=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",verifiedUpdateApk);
-            Intent install=new Intent(Intent.ACTION_INSTALL_PACKAGE);
-            install.setDataAndType(apkUri,"application/vnd.android.package-archive");
-            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            install.putExtra(Intent.EXTRA_RETURN_RESULT,true);
-            updateInstallStatus("Download and security checks passed. Android installer opened; confirm Install to finish the update.");
-            startActivityForResult(install,APP_UPDATE_INSTALL_REQUEST);
-        }catch(Exception error){
-            String message=error.getMessage()==null?"unknown error":error.getMessage();
-            updateInstallStatus("The update was verified, but Android could not open the installer: "+message);
-            Toast.makeText(this,"Could not open Android installer: "+message,Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void updateInstallStatus(String message){
-        if(nativeWorkspace!=null){
-            nativeWorkspace.setAppUpdateInfo(message,
-                    pendingUpdateVersionName,
-                    latestAppUpdate==null?"":latestAppUpdate.releaseNotes,
-                    latestAppUpdate!=null&&latestAppUpdate.available);
-        }
-    }
-
-    private String sha256File(File file) throws Exception {
-        MessageDigest digest=MessageDigest.getInstance("SHA-256");
-        try(InputStream input=new java.io.FileInputStream(file)){
-            byte[] buffer=new byte[8192];
-            int read;
-            while((read=input.read(buffer))!=-1)digest.update(buffer,0,read);
-        }
-        StringBuilder hex=new StringBuilder(64);
-        for(byte value:digest.digest())hex.append(String.format(java.util.Locale.US,"%02x",value&0xff));
-        return hex.toString();
-    }
-
-    private String firstSignerSha256(PackageInfo info){
-        try{
-            Signature[] signatures=info.signatures;
-            if(Build.VERSION.SDK_INT>=28&&info.signingInfo!=null){
-                signatures=info.signingInfo.hasMultipleSigners()
-                        ?info.signingInfo.getApkContentsSigners()
-                        :info.signingInfo.getSigningCertificateHistory();
-            }
-            if(signatures==null||signatures.length==0)return "";
-            byte[] digest=MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray());
-            StringBuilder value=new StringBuilder();
-            for(byte b:digest)value.append(String.format(java.util.Locale.US,"%02x",b&0xff));
-            return value.toString();
-        }catch(Exception ignored){return "";}
     }
 
     private void reload(){
@@ -2382,10 +2199,6 @@ public class MainActivity extends FragmentActivity {
     }
 
     @Override protected void onDestroy(){
-        if(appUpdateReceiver!=null){
-            try{unregisterReceiver(appUpdateReceiver);}catch(Exception ignored){}
-            appUpdateReceiver=null;
-        }
         stopNativePresenceHeartbeat();
         if(web!=null){
             web.stopLoading();

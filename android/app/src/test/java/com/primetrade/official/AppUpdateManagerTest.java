@@ -7,6 +7,18 @@ import org.junit.Test;
 
 public class AppUpdateManagerTest {
     @Test
+    public void acceptsOnlyTheOfficialHttpsReleasePage() {
+        assertTrue(AppUpdateManager.isTrustedReleasePage(
+                "https://github.com/mughalmirza446/prime-trade-app/releases/tag/v1.10.3"));
+        assertFalse(AppUpdateManager.isTrustedReleasePage(
+                "https://example.com/mughalmirza446/prime-trade-app/releases/tag/v1.10.3"));
+        assertFalse(AppUpdateManager.isTrustedReleasePage(
+                "https://github.com/other/repo/releases/tag/v1.10.3"));
+        assertFalse(AppUpdateManager.isTrustedReleasePage(
+                "http://github.com/mughalmirza446/prime-trade-app/releases/tag/v1.10.3"));
+    }
+
+    @Test
     public void acceptsGithubReleaseFriendlyAssetLabel() {
         assertTrue(AppUpdateManager.isOfficialApkAsset(
                 "app-release.apk",

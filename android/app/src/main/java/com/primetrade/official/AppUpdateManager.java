@@ -146,6 +146,8 @@ public final class AppUpdateManager {
         try { versionCode = Long.parseLong(codeValue); }
         catch (Exception ignored) { versionCode = 0L; }
 
+        String rawReleaseUrl = release.optString("html_url", "");
+        String releaseUrl = isTrustedReleasePage(rawReleaseUrl) ? rawReleaseUrl : "";
         String apkUrl = "";
         JSONArray assets = release.optJSONArray("assets");
         if (assets != null) {
@@ -168,10 +170,10 @@ public final class AppUpdateManager {
         long currentCode = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
         boolean packageMatches = !packageName.isEmpty() && packageName.equals(context.getPackageName());
         boolean versionNewer = versionCode > currentCode;
-        boolean available = packageMatches && versionNewer && !apkUrl.isEmpty() && checksumValid;
+        boolean available = packageMatches && versionNewer && !apkUrl.isEmpty() && checksumValid && !releaseUrl.isEmpty();
         String status;
         if (!packageMatches) {
-            status = "This is a test or older package build. Install the official PRIME TRADE app once to enable in-app updates.";
+            status = "This test or older package build cannot use production update metadata. Open the official release page manually.";
         } else if (versionCode <= 0L) {
             status = "The latest release is missing version information. Contact PRIME TRADE support.";
         } else if (!versionNewer) {
@@ -180,12 +182,25 @@ public final class AppUpdateManager {
             status = "A new release exists, but its signed APK is not attached yet.";
         } else if (!checksumValid) {
             status = "The release APK is missing a valid SHA-256 checksum. Download blocked for safety.";
+        } else if (releaseUrl.isEmpty()) {
+            status = "The release link is not an official PRIME TRADE GitHub release page.";
         } else {
-            status = "A new PRIME TRADE update is available. Download will start automatically.";
+            status = "A new PRIME TRADE update is available. Review it on the official GitHub release page.";
         }
         if (notes.isEmpty()) notes = "Official PRIME TRADE Android update.";
-        return new UpdateInfo(packageName, versionName, apkUrl, release.optString("html_url", ""),
+        return new UpdateInfo(packageName, versionName, apkUrl, releaseUrl,
                 notes, status, apkSha256, versionCode, currentCode, available, checkedAt);
+    }
+
+    static boolean isTrustedReleasePage(String raw) {
+        try {
+            URL url = new URL(raw);
+            return "https".equalsIgnoreCase(url.getProtocol())
+                    && "github.com".equalsIgnoreCase(url.getHost())
+                    && url.getPath().matches("/mughalmirza446/prime-trade-app/releases/tag/[^/]+");
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     static boolean isOfficialApkAsset(String assetName, String assetLabel) {

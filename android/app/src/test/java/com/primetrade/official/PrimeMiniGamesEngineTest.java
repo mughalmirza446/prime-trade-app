@@ -26,6 +26,7 @@ public final class PrimeMiniGamesEngineTest {
         assertEquals("ULTRA PRO EXPERT",PrimeChessGameView.Engine.rankName(21));
         assertEquals("GRANDMASTER",PrimeChessGameView.Engine.rankName(26));
         assertEquals("ENGINE ELITE",PrimeChessGameView.Engine.rankName(31));
+        assertEquals(5,PrimeChessGameView.Engine.searchDepthForLevel(35));
         assertTrue(PrimeChessGameView.Engine.searchDepthForLevel(1)<PrimeChessGameView.Engine.searchDepthForLevel(35));
     }
 

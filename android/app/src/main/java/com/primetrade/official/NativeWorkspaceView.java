@@ -2794,7 +2794,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 "Keep Google Play Protect enabled. It checks installed apps for harmful behaviour. PRIME TRADE does not claim to scan or remove malware from other apps on your phone.",
                 "");
         addListRow("App permissions",
-                "Update checks use internet and network status. A completed APK appears in Android Downloads; the system installer opens from its notification after you tap it. PRIME TRADE does not request direct APK-install permission. No GPS/location, camera, contacts, SMS, phone, microphone, overlay or all-files access is requested.",
+                "Update checks use internet and network status. The update button opens the official PRIME TRADE GitHub release page in your browser; Android handles the user-confirmed install. PRIME TRADE does not request package-install permission. Approximate location is optional and requested only after you choose a location-aware action. No precise/background GPS, camera, contacts, SMS, phone, microphone, overlay or all-files access is requested.",
                 "MINIMAL PERMISSIONS");
         addListRow("Backup & recovery",
                 "Android cloud backup and device transfer are disabled for this app so the private local cache / outbox is not copied into consumer backups. Official server backups remain the recovery source for records already synced.",

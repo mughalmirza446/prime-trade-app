@@ -1182,88 +1182,151 @@ public final class PrimeChessGameView extends LinearLayout {
             Point3 p0=project(col-3.5f,0,row-3.5f);
             Point3 px=project(col-2.5f,0,row-3.5f);
             float cell=(float)Math.hypot(px.x-p0.x,px.y-p0.y);
-            float h=cell*.78f,w=cell*.69f;
+            float h=cell*.82f,w=cell*.70f;
             boolean white=Character.isUpperCase(piece);
-            // Classic Staunton-inspired ivory and ebony finishes with warm metallic detailing.
-            int metal=white?0xFFF5EBD6:0xFF39424C;
-            int mid=white?0xFFD7C29B:0xFF171F2A;
-            int dark=white?0xFF806344:0xFF060A10;
+            int metal=white?0xFFFFF1D9:0xFF59616B;
+            int mid=white?0xFFD5BD91:0xFF202A36;
+            int dark=white?0xFF806344:0xFF080E17;
+            int engraving=white?0xFF735431:0xFFF2DDAE;
             float baseY=center.y+cell*.08f;
+            float foot=baseY-cell*.035f;
+            float shoulder=baseY-h*.46f;
             PrimeArcadeCanvas.glow(canvas,paint,center.x,baseY-h*.18f,cell*.44f,
                     white?0xFFFFD77A:0xFF3EDBE9,selectedRow==row&&selectedCol==col?56:20);
-
             paint.setShader(new LinearGradient(center.x-w*.55f,baseY,center.x+w*.55f,baseY+cell*.17f,
                     new int[]{metal,mid,dark},null,Shader.TileMode.CLAMP));
             rect.set(center.x-w*.54f,baseY-cell*.09f,center.x+w*.54f,baseY+cell*.10f);
-            canvas.drawOval(rect,paint);paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,cell*.025f));
-            paint.setColor(white?0xFFFFE5B2:0xFFE0B96F);canvas.drawOval(rect,paint);paint.setStyle(Paint.Style.FILL);
-
+            canvas.drawOval(rect,paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1,cell*.025f));
+            paint.setColor(white?0xFFFFE5B2:0xFFE0B96F);
+            canvas.drawOval(rect,paint);
+            paint.setStyle(Paint.Style.FILL);
             char kind=Character.toLowerCase(piece);
             Path body=new Path();
-            float foot=baseY-cell*.035f;
-            float shoulder=baseY-h*.46f;
             paint.setShader(new LinearGradient(center.x-w*.42f,shoulder,center.x+w*.42f,foot,
                     new int[]{metal,mid,dark},new float[]{0f,.56f,1f},Shader.TileMode.CLAMP));
             if(kind=='r'){
-                rect.set(center.x-w*.38f,baseY-h*.62f,center.x+w*.38f,baseY-h*.09f);
-                canvas.drawRoundRect(rect,cell*.08f,cell*.08f,paint);
-                float top=baseY-h*.64f;
-                rect.set(center.x-w*.47f,top-cell*.06f,center.x+w*.47f,top+cell*.07f);
-                canvas.drawRoundRect(rect,cell*.045f,cell*.045f,paint);
-                paint.setColor(white?0xFFFFEFC4:0xFFE7C987);
-                for(int k=-1;k<=1;k++)canvas.drawRoundRect(center.x+k*w*.27f-cell*.035f,top-cell*.12f,
-                        center.x+k*w*.27f+cell*.035f,top+cell*.015f,cell*.02f,cell*.02f,paint);
+                rect.set(center.x-w*.39f,baseY-h*.61f,center.x+w*.39f,baseY-h*.08f);
+                canvas.drawRoundRect(rect,cell*.07f,cell*.07f,paint);
+                rect.set(center.x-w*.49f,baseY-h*.68f,center.x+w*.49f,baseY-h*.56f);
+                canvas.drawRoundRect(rect,cell*.035f,cell*.035f,paint);
+                for(int k=-1;k<=1;k++){
+                    rect.set(center.x+k*w*.28f-cell*.045f,baseY-h*.82f,
+                            center.x+k*w*.28f+cell*.045f,baseY-h*.64f);
+                    canvas.drawRoundRect(rect,cell*.02f,cell*.02f,paint);
+                }
+                paint.setColor(engraving);
+                canvas.drawLine(center.x-w*.26f,baseY-h*.43f,center.x+w*.26f,baseY-h*.43f,paint);
             }else if(kind=='n'){
-                body.moveTo(center.x-w*.30f,foot);
-                body.cubicTo(center.x-w*.17f,baseY-h*.30f,center.x-w*.26f,baseY-h*.43f,
-                        center.x-w*.05f,baseY-h*.54f);
-                body.cubicTo(center.x+w*.04f,baseY-h*.83f,center.x+w*.45f,baseY-h*.75f,
-                        center.x+w*.33f,baseY-h*.45f);
-                body.cubicTo(center.x+w*.54f,baseY-h*.31f,center.x+w*.33f,foot,
-                        center.x+w*.30f,foot);body.close();canvas.drawPath(body,paint);
-                paint.setColor(white?0xFF59432C:0xFFF5DFA8);
-                canvas.drawCircle(center.x+w*.17f,baseY-h*.67f,cell*.035f,paint);
+                body.moveTo(center.x-w*.34f,foot);
+                body.cubicTo(center.x-w*.20f,baseY-h*.29f,center.x-w*.31f,baseY-h*.43f,
+                        center.x-w*.07f,baseY-h*.55f);
+                body.cubicTo(center.x+w*.02f,baseY-h*.72f,center.x-w*.03f,baseY-h*.79f,
+                        center.x+w*.10f,baseY-h*.88f);
+                body.lineTo(center.x+w*.19f,baseY-h*.73f);
+                body.cubicTo(center.x+w*.40f,baseY-h*.78f,center.x+w*.49f,baseY-h*.68f,
+                        center.x+w*.43f,baseY-h*.57f);
+                body.cubicTo(center.x+w*.57f,baseY-h*.49f,center.x+w*.43f,foot,
+                        center.x+w*.31f,foot);
+                body.close();
+                canvas.drawPath(body,paint);
+                Path mane=new Path();
+                mane.moveTo(center.x-w*.05f,baseY-h*.54f);
+                mane.lineTo(center.x-w*.16f,baseY-h*.63f);
+                mane.lineTo(center.x-w*.09f,baseY-h*.66f);
+                mane.lineTo(center.x-w*.21f,baseY-h*.73f);
+                mane.lineTo(center.x-w*.08f,baseY-h*.73f);
+                mane.lineTo(center.x+w*.02f,baseY-h*.82f);
+                paint.setColor(engraving);
+                canvas.drawPath(mane,paint);
+                Path ear=new Path();
+                ear.moveTo(center.x+w*.07f,baseY-h*.82f);
+                ear.lineTo(center.x+w*.10f,baseY-h*.98f);
+                ear.lineTo(center.x+w*.22f,baseY-h*.78f);
+                ear.close();
+                canvas.drawPath(ear,paint);
+                paint.setColor(white?0xFF4D3929:0xFFF7E3B5);
+                canvas.drawCircle(center.x+w*.29f,baseY-h*.67f,cell*.038f,paint);
+                paint.setColor(white?0xFFB07D3E:0xFF101820);
+                canvas.drawCircle(center.x+w*.30f,baseY-h*.67f,cell*.016f,paint);
+                paint.setColor(engraving);
+                canvas.drawCircle(center.x+w*.44f,baseY-h*.57f,cell*.025f,paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1,cell*.018f));
+                canvas.drawLine(center.x+w*.15f,baseY-h*.52f,center.x+w*.30f,baseY-h*.54f,paint);
+                paint.setStyle(Paint.Style.FILL);
             }else if(kind=='b'){
-                rect.set(center.x-w*.28f,baseY-h*.66f,center.x+w*.28f,baseY-h*.17f);
+                rect.set(center.x-w*.31f,baseY-h*.57f,center.x+w*.31f,baseY-h*.13f);
                 canvas.drawOval(rect,paint);
-                rect.set(center.x-w*.20f,baseY-h*.81f,center.x+w*.20f,baseY-h*.48f);
-                canvas.drawOval(rect,paint);
-                paint.setColor(white?0xFF644C2D:0xFFF5DEAB);
-                canvas.drawLine(center.x,baseY-h*.77f,center.x+w*.07f,baseY-h*.58f,paint);
-                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.025f);
-                canvas.drawArc(center.x-w*.19f,baseY-h*.84f,center.x+w*.19f,baseY-h*.48f,
-                        205,130,false,paint);paint.setStyle(Paint.Style.FILL);
+                body.moveTo(center.x-w*.23f,baseY-h*.49f);
+                body.cubicTo(center.x-w*.32f,baseY-h*.67f,center.x-w*.16f,baseY-h*.83f,
+                        center.x,baseY-h*.91f);
+                body.cubicTo(center.x+w*.20f,baseY-h*.82f,center.x+w*.32f,baseY-h*.68f,
+                        center.x+w*.23f,baseY-h*.49f);
+                body.close();
+                canvas.drawPath(body,paint);
+                paint.setColor(engraving);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1,cell*.035f));
+                canvas.drawLine(center.x-w*.10f,baseY-h*.77f,center.x+w*.10f,baseY-h*.59f,paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(new LinearGradient(center.x-w*.42f,shoulder,center.x+w*.42f,foot,
+                        new int[]{metal,mid,dark},new float[]{0f,.56f,1f},Shader.TileMode.CLAMP));
+                canvas.drawCircle(center.x,baseY-h*.91f,cell*.045f,paint);
             }else if(kind=='p'){
-                body.moveTo(center.x-w*.30f,foot);
-                body.quadTo(center.x-w*.20f,baseY-h*.30f,center.x-w*.11f,baseY-h*.48f);
-                body.lineTo(center.x+w*.11f,baseY-h*.48f);
-                body.quadTo(center.x+w*.20f,baseY-h*.30f,center.x+w*.30f,foot);
-                body.close();canvas.drawPath(body,paint);
-                rect.set(center.x-cell*.17f,baseY-h*.82f,center.x+cell*.17f,baseY-h*.49f);
+                body.moveTo(center.x-w*.31f,foot);
+                body.cubicTo(center.x-w*.22f,baseY-h*.27f,center.x-w*.18f,baseY-h*.37f,
+                        center.x-w*.10f,baseY-h*.48f);
+                body.lineTo(center.x+w*.10f,baseY-h*.48f);
+                body.cubicTo(center.x+w*.18f,baseY-h*.37f,center.x+w*.22f,baseY-h*.27f,
+                        center.x+w*.31f,foot);
+                body.close();
+                canvas.drawPath(body,paint);
+                rect.set(center.x-w*.21f,baseY-h*.53f,center.x+w*.21f,baseY-h*.46f);
+                canvas.drawRoundRect(rect,cell*.04f,cell*.04f,paint);
+                rect.set(center.x-cell*.17f,baseY-h*.82f,center.x+cell*.17f,baseY-h*.52f);
                 canvas.drawOval(rect,paint);
+                paint.setColor(engraving);
+                canvas.drawArc(center.x-cell*.14f,baseY-h*.79f,center.x+cell*.14f,baseY-h*.55f,
+                        190,160,false,paint);
+                canvas.drawCircle(center.x,baseY-h*.86f,cell*.025f,paint);
             }else{
-                body.moveTo(center.x-w*.35f,foot);
-                body.quadTo(center.x-w*.30f,baseY-h*.32f,center.x-w*.14f,baseY-h*.52f);
-                body.lineTo(center.x+w*.14f,baseY-h*.52f);
-                body.quadTo(center.x+w*.30f,baseY-h*.32f,center.x+w*.35f,foot);
-                body.close();canvas.drawPath(body,paint);
+                body.moveTo(center.x-w*.36f,foot);
+                body.cubicTo(center.x-w*.30f,baseY-h*.28f,center.x-w*.17f,baseY-h*.45f,
+                        center.x-w*.14f,baseY-h*.53f);
+                body.lineTo(center.x+w*.14f,baseY-h*.53f);
+                body.cubicTo(center.x+w*.17f,baseY-h*.45f,center.x+w*.30f,baseY-h*.28f,
+                        center.x+w*.36f,foot);
+                body.close();
+                canvas.drawPath(body,paint);
+                rect.set(center.x-w*.24f,baseY-h*.57f,center.x+w*.24f,baseY-h*.49f);
+                canvas.drawRoundRect(rect,cell*.04f,cell*.04f,paint);
                 if(kind=='q'){
+                    Path crown=new Path();
+                    crown.moveTo(center.x-w*.27f,baseY-h*.56f);
+                    crown.lineTo(center.x-w*.22f,baseY-h*.79f);
+                    crown.lineTo(center.x-w*.08f,baseY-h*.66f);
+                    crown.lineTo(center.x,baseY-h*.88f);
+                    crown.lineTo(center.x+w*.09f,baseY-h*.66f);
+                    crown.lineTo(center.x+w*.23f,baseY-h*.79f);
+                    crown.lineTo(center.x+w*.28f,baseY-h*.56f);
+                    crown.close();
+                    canvas.drawPath(crown,paint);
+                    paint.setColor(white?0xFFFFE4A0:0xFF62D9E9);
                     for(int k=-2;k<=2;k++){
-                        float xx=center.x+k*w*.15f;
-                        Path crown=new Path();crown.moveTo(xx-cell*.04f,baseY-h*.51f);
-                        crown.lineTo(xx,baseY-h*.77f+(Math.abs(k)*cell*.035f));
-                        crown.lineTo(xx+cell*.04f,baseY-h*.51f);crown.close();canvas.drawPath(crown,paint);
-                        paint.setColor(white?0xFFFFE4A0:0xFF5DC9E2);
-                        canvas.drawCircle(xx,baseY-h*.78f+(Math.abs(k)*cell*.035f),cell*.035f,paint);
-                        paint.setShader(new LinearGradient(center.x-w*.42f,shoulder,center.x+w*.42f,foot,
-                                new int[]{metal,mid,dark},null,Shader.TileMode.CLAMP));
+                        float xx=center.x+k*w*.13f;
+                        float yy=baseY-h*(k==0?.88f:Math.abs(k)==1?.68f:.79f);
+                        canvas.drawCircle(xx,yy,cell*.034f,paint);
                     }
                 }else{
-                    rect.set(center.x-cell*.045f,baseY-h*.87f,center.x+cell*.045f,baseY-h*.51f);
+                    rect.set(center.x-cell*.045f,baseY-h*.91f,center.x+cell*.045f,baseY-h*.57f);
+                    canvas.drawRoundRect(rect,cell*.02f,cell*.02f,paint);
+                    rect.set(center.x-w*.18f,baseY-h*.82f,center.x+w*.18f,baseY-h*.73f);
                     canvas.drawRoundRect(rect,cell*.025f,cell*.025f,paint);
-                    rect.set(center.x-cell*.17f,baseY-h*.78f,center.x+cell*.17f,baseY-h*.69f);
-                    canvas.drawRoundRect(rect,cell*.025f,cell*.025f,paint);
+                    paint.setColor(engraving);
+                    canvas.drawCircle(center.x,baseY-h*.92f,cell*.028f,paint);
                 }
             }
             paint.setShader(null);
