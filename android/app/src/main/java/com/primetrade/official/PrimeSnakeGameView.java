@@ -316,13 +316,13 @@ public final class PrimeSnakeGameView extends LinearLayout {
             if (!running) return;
             int previousScore=engine.score();
             boolean ended = engine.step();
-            if(engine.score()>previousScore)performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            if(engine.score()>previousScore)gameHaptic(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
             updateScores();
             updateLevelProgress();
             boardView.invalidate();
             if (ended || engine.isGameOver()) {
                 running = false;
-                performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+                gameHaptic(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
                 saveRunRecord();
                 stateText.setText(engine.isVictory()
                         ? "🏆 20 LEVELS COMPLETE  ·  CHAMPION!"
@@ -332,7 +332,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
                 return;
             }
             if (engine.consumeLevelAdvanced()) {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                gameHaptic(android.view.HapticFeedbackConstants.LONG_PRESS);
                 stateText.setText("LEVEL " + engine.level() + " UNLOCKED  ·  GET READY");
                 recordNotice.setText("LEVEL UP! Difficulty increased. Keep your total score going.");
                 recordNotice.setVisibility(View.VISIBLE);

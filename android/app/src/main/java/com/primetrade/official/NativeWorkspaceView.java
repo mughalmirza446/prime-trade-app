@@ -705,19 +705,7 @@ public class NativeWorkspaceView extends LinearLayout {
         String appId=profile.optString("app_id","");
         String avatarUrl=profile.optString("avatar_url","");
 
-        if(!dashboardProfileRefreshRequested&&androidOnline()&&remoteAction!=null){
-            dashboardProfileRefreshRequested=true;
-            remoteAction.request("/api/staff/profile","GET",null,(fresh,error)->{
-                if(fresh!=null){
-                    saveProfileCache(fresh);
-                    if("dashboard".equals(section))render("dashboard");
-                }else{
-                    dashboardProfileRefreshRequested=false;
-                    if(error!=null&&!error.isEmpty())android.util.Log.w("PRIME TRADE","Dashboard profile refresh was not completed: "+error);
-                }
-            });
-        }
-
+        // Request profile refresh after layout; update visible identity in place to prevent screen jumps.
         Calendar localClock=Calendar.getInstance(TimeZone.getTimeZone("Asia/Karachi"));
         int hour=localClock.get(Calendar.HOUR_OF_DAY);
         String greeting=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
@@ -788,12 +776,50 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(welcome);
         if (appUpdateAvailable) renderDashboardUpdateCard();
 
-        JSONArray invoices=sortedNewestFirst(store.rows("invoices"),"invoices");
-        JSONArray customers=sortedNewestFirst(store.rows("customers"),"customers");
+        if(!dashboardProfileRefreshRequested&&androidOnline()&&remoteAction!=null){
+            dashboardProfileRefreshRequested=true;
+            remoteAction.request("/api/staff/profile","GET",null,(fresh,error)->{
+                if(fresh!=null){
+                    saveProfileCache(fresh);
+                    if(!"dashboard".equals(section))return;
+                    JSONObject refreshed=currentStaffProfile();
+                    String refreshedName=refreshed.optString("display_name",
+                            refreshed.optString("full_name",refreshed.optString("name","PRIME TRADE Member")));
+                    if(refreshedName==null||refreshedName.trim().isEmpty())refreshedName="PRIME TRADE Member";
+                    refreshedName=refreshedName.trim();
+                    String[] refreshedParts=refreshedName.split("\\s+");
+                    String refreshedInitials=refreshedParts.length>1
+                            ?refreshedParts[0].substring(0,1)+refreshedParts[refreshedParts.length-1].substring(0,1)
+                            :refreshedName.substring(0,1);
+                    name.setText(refreshedName);
+                    String refreshedAppId=refreshed.optString("app_id","");
+                    appIdentity.setText("PRIME TRADE ID  ·  "+(refreshedAppId.isEmpty()?"Sync to load":refreshedAppId));
+                    avatarFallback.setText(refreshedInitials.toUpperCase(Locale.ROOT));
+                    String refreshedAvatar=refreshed.optString("avatar_url","").trim();
+                    if(refreshedAvatar.isEmpty()){
+                        avatarPhoto.setImageDrawable(null);
+                        avatarPhoto.setVisibility(View.GONE);
+                        avatarFallback.setVisibility(View.VISIBLE);
+                    }else if(!refreshedAvatar.equals(avatarUrl)){
+                        avatarPhoto.setVisibility(View.GONE);
+                        avatarFallback.setVisibility(View.VISIBLE);
+                        loadProfilePhoto(avatarPhoto,avatarFallback,refreshedAvatar);
+                    }
+                }else{
+                    dashboardProfileRefreshRequested=false;
+                    if(error!=null&&!error.isEmpty())android.util.Log.w("PRIME TRADE","Dashboard profile refresh was not completed: "+error);
+                }
+            });
+        }
+
+        // Keep full cached rows for totals and trend calculations. Recent activity uses
+        // a bounded top-three selection instead of sorting every record on every render.
+        JSONArray invoices=store.rows("invoices");
+        JSONArray customers=store.rows("customers");
         JSONArray products=store.rows("products");
-        JSONArray payments=sortedNewestFirst(store.rows("payments"),"payments");
-        JSONArray expenses=sortedNewestFirst(store.rows("expenses"),"expenses");
-        JSONArray stock=sortedNewestFirst(store.rows("stock"),"stock");
+        JSONArray payments=store.rows("payments");
+        JSONArray expenses=store.rows("expenses");
+        JSONArray stock=store.rows("stock");
         String businessDay=today();
         double salesToday=0,receiptsToday=0,receivables=0;
         int ordersToday=0,stockAlerts=0;
@@ -943,7 +969,7 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(-1,-2);
             labelLp.bottomMargin=dp(5);
             body.addView(invoicesTitle,labelLp);
-            addRecentRows(latestRows(invoices,3),"invoices","invoice_no","customer_name","total");
+            addRecentRows(latestRowsByDate(invoices,"invoices",3),"invoices","invoice_no","customer_name","total");
         }
         if(allowed("payments")){
             TextView paymentsTitle=new TextView(activity);
@@ -954,7 +980,7 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(-1,-2);
             labelLp.bottomMargin=dp(5);
             body.addView(paymentsTitle,labelLp);
-            addRecentRows(latestRows(payments,3),"payments","customer_name","method","amount");
+            addRecentRows(latestRowsByDate(payments,"payments",3),"payments","customer_name","method","amount");
         }
         if(allowed("expenses")){
             TextView expensesTitle=new TextView(activity);
@@ -965,7 +991,7 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(-1,-2);
             labelLp.bottomMargin=dp(5);
             body.addView(expensesTitle,labelLp);
-            addRecentRows(latestRows(expenses,3),"expenses","title","category","amount");
+            addRecentRows(latestRowsByDate(expenses,"expenses",3),"expenses","title","category","amount");
         }
         if(allowed("warehouse")){
             TextView stockTitle=new TextView(activity);
@@ -976,7 +1002,7 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(-1,-2);
             labelLp.bottomMargin=dp(5);
             body.addView(stockTitle,labelLp);
-            addRecentRows(latestRows(stock,3),"stock","product_name","movement_type","quantity");
+            addRecentRows(latestRowsByDate(stock,"stock",3),"stock","product_name","movement_type","quantity");
         }
 
         if(isOwner()){
@@ -1008,12 +1034,23 @@ public class NativeWorkspaceView extends LinearLayout {
         item.setOrientation(VERTICAL);
         item.setGravity(Gravity.CENTER);
         item.setPadding(dp(4),dp(8),dp(4),dp(8));
-        item.setBackground(outlined(enabled?Color.WHITE:0xFFF2F5F8,17,enabled?0xFFDDE6ED:0xFFE2E8ED));
-        item.setElevation(enabled?dp(2):0);
-        item.setMinimumHeight(dp(64));
+        android.graphics.drawable.GradientDrawable surface=gradient(
+                enabled?0xFFFFFFFF:0xFFF2F5F8,
+                enabled?0xFFF2F7FA:0xFFEDF1F4,17,
+                enabled?0xFFD6E2EA:0xFFE2E8ED);
+        item.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x263B7892),surface,null));
+        item.setElevation(enabled?dp(3):0);
+        item.setMinimumHeight(dp(68));
+        View accentLine=new View(activity);
+        accentLine.setBackground(gradient(enabled?0xFF19A58F:0xFF9AA4AE,
+                enabled?0xFFD6AA61:0xFFC2CBD2,3,0));
+        LinearLayout.LayoutParams accentLp=new LinearLayout.LayoutParams(dp(28),dp(3));
+        accentLp.bottomMargin=dp(3);
+        item.addView(accentLine,accentLp);
         SmartIconView icon=new SmartIconView(activity,glyph,enabled?0xFF8F6A31:0xFF9AA4AE,
                 enabled?0xFFFFF6E6:0xFFF2F5F8);
-        item.addView(icon,new LinearLayout.LayoutParams(dp(30),dp(30)));
+        item.addView(icon,new LinearLayout.LayoutParams(dp(31),dp(31)));
         TextView title=new TextView(activity);
         title.setText(label);
         title.setTextColor(enabled?NAVY:0xFF87929D);
@@ -1031,6 +1068,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 Toast.makeText(activity,"Your PRIME TRADE Owner has not enabled this module.",Toast.LENGTH_LONG).show();
                 return;
             }
+            if(hapticsEnabled())v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
             action.run();
         });
         return item;
@@ -1041,17 +1079,28 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout tile=new LinearLayout(activity);
         tile.setOrientation(VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        tile.setPadding(dp(5),dp(10),dp(5),dp(9));
-        tile.setMinimumHeight(dp(100));
-        tile.setBackground(outlined(enabled?0xFFFFFFFF:0xFFF4F6F8,18,enabled?0xFFDCE5ED:0xFFE2E7EC));
-        tile.setElevation(enabled?dp(1):0);
+        tile.setPadding(dp(6),dp(8),dp(6),dp(9));
+        tile.setMinimumHeight(dp(106));
+        android.graphics.drawable.GradientDrawable tileSurface=gradient(
+                enabled?0xFFFFFFFF:0xFFF4F6F8,
+                enabled?0xFFF1F6F9:0xFFEEF1F4,18,
+                enabled?blend(accent,0xFFDCE5ED,.54f):0xFFE2E7EC);
+        tile.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x243B7892),tileSurface,null));
+        tile.setElevation(enabled?dp(2):0);
+        View accentRail=new View(activity);
+        accentRail.setBackground(gradient(enabled?accent:0xFF9AA4AE,
+                enabled?blend(accent,Color.WHITE,.35f):0xFFC4CCD3,3,0));
+        tile.addView(accentRail,new LinearLayout.LayoutParams(dp(36),dp(3)));
         SmartIconView icon=new SmartIconView(activity,glyph,Color.WHITE,
                 enabled?accent:0xFF9AA4AE);
-        tile.addView(icon,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(45),dp(45));
+        iconLp.topMargin=dp(3);
+        tile.addView(icon,iconLp);
         TextView title=new TextView(activity);
         title.setText(label);
         title.setTextColor(enabled?NAVY:0xFF89939E);
-        title.setTextSize(10);
+        title.setTextSize(10.5f);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
@@ -1067,6 +1116,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 Toast.makeText(activity,"Your PRIME TRADE Owner has not enabled "+label+".",Toast.LENGTH_LONG).show();
                 return;
             }
+            if(hapticsEnabled())v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
             render(page);
         });
         return tile;
@@ -1892,6 +1942,25 @@ public class NativeWorkspaceView extends LinearLayout {
             JSONObject row=source.optJSONObject(i);
             if(row!=null)result.put(row);
         }
+        return result;
+    }
+
+    private JSONArray latestRowsByDate(JSONArray source,String type,int limit) {
+        int maximum=Math.max(0,limit);
+        ArrayList<JSONObject> newest=new ArrayList<>(maximum);
+        for(int i=0;i<source.length();i++){
+            JSONObject row=source.optJSONObject(i);
+            if(row==null)continue;
+            String candidateDate=rowDate(row,type);
+            int position=0;
+            while(position<newest.size()
+                    &&rowDate(newest.get(position),type).compareTo(candidateDate)>=0)position++;
+            if(position>=maximum)continue;
+            newest.add(position,row);
+            if(newest.size()>maximum)newest.remove(newest.size()-1);
+        }
+        JSONArray result=new JSONArray();
+        for(JSONObject row:newest)result.put(row);
         return result;
     }
 

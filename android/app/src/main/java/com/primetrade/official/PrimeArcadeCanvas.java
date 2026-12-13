@@ -13,14 +13,28 @@ import android.view.animation.LinearInterpolator;
 
 /** Shared, lightweight premium arcade rendering effects. Hardware-Canvas friendly. */
 final class PrimeArcadeCanvas {
+    private static final long AMBIENT_FRAME_INTERVAL_MS = 33L;
+
     private PrimeArcadeCanvas() {}
 
+    static int ambientFrameIntervalMillis() {
+        return (int) AMBIENT_FRAME_INTERVAL_MS;
+    }
+
     static ValueAnimator startAmbient(View view) {
+        if (PrimeGameUi.reducedMotionEnabled(view.getContext())) return null;
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.setDuration(3600L);
         animator.setRepeatCount(ValueAnimator.INFINITE);
         animator.setInterpolator(new LinearInterpolator());
-        animator.addUpdateListener(value -> view.invalidate());
+        final long[] lastFrameAt = {0L};
+        animator.addUpdateListener(value -> {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastFrameAt[0] >= AMBIENT_FRAME_INTERVAL_MS) {
+                lastFrameAt[0] = now;
+                view.invalidate();
+            }
+        });
         animator.start();
         return animator;
     }

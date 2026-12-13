@@ -24,8 +24,15 @@ final class PrimeGameUi {
     static final int BG = 0xFFF2F6FA;
     static final int GREEN = 0xFF23C785;
     static final int RED = 0xFFE45B66;
+    static final int SKY = 0xFF55D8F3;
+    static final int VIOLET = 0xFF9B8BFF;
 
     private PrimeGameUi() { }
+
+    static boolean reducedMotionEnabled(Context context) {
+        return context.getSharedPreferences("pt_global_preferences", Context.MODE_PRIVATE)
+                .getBoolean("reduced_motion", false);
+    }
 
     static int dp(Context context, float value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
@@ -67,7 +74,9 @@ final class PrimeGameUi {
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF),
                 buttonSurface, null));
         view.setElevation(dp(context, 3));
-        view.setLetterSpacing(.025f);
+        view.setLetterSpacing(.035f);
+        view.setShadowLayer(dp(context, 1.2f), 0f, dp(context, 1f), 0x44000000);
+        view.setContentDescription(value);
         view.setFocusable(true);
         view.setClickable(true);
         view.setHapticFeedbackEnabled(hapticsEnabled(context));
@@ -94,7 +103,7 @@ final class PrimeGameUi {
         tile.setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8));
         tile.setBackground(gradient(context, 0xFF193B59, 0xFF081D31,
                 blend(accent, 0xFF183A55, .34f), 15));
-        tile.setElevation(dp(context, 3));
+        tile.setElevation(dp(context, 4));
         View accentLine = new View(context);
         accentLine.setBackground(gradient(context, accent, blend(accent, Color.WHITE, .30f), 0, 5));
         LinearLayout.LayoutParams accentLp = new LinearLayout.LayoutParams(dp(context, 34), dp(context, 3));
