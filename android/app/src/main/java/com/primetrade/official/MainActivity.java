@@ -1588,7 +1588,7 @@ public class MainActivity extends FragmentActivity {
 
     public void captureOfflineBusinessActionLocation(String dataType,JSONObject body,NativeWorkspaceView.RemoteCallback callback){
         if(callback==null)return;
-        JSONObject intent=nativeBusinessActionIntent("/api/data?type="+Uri.encode(String.valueOf(dataType||"")),"POST",body);
+        JSONObject intent=nativeBusinessActionIntent("/api/data?type="+Uri.encode(dataType==null?"":dataType),"POST",body);
         if(intent==null){
             callback.complete(null,"This offline action does not have a location-audit rule yet. It was not saved.");
             return;
