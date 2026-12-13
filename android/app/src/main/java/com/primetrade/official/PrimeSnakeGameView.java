@@ -750,15 +750,15 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     /** Smaller D-pad keys preserve comfortable touch targets without pushing the board away. */
     static int calculatePadButtonHeightDp(int widthDp, int heightDp) {
-        if (heightDp < 690 || widthDp < 340) return 42;
-        if (heightDp < 780 || widthDp < 375) return 46;
-        return 50;
+        if (heightDp < 690 || widthDp < 340) return 48;
+        if (heightDp < 780 || widthDp < 375) return 52;
+        return 56;
     }
 
     static int calculatePadButtonWidthDp(int widthDp) {
-        if (widthDp < 350) return 56;
-        if (widthDp < 390) return 62;
-        return 68;
+        if (widthDp < 350) return 58;
+        if (widthDp < 390) return 66;
+        return 72;
     }
 
     static int tickMillisForLevel(int level, int baseTickMillis) {

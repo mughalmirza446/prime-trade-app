@@ -236,7 +236,7 @@ jobs:
             PERMISSIONS_FILE="/tmp/pt-permissions-$APK_LABEL.txt"
             BADGING_FILE="/tmp/pt-badging-$APK_LABEL.txt"
             $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump permissions "$APK" | tee "$PERMISSIONS_FILE"
-            if grep -E "ACCESS_(FINE|COARSE)_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" "$PERMISSIONS_FILE"; then
+            if grep -E "ACCESS_BACKGROUND_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" "$PERMISSIONS_FILE"; then
               echo "::error::Unexpected sensitive permission in $APK_LABEL."
               exit 1
             fi
@@ -249,6 +249,9 @@ jobs:
                 ;;
             esac
             grep -q "android.permission.INTERNET" "$PERMISSIONS_FILE"
+            grep -q "android.permission.ACCESS_FINE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL is missing one-shot GPS precise location permission."; exit 1; }
+            grep -q "android.permission.ACCESS_COARSE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL is missing one-shot GPS approximate location permission."; exit 1; }
+            ! grep -q "android.permission.ACCESS_BACKGROUND_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request background location."; exit 1; }
             grep -q "android.permission.USE_BIOMETRIC" "$PERMISSIONS_FILE"
             grep -q "android.permission.ACCESS_NETWORK_STATE" "$PERMISSIONS_FILE"
             $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump badging "$APK" | tee "$BADGING_FILE"

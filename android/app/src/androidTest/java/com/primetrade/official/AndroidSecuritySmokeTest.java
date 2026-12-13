@@ -194,8 +194,7 @@ public final class AndroidSecuritySmokeTest {
         PackageInfo info = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS);
         String[] requested = info.requestedPermissions == null ? new String[0] : info.requestedPermissions;
         for (String forbidden : new String[]{
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                android.Manifest.permission.ACCESS_BACKGROUND_LOCATION,
                 android.Manifest.permission.CAMERA,
                 android.Manifest.permission.READ_CONTACTS,
                 android.Manifest.permission.WRITE_CONTACTS,
@@ -213,6 +212,12 @@ public final class AndroidSecuritySmokeTest {
         }
         assertTrue("Internet permission is required",
                 contains(requested, android.Manifest.permission.INTERNET));
+        assertTrue("One-shot GPS verification requires precise location permission",
+                contains(requested, android.Manifest.permission.ACCESS_FINE_LOCATION));
+        assertTrue("One-shot GPS verification requires approximate location fallback",
+                contains(requested, android.Manifest.permission.ACCESS_COARSE_LOCATION));
+        assertFalse("Background location must never be requested",
+                contains(requested, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION));
         assertTrue("Biometric permission is required",
                 contains(requested, android.Manifest.permission.USE_BIOMETRIC));
         boolean sideloadDistribution = BuildConfig.FLAVOR.startsWith("sideload");

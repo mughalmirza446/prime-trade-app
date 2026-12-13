@@ -28,6 +28,14 @@ public class SyncWorker extends Worker {
     }
 
     @NonNull @Override public Result doWork() {
+        // WorkManager can start in the background before MainActivity is shown.
+        // Business sync stays paused until this app process has passed its fresh
+        // sign-in / biometric location gate. Game-only users are still denied by
+        // the role check below and never upload coordinates.
+        boolean verified=getApplicationContext()
+                .getSharedPreferences("prime_trade_secure_settings",Context.MODE_PRIVATE)
+                .getBoolean("pt_location_verified_this_launch",false);
+        if(!verified)return Result.success();
         if (!hasValidatedInternet()) return Result.retry();
         JSONObject auth = AuthVault.read(getApplicationContext());
         if (auth == null) return Result.failure();

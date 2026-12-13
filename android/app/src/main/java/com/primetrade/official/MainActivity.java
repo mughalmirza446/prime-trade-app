@@ -1,6 +1,7 @@
 package com.primetrade.official;
 
 import android.app.Dialog;
+import android.Manifest;
 import android.os.Build;
 import android.content.pm.PackageManager;
 import android.app.DownloadManager;
@@ -38,6 +39,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -96,6 +98,7 @@ public class MainActivity extends FragmentActivity {
     private static final int PROFILE_PHOTO_REQUEST=4303;
     private static final int APP_UPDATE_INSTALL_PERMISSION_REQUEST=4304;
     private static final int APP_UPDATE_INSTALL_REQUEST=4305;
+    private static final int LOCATION_PERMISSION_REQUEST=4306;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -105,6 +108,15 @@ public class MainActivity extends FragmentActivity {
     private SharedPreferences securePrefs;
     private boolean lockEnabled=false, locked=false, lockPromptInFlight=false, credentialFallbackInFlight=false, uiReady=false;
     private Boolean pendingLockSetting=null;
+    private GeolocationPermissions.Callback pendingLocationCallback;
+    private String pendingLocationOrigin="";
+    private boolean biometricLocationGatePending=false;
+    private boolean biometricLocationGateInFlight=false;
+    private boolean biometricGateWasLocked=false;
+    private boolean locationVerifiedThisLaunch=false;
+    private boolean nativeAttendanceSessionStarted=false;
+    private final Handler locationGateHandler=new Handler(Looper.getMainLooper());
+    private Runnable locationGateTimeout;
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
     private NativeSignInView nativeSignIn;
@@ -230,8 +242,8 @@ public class MainActivity extends FragmentActivity {
         uiReady=true;
         registerAppUpdateReceiver();
 
+        securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         if(AuthVault.hasCredentials(this)){
-            beginAndroidAppLoginSession();
             showNativeWorkspace();
         }else{
             showWebLogin();
@@ -436,10 +448,41 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private boolean isTrustedBridgeOrigin(String raw){
+        try{
+            Uri uri=Uri.parse(raw);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && HOST.equalsIgnoreCase(uri.getHost())
+                    && (uri.getPort()==-1||uri.getPort()==443)
+                    && uri.getUserInfo()==null;
+        }catch(Exception ignored){return false;}
+    }
+
+    private boolean hasLocationPermission(){
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                ||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void finishPendingLocationPermission(boolean granted){
+        GeolocationPermissions.Callback callback=pendingLocationCallback;
+        String origin=pendingLocationOrigin;
+        pendingLocationCallback=null;
+        pendingLocationOrigin="";
+        if(callback!=null)callback.invoke(origin,granted,false);
+        if(!granted)Toast.makeText(this,"Allow location access to complete PRIME TRADE sign-in or fingerprint verification.",Toast.LENGTH_LONG).show();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==LOCATION_PERMISSION_REQUEST){
+            finishPendingLocationPermission(hasLocationPermission());
+        }
+    }
+
     private void setupWeb(ProgressBar progress){
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setGeolocationEnabled(false);
+        s.setGeolocationEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(false); // DOM storage remains enabled for the authenticated bridge.
         s.setLoadWithOverviewMode(true);
@@ -483,16 +526,46 @@ public class MainActivity extends FragmentActivity {
                 }
                 CookieManager.getInstance().flush();
                 if(nativeSignIn!=null)nativeSignIn.onBridgeReady();
+                startPendingBiometricLocationGateIfReady();
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError err){
                 if(req.isForMainFrame()&&offline!=null)offline.setVisibility(View.VISIBLE);
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onJsConfirm(WebView view,String url,String message,JsResult result){
+                if(!isTrustedBridgePage(url)){
+                    result.cancel();
+                    return true;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("PRIME TRADE · Location verification")
+                    .setMessage(message)
+                    .setPositiveButton("Continue",(dialog,which)->result.confirm())
+                    .setNegativeButton("Not now",(dialog,which)->result.cancel())
+                    .setOnCancelListener(dialog->result.cancel())
+                    .show();
+                return true;
+            }
             @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
-                // Location is intentionally not requested by the mobile APK.
-                // This keeps customer/employee device location private and avoids declaring sensitive GPS permissions.
-                callback.invoke(origin,false,false);
+                if(!isTrustedBridgeOrigin(origin)){
+                    callback.invoke(origin,false,false);
+                    return;
+                }
+                if(hasLocationPermission()){
+                    callback.invoke(origin,true,false);
+                    return;
+                }
+                if(pendingLocationCallback!=null)pendingLocationCallback.invoke(pendingLocationOrigin,false,false);
+                pendingLocationCallback=callback;
+                pendingLocationOrigin=origin;
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("One-time device location")
+                    .setMessage("PRIME TRADE uses your location once when you sign in and after each fingerprint / device-lock re-verification. The point and time are saved for the Owner security map. No background or continuous GPS tracking is used. You can turn Location Services off after verification; the next check needs a fresh location.")
+                    .setPositiveButton("Continue",(dialog,which)->requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION_REQUEST))
+                    .setNegativeButton("Cancel",(dialog,which)->finishPendingLocationPermission(false))
+                    .setOnCancelListener(dialog->finishPendingLocationPermission(false))
+                    .show();
             }
             @Override public void onProgressChanged(WebView v,int p){
                 progress.setProgress(p);
@@ -643,7 +716,7 @@ public class MainActivity extends FragmentActivity {
         box.addView(title,titleLp);
 
         TextView note=new TextView(this);
-        note.setText("Verify with your enrolled fingerprint or supported face unlock. You can also choose your phone PIN, pattern or password.");
+        note.setText("Verify with your enrolled fingerprint or supported face unlock, then complete the fresh one-time location check. You can also choose your phone PIN, pattern or password.");
         note.setTextColor(MUTED);
         note.setTextSize(13);
         note.setGravity(Gravity.CENTER);
@@ -746,38 +819,119 @@ public class MainActivity extends FragmentActivity {
     private void completeAuthentication(){
         lockPromptInFlight=false;
         credentialFallbackInFlight=false;
+        if(!AuthVault.hasCredentials(this)){
+            finishAuthenticationAfterLocationCheck();
+            return;
+        }
+        if(biometricLocationGateInFlight)return;
+        if(!internet()){
+            failBiometricLocationVerification("Connect to the internet to verify a fresh location before unlocking PRIME TRADE.");
+            return;
+        }
+        locationVerifiedThisLaunch=false;
+        stopNativePresenceHeartbeat();
+        biometricGateWasLocked=locked;
+        biometricLocationGateInFlight=true;
+        biometricLocationGatePending=true;
+        if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
+        locationGateTimeout=()->failBiometricLocationVerification("Location verification timed out. Turn on Location Services and try fingerprint verification again.");
+        locationGateHandler.postDelayed(locationGateTimeout,30000);
+        if(web==null){
+            failBiometricLocationVerification("The secure location-verification service is unavailable.");
+            return;
+        }
+        web.setVisibility(View.VISIBLE);
+        if(!authBridgeReady||!isTrustedBridgePage(web.getUrl())){
+            web.loadUrl(BRIDGE_URL);
+            return;
+        }
+        startPendingBiometricLocationGateIfReady();
+    }
+
+    private void startPendingBiometricLocationGateIfReady(){
+        if(!biometricLocationGatePending||!biometricLocationGateInFlight||!authBridgeReady||web==null)return;
+        if(!isTrustedBridgePage(web.getUrl())){
+            web.loadUrl(BRIDGE_URL);
+            return;
+        }
+        biometricLocationGatePending=false;
+        web.evaluateJavascript("(function(){var a=window.PTNativeAuth;if(a&&typeof a.verifyBiometricLocation==='function'){a.verifyBiometricLocation();}else if(window.PTNativePort){window.PTNativePort.postMessage(JSON.stringify({action:'location_error',value:'The secure location check is not ready. Refresh PRIME TRADE and retry.'}));}})();",null);
+    }
+
+    private void finishAuthenticationAfterLocationCheck(){
+        biometricLocationGateInFlight=false;
+        biometricLocationGatePending=false;
+        if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
+        locationGateTimeout=null;
         if(pendingLockSetting!=null){
             lockEnabled=pendingLockSetting;
             securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,lockEnabled).apply();
             Toast.makeText(this,lockEnabled?"PRIME TRADE app lock is ON.":"PRIME TRADE app lock is OFF.",Toast.LENGTH_SHORT).show();
         }
         pendingLockSetting=null;
+        if(AuthVault.hasCredentials(this)){
+            locationVerifiedThisLaunch=true;
+            securePrefs.edit().putBoolean("pt_location_verified_this_launch",true).apply();
+        }
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
-        if (nativeMode && nativeSection != null
-                && ("game".equals(nativeSection) || nativeSection.startsWith("game_"))) {
+        if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
+        if(nativeMode&&nativeSection!=null&&("game".equals(nativeSection)||nativeSection.startsWith("game_"))){
             PrimeTradeAds.setGameSectionActive(true);
             PrimeTradeAds.refreshConsentAndPrepare(this);
         }
     }
 
+    private void failBiometricLocationVerification(String message){
+        locationVerifiedThisLaunch=false;
+        securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
+        stopNativePresenceHeartbeat();
+        biometricLocationGateInFlight=false;
+        biometricLocationGatePending=false;
+        if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
+        locationGateTimeout=null;
+        pendingLockSetting=null;
+        locked=AuthVault.hasCredentials(this);
+        if(lockOverlay!=null)lockOverlay.setVisibility(locked?View.VISIBLE:View.GONE);
+        updateLockButton();
+        Toast.makeText(this,message==null||message.trim().isEmpty()
+                ?"A fresh location is required before PRIME TRADE can unlock."
+                :message,Toast.LENGTH_LONG).show();
+    }
+
+    private void activateVerifiedNativeSession(){
+        if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||nativeWorkspace==null)return;
+        if(nativeWorkspace.isGamingOnly()){
+            stopNativePresenceHeartbeat();
+            return;
+        }
+        startNativePresenceHeartbeat();
+        SyncWork.schedulePeriodic(this);
+        observeNativeSync();
+        if(internet())SyncWork.enqueueIfIdle(this);
+    }
+
     private void showNativeWorkspace(){
         nativeMode=true;
-        if(web!=null)web.setVisibility(View.GONE);
+        if(web!=null){
+            // Keep the exact 1dp trusted bridge alive behind the native screen for
+            // one-shot GPS and consent prompts; it never renders public web pages.
+            web.setVisibility(View.VISIBLE);
+            if(!authBridgeReady&&!isTrustedBridgePage(web.getUrl())&&internet())web.loadUrl(BRIDGE_URL);
+        }
         if(nativeSignIn!=null)nativeSignIn.setVisibility(View.GONE);
-        startNativePresenceHeartbeat();
         if(offline!=null)offline.setVisibility(View.GONE);
         if(nativeWorkspace!=null){
             nativeWorkspace.setVisibility(View.VISIBLE);
             nativeWorkspace.render(nativeSection);
             nativeWorkspace.updateStatus();
         }
-        SyncWork.schedulePeriodic(this);
-        observeNativeSync();
-        SyncWork.enqueueIfIdle(this);
+        boolean gameOnly=nativeWorkspace!=null&&nativeWorkspace.isGamingOnly();
+        if(gameOnly)stopNativePresenceHeartbeat();
+        else if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
         checkForAppUpdate(false);
-        if(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly())requestGameNotificationPermissionIfNeeded();
+        if(gameOnly)requestGameNotificationPermissionIfNeeded();
     }
     private void requestGameNotificationPermissionIfNeeded(){
         if(android.os.Build.VERSION.SDK_INT<33||nativeWorkspace==null||!nativeWorkspace.isGamingOnly())return;
@@ -897,10 +1051,18 @@ public class MainActivity extends FragmentActivity {
 
     private void startNativePresenceHeartbeat(){
         stopNativePresenceHeartbeat();
-        if(!nativeMode||!AuthVault.hasCredentials(this)||!internet())return;
-        ensureAndroidAppLoginSession();
-        postNativePresence("start",null);
-        postNativeAppPresence("start",null);
+        if(!nativeMode||!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||!internet()
+                ||(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()))return;
+        if(!nativeAttendanceSessionStarted){
+            beginAndroidAppLoginSession();
+            ensureAndroidAppLoginSession();
+            postNativePresence("start",null);
+            postNativeAppPresence("start",null);
+            nativeAttendanceSessionStarted=true;
+        }else{
+            postNativePresence("heartbeat",null);
+            postNativeAppPresence("heartbeat",null);
+        }
         presenceHeartbeat=new Runnable(){
             @Override public void run(){
                 if(!nativeMode||!AuthVault.hasCredentials(MainActivity.this))return;
@@ -1289,6 +1451,9 @@ public class MainActivity extends FragmentActivity {
                         try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
                         securePrefs.edit().remove("pt_android_app_login_instance").apply();
                         AuthVault.clear(this);
+                        locationVerifiedThisLaunch=false;
+                        securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
+                        nativeAttendanceSessionStarted=false;
                         authBridgeReady=false;
                         CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
                     }));
@@ -1306,6 +1471,9 @@ public class MainActivity extends FragmentActivity {
     private void engageLock(boolean autoPrompt){
         if(!lockEnabled||locked)return;
         locked=true;
+        locationVerifiedThisLaunch=false;
+        if(securePrefs!=null)securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
+        stopNativePresenceHeartbeat();
         PrimeTradeAds.setGameSectionActive(false);
         if(lockOverlay!=null){
             lockOverlay.setVisibility(View.VISIBLE);
@@ -1343,8 +1511,7 @@ public class MainActivity extends FragmentActivity {
             }
         }
         if(nativeMode){
-            startNativePresenceHeartbeat();
-            if(internet())SyncWork.enqueueIfIdle(this);
+            if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
             // Keep the active game view alive so its session resumes after an interstitial closes.
             if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
@@ -1721,6 +1888,8 @@ public class MainActivity extends FragmentActivity {
                 else if("auth_pending".equals(action))onNativePending(value);
                 else if("application_submitted".equals(action))onNativeApplicationSubmitted(value);
                 else if("auth_success".equals(action))onNativeAuthSuccess(value);
+                else if("location_verified".equals(action))runOnUiThread(()->finishAuthenticationAfterLocationCheck());
+                else if("location_error".equals(action))runOnUiThread(()->failBiometricLocationVerification(value));
                 else android.util.Log.w("PRIME TRADE","Ignored an unknown native bridge action.");
             }catch(Exception e){android.util.Log.w("PRIME TRADE","Rejected an invalid native bridge message.",e);}
         }
@@ -1736,12 +1905,18 @@ public class MainActivity extends FragmentActivity {
             try{
                 JSONObject data=new JSONObject(json);
                 String sessionKey=data.optString("session_key","");
+                boolean gameOnly=data.optBoolean("game_only",false);
+                if(gameOnly&&sessionKey.isEmpty())
+                    sessionKey="pt_game_zone_"+UUID.randomUUID().toString().replace("-","");
                 if(sessionKey.length()<12||sessionKey.length()>256||sessionKey.contains("\r")||sessionKey.contains("\n"))
                     throw new IllegalStateException("The secure Android session key is invalid.");
                 String cookie=CookieManager.getInstance().getCookie(URL);
                 if(cookie==null||cookie.length()<8||cookie.length()>4096||cookie.contains("\r")||cookie.contains("\n"))
                     throw new IllegalStateException("The signed-in Official session is missing or invalid.");
                 AuthVault.save(MainActivity.this,sessionKey,cookie);
+                locationVerifiedThisLaunch=true; // native email sign-in already captured its disclosed one-shot GPS point.
+                securePrefs.edit().putBoolean("pt_location_verified_this_launch",true).apply();
+                nativeAttendanceSessionStarted=false;
                 JSONObject profileCache=new JSONObject();
                 profileCache.put("profile",data.optJSONObject("profile"));
                 profileCache.put("user",data.optJSONObject("user"));
@@ -1750,11 +1925,9 @@ public class MainActivity extends FragmentActivity {
                 staffCache.put("profile",data.optJSONObject("staff"));
                 cacheStaffProfile(staffCache);
                 CookieManager.getInstance().flush();
-                SyncWork.schedulePeriodic(MainActivity.this);
                 runOnUiThread(()->{
                     Toast.makeText(MainActivity.this,"Secure native sign-in successful.",Toast.LENGTH_SHORT).show();
-                    showNativeWorkspace();
-                    syncNow();
+                    showNativeWorkspace(); // Starts attendance and business sync only after the verified location flag is set.
                 });
             }catch(Exception e){
                 android.util.Log.e("PRIME TRADE","Native sign-in could not be saved",e);

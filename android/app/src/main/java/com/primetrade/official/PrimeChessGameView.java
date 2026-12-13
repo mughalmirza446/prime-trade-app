@@ -20,6 +20,14 @@ import android.view.ViewParent;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -113,6 +121,157 @@ public final class PrimeChessGameView extends LinearLayout {
                     moves.addAll(legalMovesFrom(r,c));
             }
             return moves;
+        }
+
+        Engine copyForSearch(){
+            Engine copy=new Engine();
+            copy.restore(snapshot());
+            copy.history.clear();
+            copy.moveLog.clear();
+            copy.moveLog.addAll(moveLog);
+            return copy;
+        }
+
+        static int rankForLevel(int level){
+            if(level<=5)return 0;
+            if(level<=10)return 1;
+            if(level<=15)return 2;
+            if(level<=20)return 3;
+            if(level<=25)return 4;
+            if(level<=30)return 5;
+            return 6;
+        }
+
+        static String rankName(int level){
+            switch(rankForLevel(level)){
+                case 0:return "STARTER";
+                case 1:return "INTERMEDIATE";
+                case 2:return "ADVANCED";
+                case 3:return "EXPERT";
+                case 4:return "ULTRA PRO EXPERT";
+                case 5:return "GRANDMASTER";
+                default:return "ENGINE ELITE";
+            }
+        }
+
+        static int searchDepthForLevel(int level){
+            if(level<=5)return 1;
+            if(level<=10)return 2;
+            if(level<=15)return 2;
+            if(level<=20)return 3;
+            if(level<=25)return 3;
+            return 4;
+        }
+
+        static Move chooseComputerMove(Engine livePosition,int level){
+            if(livePosition==null||livePosition.finished||livePosition.whiteToMove)return null;
+            Engine work=livePosition.copyForSearch();
+            SearchState state=new SearchState(level);
+            List<Move> roots=orderedMoves(work);
+            Move best=null;
+            int bestScore=Integer.MIN_VALUE;
+            int alpha=Integer.MIN_VALUE+1,beta=Integer.MAX_VALUE-1;
+            for(Move move:roots){
+                if(Thread.currentThread().isInterrupted())return null;
+                work.makeMove(move);
+                int score=minimax(work,state.depth-1,alpha,beta,state);
+                work.undo();
+                if(score>bestScore){bestScore=score;best=move;}
+                alpha=Math.max(alpha,bestScore);
+                if(state.nodes>=state.nodeLimit)break;
+            }
+            return best;
+        }
+
+        private static int minimax(Engine position,int depth,int alpha,int beta,SearchState state){
+            if(position.finished)return evaluateForBlack(position);
+            if(Thread.currentThread().isInterrupted())return evaluateForBlack(position);
+            List<Move> moves=orderedMoves(position);
+            if(moves.isEmpty()){
+                boolean check=position.isKingInCheck(position.whiteToMove);
+                return check?(position.whiteToMove?30000:-30000):0;
+            }
+            if(depth<=0||state.nodes>=state.nodeLimit)return evaluateForBlack(position);
+            state.nodes++;
+            boolean maximizeBlack=!position.whiteToMove;
+            int best=maximizeBlack?Integer.MIN_VALUE+1:Integer.MAX_VALUE-1;
+            for(Move move:moves){
+                if(Thread.currentThread().isInterrupted()||state.nodes>=state.nodeLimit)break;
+                position.makeSearchMove(move);
+                int score=minimax(position,depth-1,alpha,beta,state);
+                position.undo();
+                if(maximizeBlack){
+                    best=Math.max(best,score);
+                    alpha=Math.max(alpha,best);
+                }else{
+                    best=Math.min(best,score);
+                    beta=Math.min(beta,best);
+                }
+                if(beta<=alpha)break;
+            }
+            return best==Integer.MIN_VALUE+1||best==Integer.MAX_VALUE-1
+                    ?evaluateForBlack(position):best;
+        }
+
+        private static List<Move> orderedMoves(Engine position){
+            List<Move> moves=position.allLegalMoves();
+            moves.sort((a,b)->Integer.compare(moveOrderValue(position,b),moveOrderValue(position,a)));
+            return moves;
+        }
+
+        private static int moveOrderValue(Engine position,Move move){
+            char moving=position.board[move.fromRow][move.fromCol];
+            char captured=move.enPassant?position.board[move.fromRow][move.toCol]:position.board[move.toRow][move.toCol];
+            int value=pieceValue(captured)*10-pieceValue(moving);
+            if(move.promotion!=0)value+=pieceValue(move.promotion);
+            if(move.castle)value+=35;
+            return value;
+        }
+
+        private static int evaluateForBlack(Engine position){
+            if(position.finished){
+                if(position.result.contains("BLACK WINS"))return 30000;
+                if(position.result.contains("WHITE WINS"))return -30000;
+                return 0;
+            }
+            int score=0;
+            for(int row=0;row<8;row++)for(int col=0;col<8;col++){
+                char piece=position.board[row][col];
+                if(piece==0)continue;
+                boolean white=Character.isUpperCase(piece);
+                char kind=Character.toLowerCase(piece);
+                int value=pieceValue(kind);
+                int center=6-Math.abs(3-row)-Math.abs(3-col);
+                if(kind=='n'||kind=='b')value+=center*5;
+                else if(kind=='p')value+=(white?6-row:row-1)*3;
+                else if(kind=='q')value+=center*2;
+                score+=white?-value:value;
+            }
+            if(position.isKingInCheck(true))score+=42;
+            if(position.isKingInCheck(false))score-=42;
+            return score;
+        }
+
+        private static int pieceValue(char piece){
+            switch(Character.toLowerCase(piece)){
+                case 'p':return 100;
+                case 'n':return 320;
+                case 'b':return 335;
+                case 'r':return 500;
+                case 'q':return 950;
+                case 'k':return 20000;
+                default:return 0;
+            }
+        }
+
+        private static final class SearchState{
+            final int depth,nodeLimit;
+            int nodes;
+            SearchState(int level){
+                int n=Math.max(1,Math.min(35,level));
+                depth=searchDepthForLevel(n);
+                nodeLimit=n<=5?650:n<=10?1800:n<=15?2800:n<=20?4800:n<=25?6500:n<=30?8500:11000;
+            }
         }
 
         boolean move(int fromRow,int fromCol,int toRow,int toCol){
@@ -291,7 +450,10 @@ public final class PrimeChessGameView extends LinearLayout {
             return false;
         }
 
-        private void makeMove(Move move){
+        private void makeMove(Move move){makeMove(move,true);}
+        private void makeSearchMove(Move move){makeMove(move,false);}
+
+        private void makeMove(Move move,boolean evaluateResult){
             history.add(snapshot());
             char moving=board[move.fromRow][move.fromCol];
             char captured=move.enPassant?board[move.fromRow][move.toCol]:board[move.toRow][move.toCol];
@@ -308,7 +470,14 @@ public final class PrimeChessGameView extends LinearLayout {
             whiteToMove=!whiteToMove;
             lastMove=move;
             moveLog.add(playedMoveNumber+(movedWhite?". ":"... ")+move.coordinate());
-            evaluateEndState();
+            if(evaluateResult)evaluateEndState();
+            else if(halfMoveClock>=100){
+                finished=true;
+                result="50-MOVE RULE · DRAW";
+            }else{
+                finished=false;
+                result="";
+            }
         }
 
         private void updateCastlingRights(char moving,int fr,int fc,char captured,int tr,int tc){
@@ -378,13 +547,27 @@ public final class PrimeChessGameView extends LinearLayout {
     private final SeekBar rotationControl, zoomControl;
     private final PrimeGameViewport.Tracker viewportTracker;
     private boolean autoFlip;
+    private boolean computerMode=true;
+    private boolean computerThinking=false;
+    private boolean suppressLevelSelection=false;
+    private int chessLevel=1;
+    private int highestUnlockedLevel=1;
     private int selectedRow=-1,selectedCol=-1;
     private char promotionChoice='Q';
     private float yaw=35f;
+    private TextView rankText,modeButton;
+    private Spinner levelSpinner;
+    private ValueAnimator cameraAnimator;
+    private ExecutorService aiExecutor;
+    private Future<?> aiFuture;
+    private long computerGeneration=0L;
 
     public PrimeChessGameView(Context context){
         super(context);
         this.context=context;
+        android.content.SharedPreferences chessPreferences=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
+        highestUnlockedLevel=Math.max(1,Math.min(35,chessPreferences.getInt("ai_highest_unlocked",1)));
+        chessLevel=Math.max(1,Math.min(highestUnlockedLevel,chessPreferences.getInt("ai_selected_level",1)));
         setOrientation(VERTICAL);
         setPadding(PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,7),
                 PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,12));
@@ -402,12 +585,34 @@ public final class PrimeChessGameView extends LinearLayout {
         kicker.setLetterSpacing(.12f);
         TextView title=PrimeGameUi.text(context,"3D ROTATING CHESS",20,Color.WHITE,true);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
-        TextView subtitle=PrimeGameUi.text(context,"Two players · One phone · Offline match",9,0xFFD9E8F4,false);
+        TextView subtitle=PrimeGameUi.text(context,"Computer opponent · 35 numbered difficulty levels",9,0xFFD9E8F4,false);
         copy.addView(kicker);
         LayoutParams titleLp=new LayoutParams(-1,-2);titleLp.topMargin=PrimeGameUi.dp(context,4);copy.addView(title,titleLp);
         LayoutParams subLp=new LayoutParams(-1,-2);subLp.topMargin=PrimeGameUi.dp(context,4);copy.addView(subtitle,subLp);
         hero.addView(copy,new LayoutParams(0,-2,1));
         addView(hero,new LayoutParams(-1,-2));
+
+        LinearLayout levelPanel=PrimeGameUi.panel(context,0xFF1B3853,0xFF0B1C30,0x9973D6E5,14);
+        levelPanel.setOrientation(VERTICAL);
+        levelPanel.setPadding(PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8),
+                PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8));
+        LinearLayout levelRow=new LinearLayout(context);
+        levelRow.setOrientation(HORIZONTAL);
+        levelRow.setGravity(Gravity.CENTER_VERTICAL);
+        rankText=PrimeGameUi.text(context,"LEVEL 01  ·  STARTER",10,LIGHT_GOLD,true);
+        levelRow.addView(rankText,new LayoutParams(0,PrimeGameUi.dp(context,40),1));
+        levelSpinner=new Spinner(context);
+        levelSpinner.setContentDescription("Select one of the unlocked numbered chess levels");
+        levelSpinner.setBackground(PrimeGameUi.solid(context,0xFF102A42,0x9979DCE9,10));
+        levelRow.addView(levelSpinner,new LayoutParams(PrimeGameUi.dp(context,154),PrimeGameUi.dp(context,42)));
+        levelPanel.addView(levelRow);
+        modeButton=PrimeGameUi.button(context,"COMPUTER OPPONENT  ·  ON",
+                0xFF2C756F,Color.WHITE,()->toggleComputerMode());
+        LayoutParams modeLp=new LayoutParams(-1,PrimeGameUi.dp(context,38));
+        modeLp.topMargin=PrimeGameUi.dp(context,5);
+        levelPanel.addView(modeButton,modeLp);
+        addView(levelPanel,new LayoutParams(-1,-2));
+        populateLevelSpinner();
 
         LinearLayout stats=new LinearLayout(context);
         stats.setOrientation(HORIZONTAL);
@@ -470,13 +675,16 @@ public final class PrimeChessGameView extends LinearLayout {
         LinearLayout controls=new LinearLayout(context);
         controls.setOrientation(HORIZONTAL);
         TextView undo=PrimeGameUi.button(context,"↶  UNDO",0xFFEDF4FA,0xFF14344C,()->{
-            if(engine.undo()){selectedRow=selectedCol=-1;updateUi("LAST MOVE RESTORED");}
-            else updateUi("NO MOVE TO UNDO");
+            cancelComputerMove();
+            boolean undone=engine.undo();
+            if(undone&&computerMode&&!engine.isWhiteToMove()&&engine.canUndo())engine.undo();
+            selectedRow=selectedCol=-1;
+            updateUi(undone?"LAST TURN RESTORED":"NO MOVE TO UNDO");
             boardView.invalidate();
         });
         TextView flip=PrimeGameUi.button(context,"⇄  FLIP SEATS",0xFF2D6480,Color.WHITE,()->{
-            yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));boardView.invalidate();
-            updateUi("BOARD VIEW ROTATED 180°");
+            animateCameraRotation(180f);
+            updateUi("BOARD VIEW ROTATING · NORMAL SPEED");
         });
         TextView restart=PrimeGameUi.button(context,"⟲  NEW MATCH",0xFFFFD477,0xFF4A3411,()->confirmRestart());
         addControl(controls,undo);addControl(controls,flip);addControl(controls,restart);
@@ -509,6 +717,180 @@ public final class PrimeChessGameView extends LinearLayout {
         viewportTracker=new PrimeGameViewport.Tracker(this,this::applyResponsiveLayout);
     }
 
+    private void populateLevelSpinner(){
+        if(levelSpinner==null)return;
+        ArrayList<String> choices=new ArrayList<>();
+        for(int level=1;level<=35;level++){
+            String label=String.format(java.util.Locale.US,"LEVEL %02d  ·  %s",level,Engine.rankName(level));
+            if(level>highestUnlockedLevel)label+="  ·  LOCKED";
+            choices.add(label);
+        }
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(context,android.R.layout.simple_spinner_item,choices);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        levelSpinner.setAdapter(adapter);
+        levelSpinner.setSelection(Math.max(0,chessLevel-1),false);
+        levelSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+                if(suppressLevelSelection)return;
+                int requested=position+1;
+                if(requested>highestUnlockedLevel){
+                    Toast.makeText(context,"Win the previous level to unlock this rank.",Toast.LENGTH_SHORT).show();
+                    levelSpinner.setSelection(chessLevel-1);
+                    return;
+                }
+                if(requested==chessLevel)return;
+                chessLevel=requested;
+                context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+                        .edit().putInt("ai_selected_level",chessLevel).apply();
+                updateRankDisplay();
+                startNewMatch("LEVEL "+String.format(java.util.Locale.US,"%02d",chessLevel)+" · "+Engine.rankName(chessLevel));
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent){}
+        });
+        updateRankDisplay();
+    }
+
+    private void updateRankDisplay(){
+        if(rankText!=null)rankText.setText("LEVEL "+String.format(java.util.Locale.US,"%02d",chessLevel)
+                +"  ·  "+Engine.rankName(chessLevel));
+        if(modeButton!=null){
+            modeButton.setText(computerMode?"COMPUTER OPPONENT  ·  ON":"TWO-PLAYER MODE  ·  ON");
+            modeButton.setBackground(PrimeGameUi.solid(context,
+                    computerMode?0xFF2C756F:0xFF36536C,0x8879E4E8,12));
+        }
+    }
+
+    private void toggleComputerMode(){
+        cancelComputerMove();
+        computerMode=!computerMode;
+        updateRankDisplay();
+        boardView.invalidate();
+        if(computerMode&&!engine.isFinished()&&!engine.isWhiteToMove())startComputerMove();
+        else updateUi(computerMode?"COMPUTER OPPONENT READY · WHITE TO MOVE":"TWO-PLAYER MATCH · TAKE TURNS");
+    }
+
+    private boolean isHumanTurn(){
+        return !computerThinking&&(!computerMode||engine.isWhiteToMove());
+    }
+
+    private void cancelComputerMove(){
+        computerGeneration++;
+        if(aiFuture!=null){aiFuture.cancel(true);aiFuture=null;}
+        computerThinking=false;
+    }
+
+    private ExecutorService getComputerExecutor(){
+        if(aiExecutor==null||aiExecutor.isShutdown()){
+            aiExecutor=Executors.newSingleThreadExecutor(r->{
+                Thread thread=new Thread(r,"PRIME-TRADE-Chess-AI");
+                thread.setDaemon(true);
+                return thread;
+            });
+        }
+        return aiExecutor;
+    }
+
+    private void startNewMatch(String message){
+        cancelComputerMove();
+        engine.reset();
+        selectedRow=selectedCol=-1;
+        updateRankDisplay();
+        boardView.invalidate();
+        updateUi(message==null?"NEW MATCH · WHITE TO MOVE":message);
+    }
+
+    private void animateCameraRotation(float degrees){
+        if(cameraAnimator!=null)cameraAnimator.cancel();
+        float start=yaw;
+        cameraAnimator=ValueAnimator.ofFloat(start,start+degrees);
+        cameraAnimator.setDuration(620L);
+        cameraAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f));
+        cameraAnimator.addUpdateListener(animator->{
+            float value=((Number)animator.getAnimatedValue()).floatValue();
+            yaw=((value%360f)+360f)%360f;
+            rotationControl.setProgress(Math.round(yaw));
+            boardView.invalidate();
+        });
+        cameraAnimator.start();
+    }
+
+    private void finishMatch(){
+        computerThinking=false;
+        String result=engine.result();
+        if(computerMode&&result.contains("CHECKMATE")&&result.contains("WHITE WINS")){
+            if(chessLevel==highestUnlockedLevel&&highestUnlockedLevel<35){
+                highestUnlockedLevel++;
+                chessLevel=highestUnlockedLevel;
+                context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
+                        .putInt("ai_highest_unlocked",highestUnlockedLevel)
+                        .putInt("ai_selected_level",chessLevel).apply();
+                populateLevelSpinner();
+                Toast.makeText(context,"LEVEL "+String.format(java.util.Locale.US,"%02d",highestUnlockedLevel)
+                        +" UNLOCKED · "+Engine.rankName(highestUnlockedLevel),Toast.LENGTH_LONG).show();
+            }else{
+                Toast.makeText(context,"YOU DEFEATED THE COMPUTER · "+Engine.rankName(chessLevel),Toast.LENGTH_LONG).show();
+            }
+            updateUi("YOU WIN · "+result+"  |  NEXT: LEVEL "+String.format(java.util.Locale.US,"%02d",Math.min(35,highestUnlockedLevel)));
+        }else{
+            updateUi(result);
+            if(computerMode&&result.contains("CHECKMATE")&&result.contains("BLACK WINS"))
+                Toast.makeText(context,"The computer won. Retry LEVEL "+String.format(java.util.Locale.US,"%02d",chessLevel)+" and try a new strategy.",Toast.LENGTH_LONG).show();
+            else if(result.contains("DRAW")||result.contains("STALEMATE"))
+                Toast.makeText(context,"Draw match · win to unlock the next level.",Toast.LENGTH_LONG).show();
+        }
+        boardView.invalidate();
+    }
+
+    private void afterHumanMove(){
+        selectedRow=selectedCol=-1;
+        boardView.invalidate();
+        if(engine.isFinished()){
+            finishMatch();
+            return;
+        }
+        if(autoFlip)animateCameraRotation(180f);
+        if(computerMode&&!engine.isWhiteToMove()){
+            startComputerMove();
+            return;
+        }
+        updateUi(computerMode?"YOUR TURN · CHOOSE A WHITE PIECE":"MOVE MADE · "+engine.turnLabel());
+    }
+
+    private void startComputerMove(){
+        if(!computerMode||engine.isFinished()||engine.isWhiteToMove()||computerThinking)return;
+        computerThinking=true;
+        selectedRow=selectedCol=-1;
+        final long generation=++computerGeneration;
+        final int currentLevel=chessLevel;
+        final Engine position=engine.copyForSearch();
+        updateUi("COMPUTER THINKING · "+Engine.rankName(currentLevel));
+        boardView.invalidate();
+        aiFuture=getComputerExecutor().submit(()->{
+            Move reply=Engine.chooseComputerMove(position,currentLevel);
+            boardView.post(()->{
+                if(generation!=computerGeneration||!computerMode||engine.isFinished()||engine.isWhiteToMove())return;
+                computerThinking=false;
+                aiFuture=null;
+                if(reply==null){
+                    updateUi("COMPUTER COULD NOT FIND A LEGAL MOVE · "+engine.result());
+                    return;
+                }
+                engine.makeMove(reply);
+                if(autoFlip)animateCameraRotation(180f);
+                boardView.invalidate();
+                if(engine.isFinished())finishMatch();
+                else updateUi("COMPUTER PLAYED "+reply.coordinate()+" · YOUR TURN");
+            });
+        });
+    }
+
+    @Override protected void onDetachedFromWindow(){
+        cancelComputerMove();
+        if(cameraAnimator!=null){cameraAnimator.cancel();cameraAnimator=null;}
+        if(aiExecutor!=null){aiExecutor.shutdownNow();aiExecutor=null;}
+        super.onDetachedFromWindow();
+    }
+
     private void addStat(LinearLayout row,String caption,TextView value,int accent){
         LinearLayout tile=PrimeGameUi.stat(getContext(),caption,value,accent);
         LayoutParams lp=new LayoutParams(0,-1,1);
@@ -537,8 +919,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 .setNegativeButton("KEEP MATCH",null)
                 .setPositiveButton("NEW MATCH",(dialog,which)->{
                     Runnable start = () -> {
-                        engine.reset();selectedRow=selectedCol=-1;
-                        updateUi("NEW MATCH · WHITE TO MOVE");boardView.invalidate();
+                        startNewMatch("NEW MATCH · LEVEL "+String.format(java.util.Locale.US,"%02d",chessLevel)+" · WHITE TO MOVE");
                     };
                     if (engine.isFinished() && context instanceof Activity
                             && PrimeTradeAds.showGameInterstitial((Activity) context, start)) return;
@@ -548,6 +929,7 @@ public final class PrimeChessGameView extends LinearLayout {
 
     private void onSquareTap(int row,int col){
         if(engine.isFinished()){updateUi(engine.result());return;}
+        if(!isHumanTurn()){updateUi("COMPUTER IS THINKING · PLEASE WAIT");return;}
         char piece=engine.pieceAt(row,col);
         if(selectedRow<0){
             if(piece==0||Character.isUpperCase(piece)!=engine.isWhiteToMove()){
@@ -593,20 +975,18 @@ public final class PrimeChessGameView extends LinearLayout {
     }
 
     private void completeMove(int fromRow,int fromCol,int toRow,int toCol,char promotion){
+        if(computerThinking)return;
         boolean moved=engine.move(fromRow,fromCol,toRow,toCol,promotion);
         if(moved){
             PrimeGameUi.haptic(this,android.view.HapticFeedbackConstants.CONFIRM);
-            if(autoFlip){yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));}
-            boardView.invalidate();updateUi(engine.result().isEmpty()
-                    ?(engine.isWhiteToMove()?"BLACK MOVED · WHITE TO PLAY":"WHITE MOVED · BLACK TO PLAY")
-                    :engine.result());
+            afterHumanMove();
         }else{
             boardView.invalidate();updateUi("ILLEGAL MOVE · CHOOSE A HIGHLIGHTED SQUARE");
         }
     }
 
     private void updateUi(String message){
-        turnText.setText(engine.isFinished()?"DONE":(engine.isWhiteToMove()?"WHITE":"BLACK"));
+        turnText.setText(engine.isFinished()?"DONE":computerThinking?"AI":(engine.isWhiteToMove()?"WHITE":computerMode?"AI":"BLACK"));
         View countView=findViewWithTag("move_count");
         if(countView instanceof TextView)((TextView)countView).setText(String.format(java.util.Locale.US,"%02d",engine.moveCount()));
         String status=engine.isKingInCheck(engine.isWhiteToMove())&&!engine.isFinished()
@@ -803,9 +1183,10 @@ public final class PrimeChessGameView extends LinearLayout {
             float cell=(float)Math.hypot(px.x-p0.x,px.y-p0.y);
             float h=cell*.78f,w=cell*.69f;
             boolean white=Character.isUpperCase(piece);
-            int metal=white?0xFFE9F0EF:0xFF263E5B;
-            int mid=white?0xFFB8C8CC:0xFF102238;
-            int dark=white?0xFF657A89:0xFF061320;
+            // Classic Staunton-inspired ivory and ebony finishes with warm metallic detailing.
+            int metal=white?0xFFF5EBD6:0xFF39424C;
+            int mid=white?0xFFD7C29B:0xFF171F2A;
+            int dark=white?0xFF806344:0xFF060A10;
             float baseY=center.y+cell*.08f;
             PrimeArcadeCanvas.glow(canvas,paint,center.x,baseY-h*.18f,cell*.44f,
                     white?0xFFFFD77A:0xFF3EDBE9,selectedRow==row&&selectedCol==col?56:20);
@@ -815,7 +1196,7 @@ public final class PrimeChessGameView extends LinearLayout {
             rect.set(center.x-w*.54f,baseY-cell*.09f,center.x+w*.54f,baseY+cell*.10f);
             canvas.drawOval(rect,paint);paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,cell*.025f));
-            paint.setColor(white?0xFFFFE5B2:0xFF71BFD6);canvas.drawOval(rect,paint);paint.setStyle(Paint.Style.FILL);
+            paint.setColor(white?0xFFFFE5B2:0xFFE0B96F);canvas.drawOval(rect,paint);paint.setStyle(Paint.Style.FILL);
 
             char kind=Character.toLowerCase(piece);
             Path body=new Path();
@@ -829,7 +1210,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 float top=baseY-h*.64f;
                 rect.set(center.x-w*.47f,top-cell*.06f,center.x+w*.47f,top+cell*.07f);
                 canvas.drawRoundRect(rect,cell*.045f,cell*.045f,paint);
-                paint.setColor(white?0xFFFFEFC4:0xFF7999B4);
+                paint.setColor(white?0xFFFFEFC4:0xFFE7C987);
                 for(int k=-1;k<=1;k++)canvas.drawRoundRect(center.x+k*w*.27f-cell*.035f,top-cell*.12f,
                         center.x+k*w*.27f+cell*.035f,top+cell*.015f,cell*.02f,cell*.02f,paint);
             }else if(kind=='n'){
@@ -840,14 +1221,14 @@ public final class PrimeChessGameView extends LinearLayout {
                         center.x+w*.33f,baseY-h*.45f);
                 body.cubicTo(center.x+w*.54f,baseY-h*.31f,center.x+w*.33f,foot,
                         center.x+w*.30f,foot);body.close();canvas.drawPath(body,paint);
-                paint.setColor(white?0xFF324B5F:0xFFBDE7EA);
+                paint.setColor(white?0xFF59432C:0xFFF5DFA8);
                 canvas.drawCircle(center.x+w*.17f,baseY-h*.67f,cell*.035f,paint);
             }else if(kind=='b'){
                 rect.set(center.x-w*.28f,baseY-h*.66f,center.x+w*.28f,baseY-h*.17f);
                 canvas.drawOval(rect,paint);
                 rect.set(center.x-w*.20f,baseY-h*.81f,center.x+w*.20f,baseY-h*.48f);
                 canvas.drawOval(rect,paint);
-                paint.setColor(white?0xFF4A6475:0xFFB5D5E3);
+                paint.setColor(white?0xFF644C2D:0xFFF5DEAB);
                 canvas.drawLine(center.x,baseY-h*.77f,center.x+w*.07f,baseY-h*.58f,paint);
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.025f);
                 canvas.drawArc(center.x-w*.19f,baseY-h*.84f,center.x+w*.19f,baseY-h*.48f,
@@ -885,7 +1266,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 }
             }
             paint.setShader(null);
-            paint.setColor(white?0x55FFFFFF:0x556FC7E2);
+            paint.setColor(white?0x66FFFFFF:0x66E5C47F);
             canvas.drawOval(center.x-w*.27f,baseY-cell*.055f,center.x-w*.03f,baseY-cell*.02f,paint);
         }
 
@@ -918,6 +1299,7 @@ public final class PrimeChessGameView extends LinearLayout {
             if(action==MotionEvent.ACTION_POINTER_DOWN){moved=true;return true;}
             if(event.getPointerCount()>1)return true;
             if(action==MotionEvent.ACTION_DOWN){
+                if(cameraAnimator!=null)cameraAnimator.cancel();
                 downX=lastX=event.getX();downY=lastY=event.getY();
                 downYaw=yaw;downPitch=pitch;moved=false;
                 int[] sq=hitSquare(downX,downY);
@@ -930,8 +1312,8 @@ public final class PrimeChessGameView extends LinearLayout {
                 float slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 if(Math.abs(dx)>slop||Math.abs(dy)>slop)moved=true;
                 if(moved){
-                    yaw=(downYaw+dx*.72f)%360f;if(yaw<0)yaw+=360f;
-                    pitch=Math.max(18f,Math.min(59f,downPitch-dy*.28f));
+                    yaw=(downYaw+dx*.24f)%360f;if(yaw<0)yaw+=360f;
+                    pitch=Math.max(18f,Math.min(59f,downPitch-dy*.16f));
                     rotationControl.setProgress(Math.round(yaw));
                     invalidate();
                 }
@@ -942,12 +1324,10 @@ public final class PrimeChessGameView extends LinearLayout {
                 float distance=(float)Math.hypot(event.getX()-downX,event.getY()-downY);
                 if(moved&&downRow>=0&&distance>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()*2){
                     int[] end=hitSquare(event.getX(),event.getY());
-                    if(end!=null&&engine.pieceAt(downRow,downCol)!=0
+                    if(end!=null&&isHumanTurn()&&engine.pieceAt(downRow,downCol)!=0
                             &&Character.isUpperCase(engine.pieceAt(downRow,downCol))==engine.isWhiteToMove()
                             &&engine.move(downRow,downCol,end[0],end[1])){
-                        selectedRow=selectedCol=-1;
-                        if(autoFlip){yaw=(yaw+180f)%360f;rotationControl.setProgress(Math.round(yaw));}
-                        updateUi(engine.result().isEmpty()?"MOVE MADE · "+engine.turnLabel():engine.result());
+                        afterHumanMove();
                         invalidate();
                         return true;
                     }

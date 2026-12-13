@@ -5,6 +5,31 @@ import static org.junit.Assert.*;
 
 public final class PrimeMiniGamesEngineTest {
     @Test
+    public void chessComputerFindsALegalBlackReplyWithoutMutatingTheLiveBoard(){
+        PrimeChessGameView.Engine engine=new PrimeChessGameView.Engine();
+        assertTrue(engine.move(6,4,4,4)); // Human opens e2-e4.
+        int movesBefore=engine.moveCount();
+        PrimeChessGameView.Move computer=PrimeChessGameView.Engine.chooseComputerMove(engine,15);
+        assertNotNull("The computer should find a legal reply",computer);
+        assertEquals("The live game must remain unchanged during background search",movesBefore,engine.moveCount());
+        PrimeChessGameView.Engine replay=engine.copyForSearch();
+        assertTrue(replay.move(computer.fromRow,computer.fromCol,computer.toRow,computer.toCol,computer.promotion==0?'Q':computer.promotion));
+        assertTrue("The reply must return the turn to the human player",replay.isWhiteToMove());
+    }
+
+    @Test
+    public void chessLevelsUseSevenNumberedRanksWithIncreasingSearchDepth(){
+        assertEquals("STARTER",PrimeChessGameView.Engine.rankName(1));
+        assertEquals("INTERMEDIATE",PrimeChessGameView.Engine.rankName(6));
+        assertEquals("ADVANCED",PrimeChessGameView.Engine.rankName(11));
+        assertEquals("EXPERT",PrimeChessGameView.Engine.rankName(16));
+        assertEquals("ULTRA PRO EXPERT",PrimeChessGameView.Engine.rankName(21));
+        assertEquals("GRANDMASTER",PrimeChessGameView.Engine.rankName(26));
+        assertEquals("ENGINE ELITE",PrimeChessGameView.Engine.rankName(31));
+        assertTrue(PrimeChessGameView.Engine.searchDepthForLevel(1)<PrimeChessGameView.Engine.searchDepthForLevel(35));
+    }
+
+    @Test
     public void chessStartsWithTwentyLegalMovesAndWhiteMovesFirst() {
         PrimeChessGameView.Engine engine = new PrimeChessGameView.Engine();
         assertTrue(engine.isWhiteToMove());
