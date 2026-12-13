@@ -113,6 +113,8 @@ public class MainActivity extends FragmentActivity {
     private boolean biometricLocationGatePending=false;
     private boolean biometricLocationGateInFlight=false;
     private boolean biometricGateWasLocked=false;
+    private boolean locationVerifiedThisLaunch=false;
+    private boolean nativeAttendanceSessionStarted=false;
     private final Handler locationGateHandler=new Handler(Looper.getMainLooper());
     private Runnable locationGateTimeout;
     private OfflineStore offlineStore;
@@ -241,7 +243,6 @@ public class MainActivity extends FragmentActivity {
         registerAppUpdateReceiver();
 
         if(AuthVault.hasCredentials(this)){
-            beginAndroidAppLoginSession();
             showNativeWorkspace();
         }else{
             showWebLogin();
@@ -826,6 +827,8 @@ public class MainActivity extends FragmentActivity {
             failBiometricLocationVerification("Connect to the internet to verify a fresh location before unlocking PRIME TRADE.");
             return;
         }
+        locationVerifiedThisLaunch=false;
+        stopNativePresenceHeartbeat();
         biometricGateWasLocked=locked;
         biometricLocationGateInFlight=true;
         biometricLocationGatePending=true;
@@ -865,9 +868,11 @@ public class MainActivity extends FragmentActivity {
             Toast.makeText(this,lockEnabled?"PRIME TRADE app lock is ON.":"PRIME TRADE app lock is OFF.",Toast.LENGTH_SHORT).show();
         }
         pendingLockSetting=null;
+        if(AuthVault.hasCredentials(this))locationVerifiedThisLaunch=true;
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
+        if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
         if(nativeMode&&nativeSection!=null&&("game".equals(nativeSection)||nativeSection.startsWith("game_"))){
             PrimeTradeAds.setGameSectionActive(true);
             PrimeTradeAds.refreshConsentAndPrepare(this);
@@ -875,17 +880,31 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void failBiometricLocationVerification(String message){
+        locationVerifiedThisLaunch=false;
+        stopNativePresenceHeartbeat();
         biometricLocationGateInFlight=false;
         biometricLocationGatePending=false;
         if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
         locationGateTimeout=null;
         pendingLockSetting=null;
-        locked=biometricGateWasLocked;
+        locked=AuthVault.hasCredentials(this);
         if(lockOverlay!=null)lockOverlay.setVisibility(locked?View.VISIBLE:View.GONE);
         updateLockButton();
         Toast.makeText(this,message==null||message.trim().isEmpty()
                 ?"A fresh location is required before PRIME TRADE can unlock."
                 :message,Toast.LENGTH_LONG).show();
+    }
+
+    private void activateVerifiedNativeSession(){
+        if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||nativeWorkspace==null)return;
+        if(nativeWorkspace.isGamingOnly()){
+            stopNativePresenceHeartbeat();
+            return;
+        }
+        startNativePresenceHeartbeat();
+        SyncWork.schedulePeriodic(this);
+        observeNativeSync();
+        if(internet())SyncWork.enqueueIfIdle(this);
     }
 
     private void showNativeWorkspace(){
@@ -904,14 +923,8 @@ public class MainActivity extends FragmentActivity {
             nativeWorkspace.updateStatus();
         }
         boolean gameOnly=nativeWorkspace!=null&&nativeWorkspace.isGamingOnly();
-        if(gameOnly){
-            stopNativePresenceHeartbeat();
-        }else{
-            startNativePresenceHeartbeat();
-            SyncWork.schedulePeriodic(this);
-            observeNativeSync();
-            SyncWork.enqueueIfIdle(this);
-        }
+        if(gameOnly)stopNativePresenceHeartbeat();
+        else if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
         checkForAppUpdate(false);
         if(gameOnly)requestGameNotificationPermissionIfNeeded();
     }
@@ -1033,10 +1046,18 @@ public class MainActivity extends FragmentActivity {
 
     private void startNativePresenceHeartbeat(){
         stopNativePresenceHeartbeat();
-        if(!nativeMode||!AuthVault.hasCredentials(this)||!internet())return;
-        ensureAndroidAppLoginSession();
-        postNativePresence("start",null);
-        postNativeAppPresence("start",null);
+        if(!nativeMode||!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||!internet()
+                ||(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()))return;
+        if(!nativeAttendanceSessionStarted){
+            beginAndroidAppLoginSession();
+            ensureAndroidAppLoginSession();
+            postNativePresence("start",null);
+            postNativeAppPresence("start",null);
+            nativeAttendanceSessionStarted=true;
+        }else{
+            postNativePresence("heartbeat",null);
+            postNativeAppPresence("heartbeat",null);
+        }
         presenceHeartbeat=new Runnable(){
             @Override public void run(){
                 if(!nativeMode||!AuthVault.hasCredentials(MainActivity.this))return;
@@ -1425,6 +1446,8 @@ public class MainActivity extends FragmentActivity {
                         try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
                         securePrefs.edit().remove("pt_android_app_login_instance").apply();
                         AuthVault.clear(this);
+                        locationVerifiedThisLaunch=false;
+                        nativeAttendanceSessionStarted=false;
                         authBridgeReady=false;
                         CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
                     }));
@@ -1479,8 +1502,7 @@ public class MainActivity extends FragmentActivity {
             }
         }
         if(nativeMode){
-            startNativePresenceHeartbeat();
-            if(internet())SyncWork.enqueueIfIdle(this);
+            if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
             // Keep the active game view alive so its session resumes after an interstitial closes.
             if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
@@ -1883,6 +1905,8 @@ public class MainActivity extends FragmentActivity {
                 if(cookie==null||cookie.length()<8||cookie.length()>4096||cookie.contains("\r")||cookie.contains("\n"))
                     throw new IllegalStateException("The signed-in Official session is missing or invalid.");
                 AuthVault.save(MainActivity.this,sessionKey,cookie);
+                locationVerifiedThisLaunch=true; // native email sign-in already captured its disclosed one-shot GPS point.
+                nativeAttendanceSessionStarted=false;
                 JSONObject profileCache=new JSONObject();
                 profileCache.put("profile",data.optJSONObject("profile"));
                 profileCache.put("user",data.optJSONObject("user"));
