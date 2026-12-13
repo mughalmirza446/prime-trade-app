@@ -446,10 +446,41 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private boolean isTrustedBridgeOrigin(String raw){
+        try{
+            Uri uri=Uri.parse(raw);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && HOST.equalsIgnoreCase(uri.getHost())
+                    && (uri.getPort()==-1||uri.getPort()==443)
+                    && uri.getUserInfo()==null;
+        }catch(Exception ignored){return false;}
+    }
+
+    private boolean hasLocationPermission(){
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                ||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void finishPendingLocationPermission(boolean granted){
+        GeolocationPermissions.Callback callback=pendingLocationCallback;
+        String origin=pendingLocationOrigin;
+        pendingLocationCallback=null;
+        pendingLocationOrigin="";
+        if(callback!=null)callback.invoke(origin,granted,false);
+        if(!granted)Toast.makeText(this,"Allow location access to complete PRIME TRADE sign-in or fingerprint verification.",Toast.LENGTH_LONG).show();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==LOCATION_PERMISSION_REQUEST){
+            finishPendingLocationPermission(hasLocationPermission());
+        }
+    }
+
     private void setupWeb(ProgressBar progress){
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setGeolocationEnabled(false);
+        s.setGeolocationEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(false); // DOM storage remains enabled for the authenticated bridge.
         s.setLoadWithOverviewMode(true);
@@ -493,6 +524,7 @@ public class MainActivity extends FragmentActivity {
                 }
                 CookieManager.getInstance().flush();
                 if(nativeSignIn!=null)nativeSignIn.onBridgeReady();
+                startPendingBiometricLocationGateIfReady();
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError err){
                 if(req.isForMainFrame()&&offline!=null)offline.setVisibility(View.VISIBLE);
