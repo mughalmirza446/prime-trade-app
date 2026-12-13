@@ -817,6 +817,48 @@ public class MainActivity extends FragmentActivity {
     private void completeAuthentication(){
         lockPromptInFlight=false;
         credentialFallbackInFlight=false;
+        if(!AuthVault.hasCredentials(this)){
+            finishAuthenticationAfterLocationCheck();
+            return;
+        }
+        if(biometricLocationGateInFlight)return;
+        if(!internet()){
+            failBiometricLocationVerification("Connect to the internet to verify a fresh location before unlocking PRIME TRADE.");
+            return;
+        }
+        biometricGateWasLocked=locked;
+        biometricLocationGateInFlight=true;
+        biometricLocationGatePending=true;
+        if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
+        locationGateTimeout=()->failBiometricLocationVerification("Location verification timed out. Turn on Location Services and try fingerprint verification again.");
+        locationGateHandler.postDelayed(locationGateTimeout,30000);
+        if(web==null){
+            failBiometricLocationVerification("The secure location-verification service is unavailable.");
+            return;
+        }
+        web.setVisibility(View.VISIBLE);
+        if(!authBridgeReady||!isTrustedBridgePage(web.getUrl())){
+            web.loadUrl(BRIDGE_URL);
+            return;
+        }
+        startPendingBiometricLocationGateIfReady();
+    }
+
+    private void startPendingBiometricLocationGateIfReady(){
+        if(!biometricLocationGatePending||!biometricLocationGateInFlight||!authBridgeReady||web==null)return;
+        if(!isTrustedBridgePage(web.getUrl())){
+            web.loadUrl(BRIDGE_URL);
+            return;
+        }
+        biometricLocationGatePending=false;
+        web.evaluateJavascript("(function(){var a=window.PTNativeAuth;if(a&&typeof a.verifyBiometricLocation==='function'){a.verifyBiometricLocation();}else if(window.PTNativePort){window.PTNativePort.postMessage(JSON.stringify({action:'location_error',value:'The secure location check is not ready. Refresh PRIME TRADE and retry.'}));}})();",null);
+    }
+
+    private void finishAuthenticationAfterLocationCheck(){
+        biometricLocationGateInFlight=false;
+        biometricLocationGatePending=false;
+        if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
+        locationGateTimeout=null;
         if(pendingLockSetting!=null){
             lockEnabled=pendingLockSetting;
             securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,lockEnabled).apply();
@@ -826,16 +868,34 @@ public class MainActivity extends FragmentActivity {
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
-        if (nativeMode && nativeSection != null
-                && ("game".equals(nativeSection) || nativeSection.startsWith("game_"))) {
+        if(nativeMode&&nativeSection!=null&&("game".equals(nativeSection)||nativeSection.startsWith("game_"))){
             PrimeTradeAds.setGameSectionActive(true);
             PrimeTradeAds.refreshConsentAndPrepare(this);
         }
     }
 
+    private void failBiometricLocationVerification(String message){
+        biometricLocationGateInFlight=false;
+        biometricLocationGatePending=false;
+        if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
+        locationGateTimeout=null;
+        pendingLockSetting=null;
+        locked=biometricGateWasLocked;
+        if(lockOverlay!=null)lockOverlay.setVisibility(locked?View.VISIBLE:View.GONE);
+        updateLockButton();
+        Toast.makeText(this,message==null||message.trim().isEmpty()
+                ?"A fresh location is required before PRIME TRADE can unlock."
+                :message,Toast.LENGTH_LONG).show();
+    }
+
     private void showNativeWorkspace(){
         nativeMode=true;
-        if(web!=null)web.setVisibility(View.GONE);
+        if(web!=null){
+            // Keep the exact 1dp trusted bridge alive behind the native screen for
+            // one-shot GPS and consent prompts; it never renders public web pages.
+            web.setVisibility(View.VISIBLE);
+            if(!authBridgeReady&&!isTrustedBridgePage(web.getUrl())&&internet())web.loadUrl(BRIDGE_URL);
+        }
         if(nativeSignIn!=null)nativeSignIn.setVisibility(View.GONE);
         startNativePresenceHeartbeat();
         if(offline!=null)offline.setVisibility(View.GONE);
@@ -1792,6 +1852,8 @@ public class MainActivity extends FragmentActivity {
                 else if("auth_pending".equals(action))onNativePending(value);
                 else if("application_submitted".equals(action))onNativeApplicationSubmitted(value);
                 else if("auth_success".equals(action))onNativeAuthSuccess(value);
+                else if("location_verified".equals(action))runOnUiThread(()->finishAuthenticationAfterLocationCheck());
+                else if("location_error".equals(action))runOnUiThread(()->failBiometricLocationVerification(value));
                 else android.util.Log.w("PRIME TRADE","Ignored an unknown native bridge action.");
             }catch(Exception e){android.util.Log.w("PRIME TRADE","Rejected an invalid native bridge message.",e);}
         }
