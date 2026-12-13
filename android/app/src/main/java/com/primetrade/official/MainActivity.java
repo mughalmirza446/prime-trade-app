@@ -715,7 +715,7 @@ public class MainActivity extends FragmentActivity {
         box.addView(title,titleLp);
 
         TextView note=new TextView(this);
-        note.setText("Verify with your enrolled fingerprint or supported face unlock. You can also choose your phone PIN, pattern or password.");
+        note.setText("Verify with your enrolled fingerprint or supported face unlock, then complete the fresh one-time location check. You can also choose your phone PIN, pattern or password.");
         note.setTextColor(MUTED);
         note.setTextSize(13);
         note.setGravity(Gravity.CENTER);
@@ -1465,6 +1465,8 @@ public class MainActivity extends FragmentActivity {
     private void engageLock(boolean autoPrompt){
         if(!lockEnabled||locked)return;
         locked=true;
+        locationVerifiedThisLaunch=false;
+        stopNativePresenceHeartbeat();
         PrimeTradeAds.setGameSectionActive(false);
         if(lockOverlay!=null){
             lockOverlay.setVisibility(View.VISIBLE);
