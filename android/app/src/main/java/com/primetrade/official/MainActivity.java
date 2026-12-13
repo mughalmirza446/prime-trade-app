@@ -897,18 +897,23 @@ public class MainActivity extends FragmentActivity {
             if(!authBridgeReady&&!isTrustedBridgePage(web.getUrl())&&internet())web.loadUrl(BRIDGE_URL);
         }
         if(nativeSignIn!=null)nativeSignIn.setVisibility(View.GONE);
-        startNativePresenceHeartbeat();
         if(offline!=null)offline.setVisibility(View.GONE);
         if(nativeWorkspace!=null){
             nativeWorkspace.setVisibility(View.VISIBLE);
             nativeWorkspace.render(nativeSection);
             nativeWorkspace.updateStatus();
         }
-        SyncWork.schedulePeriodic(this);
-        observeNativeSync();
-        SyncWork.enqueueIfIdle(this);
+        boolean gameOnly=nativeWorkspace!=null&&nativeWorkspace.isGamingOnly();
+        if(gameOnly){
+            stopNativePresenceHeartbeat();
+        }else{
+            startNativePresenceHeartbeat();
+            SyncWork.schedulePeriodic(this);
+            observeNativeSync();
+            SyncWork.enqueueIfIdle(this);
+        }
         checkForAppUpdate(false);
-        if(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly())requestGameNotificationPermissionIfNeeded();
+        if(gameOnly)requestGameNotificationPermissionIfNeeded();
     }
     private void requestGameNotificationPermissionIfNeeded(){
         if(android.os.Build.VERSION.SDK_INT<33||nativeWorkspace==null||!nativeWorkspace.isGamingOnly())return;
@@ -1869,6 +1874,9 @@ public class MainActivity extends FragmentActivity {
             try{
                 JSONObject data=new JSONObject(json);
                 String sessionKey=data.optString("session_key","");
+                boolean gameOnly=data.optBoolean("game_only",false);
+                if(gameOnly&&sessionKey.isEmpty())
+                    sessionKey="pt_game_zone_"+UUID.randomUUID().toString().replace("-","");
                 if(sessionKey.length()<12||sessionKey.length()>256||sessionKey.contains("\r")||sessionKey.contains("\n"))
                     throw new IllegalStateException("The secure Android session key is invalid.");
                 String cookie=CookieManager.getInstance().getCookie(URL);
@@ -1883,11 +1891,11 @@ public class MainActivity extends FragmentActivity {
                 staffCache.put("profile",data.optJSONObject("staff"));
                 cacheStaffProfile(staffCache);
                 CookieManager.getInstance().flush();
-                SyncWork.schedulePeriodic(MainActivity.this);
+                if(!gameOnly)SyncWork.schedulePeriodic(MainActivity.this);
                 runOnUiThread(()->{
                     Toast.makeText(MainActivity.this,"Secure native sign-in successful.",Toast.LENGTH_SHORT).show();
                     showNativeWorkspace();
-                    syncNow();
+                    if(!gameOnly)syncNow();
                 });
             }catch(Exception e){
                 android.util.Log.e("PRIME TRADE","Native sign-in could not be saved",e);
