@@ -640,7 +640,8 @@ public class NativeWorkspaceView extends LinearLayout {
     private boolean allowed(String module) {
         JSONObject profile=currentStaffProfile();
         return PrimeAccessPolicy.hasModule(profile.optString("role",""),
-                profile.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),module);
+                profile.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),module,
+                profile.optString("department",""));
     }
     public boolean isGamingOnly(){return PrimeAccessPolicy.isGameOnly(currentStaffProfile().optString("role",""));}
     private boolean isOwner(){return "owner".equalsIgnoreCase(currentStaffProfile().optString("role",""));}
@@ -653,12 +654,14 @@ public class NativeWorkspaceView extends LinearLayout {
     private boolean canSeeBusinessNotifications(){
         JSONObject p=currentStaffProfile();
         return PrimeAccessPolicy.canSeeBusinessNotifications(p.optString("role",""),
-                p.optBoolean("permissions_owner_confirmed",false),currentPermissionSet());
+                p.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),
+                p.optString("department",""));
     }
     private boolean canOpenSection(String page){
         JSONObject p=currentStaffProfile();
         return PrimeAccessPolicy.canOpenSection(p.optString("role",""),
-                p.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),page);
+                p.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),page,
+                p.optString("department",""));
     }
 
     private double availableStock(JSONObject product) {
@@ -700,14 +703,20 @@ public class NativeWorkspaceView extends LinearLayout {
     private TextView createRankBadge(JSONObject profile) {
         String role=profile==null?"":profile.optString("role","");
         TextView badge=new TextView(activity);
-        badge.setText(PrimeAccessPolicy.rankCodeForRole(role)+"  ·  "+PrimeAccessPolicy.rankLabelForRole(role)+" RANK");
+        boolean gameOnly=PrimeAccessPolicy.isGameOnly(role);
+        String label=gameOnly?"GAME ONLY  ·  "+PrimeAccessPolicy.rankLabelForRole(role)
+                :PrimeAccessPolicy.rankCodeForRole(role)+"  ·  "+PrimeAccessPolicy.rankLabelForRole(role);
+        badge.setText(label);
         badge.setTextColor(PrimeAccessPolicy.rankTextColorForRole(role));
         badge.setTextSize(8);
         badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         badge.setLetterSpacing(0.06f);
         badge.setPadding(dp(9),dp(6),dp(9),dp(6));
         badge.setBackground(outlined(PrimeAccessPolicy.rankBackgroundForRole(role),22,PrimeAccessPolicy.rankBorderForRole(role)));
-        badge.setContentDescription("Operational rank "+PrimeAccessPolicy.rankLabelForRole(role)+". Display only; permissions remain separately Owner-approved.");
+        badge.setContentDescription(PrimeAccessPolicy.isGameOnly(role)
+                ?"Separate non-employee Game Zone profile. It has no business rank or business permissions."
+                :"Operational "+PrimeAccessPolicy.rankCodeForRole(role)+" "+PrimeAccessPolicy.rankLabelForRole(role)
+                +", Blueprint score "+PrimeAccessPolicy.rankScoreForRole(role)+" out of 100. Display only; permissions remain separately Owner-approved.");
         return badge;
     }
 
@@ -1372,7 +1381,13 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("PROTECTED ACCOUNT INFORMATION");
         addListRow("Email address",email,"Sign-in identity");
         addListRow("PRIME TRADE App ID",appId.isEmpty()?"Assigning…":appId,"Permanent role-neutral app identity");
-        addListRow("Operational rank",PrimeAccessPolicy.rankCodeForRole(profile.optString("role",""))+" · "+PrimeAccessPolicy.rankLabelForRole(profile.optString("role","")),"Server-derived display label; it does not grant permissions.");
+        String profileRole=profile.optString("role","");
+        String rankSummary=PrimeAccessPolicy.isGameOnly(profileRole)
+                ?"GAME ONLY · GAME ZONE PLAYER"
+                :PrimeAccessPolicy.rankCodeForRole(profileRole)+" · "+PrimeAccessPolicy.rankLabelForRole(profileRole)
+                +" · "+PrimeAccessPolicy.rankScoreForRole(profileRole)+" / 100";
+        addListRow("Operational rank",rankSummary,
+                "Server-derived responsibility label only; the Owner-approved module permissions and branch scope are enforced separately.");
 
         JSONArray permissions=profile.optJSONArray("permissions");
         StringBuilder access=new StringBuilder();
