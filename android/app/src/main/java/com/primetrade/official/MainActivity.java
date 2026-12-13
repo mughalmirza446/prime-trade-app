@@ -489,6 +489,25 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private void pauseGameZoneSession(){
+        stopGameZoneHeartbeat();
+        if(gameZoneSessionStarted&&locationVerifiedThisLaunch){
+            String previousGame=lastAuditedGameCode;
+            if(!previousGame.isEmpty()){
+                postGameZoneActivity("game_close",previousGame,gameTitleForCode(previousGame),"Game closed when app lock was engaged",null);
+            }
+            postGameZoneActivity("pause",null,null,"App locked / background re-verification started",()->{
+                gameZoneSessionStarted=false;
+                gameZoneSessionId=null;
+                lastAuditedGameCode="";
+            });
+        }else{
+            gameZoneSessionStarted=false;
+            gameZoneSessionId=null;
+            lastAuditedGameCode="";
+        }
+    }
+
     private void closeGameZoneSession(Runnable after){
         stopGameZoneHeartbeat();
         if(gameZoneSessionStarted&&locationVerifiedThisLaunch){
@@ -1842,6 +1861,7 @@ public class MainActivity extends FragmentActivity {
 
     private void engageLock(boolean autoPrompt){
         if(!lockEnabled||locked)return;
+        pauseGameZoneSession();
         locked=true;
         locationVerifiedThisLaunch=false;
         if(securePrefs!=null)securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
