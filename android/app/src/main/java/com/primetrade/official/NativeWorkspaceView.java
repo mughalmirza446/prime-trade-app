@@ -696,6 +696,21 @@ public class NativeWorkspaceView extends LinearLayout {
         return profile==null?new JSONObject():profile;
     }
 
+    /** Rank badge: a visual label only; all access decisions still use PrimeAccessPolicy. */
+    private TextView createRankBadge(JSONObject profile) {
+        String role=profile==null?"":profile.optString("role","");
+        TextView badge=new TextView(activity);
+        badge.setText(PrimeAccessPolicy.rankCodeForRole(role)+"  ·  "+PrimeAccessPolicy.rankLabelForRole(role)+" RANK");
+        badge.setTextColor(PrimeAccessPolicy.rankTextColorForRole(role));
+        badge.setTextSize(8);
+        badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        badge.setLetterSpacing(0.06f);
+        badge.setPadding(dp(9),dp(6),dp(9),dp(6));
+        badge.setBackground(outlined(PrimeAccessPolicy.rankBackgroundForRole(role),22,PrimeAccessPolicy.rankBorderForRole(role)));
+        badge.setContentDescription("Operational rank "+PrimeAccessPolicy.rankLabelForRole(role)+". Display only; permissions remain separately Owner-approved.");
+        return badge;
+    }
+
     private void renderDashboard() {
         JSONObject profile=currentStaffProfile();
         String displayName=profile.optString("display_name",
@@ -760,6 +775,9 @@ public class NativeWorkspaceView extends LinearLayout {
         identity.addView(hello);
         identity.addView(name);
         identity.addView(appIdentity);
+        LinearLayout.LayoutParams dashboardRankLp=new LinearLayout.LayoutParams(-2,-2);
+        dashboardRankLp.topMargin=dp(5);
+        identity.addView(createRankBadge(profile),dashboardRankLp);
         welcome.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
 
         boolean internetAvailable=androidOnline();
@@ -1245,6 +1263,9 @@ public class NativeWorkspaceView extends LinearLayout {
         appIdentity.setTextSize(9);
         info.addView(name);
         info.addView(appIdentity);
+        LinearLayout.LayoutParams profileRankLp=new LinearLayout.LayoutParams(-2,-2);
+        profileRankLp.topMargin=dp(6);
+        info.addView(createRankBadge(profile),profileRankLp);
         account.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         body.addView(account);
 
@@ -1351,6 +1372,7 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("PROTECTED ACCOUNT INFORMATION");
         addListRow("Email address",email,"Sign-in identity");
         addListRow("PRIME TRADE App ID",appId.isEmpty()?"Assigning…":appId,"Permanent role-neutral app identity");
+        addListRow("Operational rank",PrimeAccessPolicy.rankCodeForRole(profile.optString("role",""))+" · "+PrimeAccessPolicy.rankLabelForRole(profile.optString("role","")),"Server-derived display label; it does not grant permissions.");
 
         JSONArray permissions=profile.optJSONArray("permissions");
         StringBuilder access=new StringBuilder();

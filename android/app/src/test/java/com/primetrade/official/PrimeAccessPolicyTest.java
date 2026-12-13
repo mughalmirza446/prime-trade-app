@@ -47,4 +47,22 @@ public final class PrimeAccessPolicyTest {
   assertTrue(PrimeAccessPolicy.canOpenSection("owner",true,none,"settings"));
   assertTrue(PrimeAccessPolicy.canOpenSection("owner",true,none,"notifications"));
  }
+ @Test public void ranksAreDerivedLabelsAndDoNotGrantPermissions(){
+  assertTrue(PrimeAccessPolicy.rankCodeForRole("owner").equals("R5"));
+  assertTrue(PrimeAccessPolicy.rankLabelForRole("admin").equals("DIAMOND"));
+  assertTrue(PrimeAccessPolicy.rankLevelForRole("staff")==3);
+  assertTrue(PrimeAccessPolicy.rankLabelForRole("warehouse").equals("SILVER"));
+  assertTrue(PrimeAccessPolicy.rankLabelForRole("game_only").equals("ARCADE"));
+  assertTrue(PrimeAccessPolicy.rankLevelForRole("unknown")==0);
+  Set<String> none=new HashSet<>();
+  assertFalse("Rank labels must not grant business modules",
+          PrimeAccessPolicy.hasModule("staff",false,none,"customers"));
+  assertFalse("Rank labels must not open unapproved screens",
+          PrimeAccessPolicy.canOpenSection("warehouse",false,none,"warehouse"));
+  assertTrue("Existing Owner-approved Admin settings route remains intact",
+          PrimeAccessPolicy.canOpenSection("admin",false,none,"settings"));
+  assertTrue("Game Only rank remains limited to game pages",
+          PrimeAccessPolicy.canOpenSection("game_only",true,new HashSet<>(Arrays.asList("game")),"game"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("game_only",true,new HashSet<>(Arrays.asList("game")),"dashboard"));
+ }
 }
