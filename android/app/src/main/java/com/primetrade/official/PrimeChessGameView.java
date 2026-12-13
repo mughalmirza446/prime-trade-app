@@ -20,6 +20,14 @@ import android.view.ViewParent;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -113,6 +121,153 @@ public final class PrimeChessGameView extends LinearLayout {
                     moves.addAll(legalMovesFrom(r,c));
             }
             return moves;
+        }
+
+        Engine copyForSearch(){
+            Engine copy=new Engine();
+            copy.restore(snapshot());
+            copy.history.clear();
+            copy.moveLog.clear();
+            copy.moveLog.addAll(moveLog);
+            return copy;
+        }
+
+        static int rankForLevel(int level){
+            if(level<=5)return 0;
+            if(level<=10)return 1;
+            if(level<=15)return 2;
+            if(level<=20)return 3;
+            if(level<=25)return 4;
+            if(level<=30)return 5;
+            return 6;
+        }
+
+        static String rankName(int level){
+            switch(rankForLevel(level)){
+                case 0:return "STARTER";
+                case 1:return "INTERMEDIATE";
+                case 2:return "ADVANCED";
+                case 3:return "EXPERT";
+                case 4:return "ULTRA PRO EXPERT";
+                case 5:return "GRANDMASTER";
+                default:return "ENGINE ELITE";
+            }
+        }
+
+        static int searchDepthForLevel(int level){
+            if(level<=5)return 1;
+            if(level<=10)return 2;
+            if(level<=15)return 2;
+            if(level<=20)return 3;
+            if(level<=25)return 3;
+            return 4;
+        }
+
+        static Move chooseComputerMove(Engine livePosition,int level){
+            if(livePosition==null||livePosition.finished||livePosition.whiteToMove)return null;
+            Engine work=livePosition.copyForSearch();
+            SearchState state=new SearchState(level);
+            List<Move> roots=orderedMoves(work);
+            Move best=null;
+            int bestScore=Integer.MIN_VALUE;
+            int alpha=Integer.MIN_VALUE+1,beta=Integer.MAX_VALUE-1;
+            for(Move move:roots){
+                if(Thread.currentThread().isInterrupted())return null;
+                work.makeMove(move);
+                int score=minimax(work,state.depth-1,alpha,beta,state);
+                work.undo();
+                if(score>bestScore){bestScore=score;best=move;}
+                alpha=Math.max(alpha,bestScore);
+                if(state.nodes>=state.nodeLimit)break;
+            }
+            return best;
+        }
+
+        private static int minimax(Engine position,int depth,int alpha,int beta,SearchState state){
+            if(position.finished||depth<=0||state.nodes>=state.nodeLimit||Thread.currentThread().isInterrupted())
+                return evaluateForBlack(position);
+            state.nodes++;
+            List<Move> moves=orderedMoves(position);
+            if(moves.isEmpty())return evaluateForBlack(position);
+            boolean maximizeBlack=!position.whiteToMove;
+            int best=maximizeBlack?Integer.MIN_VALUE+1:Integer.MAX_VALUE-1;
+            for(Move move:moves){
+                if(Thread.currentThread().isInterrupted()||state.nodes>=state.nodeLimit)break;
+                position.makeMove(move);
+                int score=minimax(position,depth-1,alpha,beta,state);
+                position.undo();
+                if(maximizeBlack){
+                    best=Math.max(best,score);
+                    alpha=Math.max(alpha,best);
+                }else{
+                    best=Math.min(best,score);
+                    beta=Math.min(beta,best);
+                }
+                if(beta<=alpha)break;
+            }
+            return best==Integer.MIN_VALUE+1||best==Integer.MAX_VALUE-1
+                    ?evaluateForBlack(position):best;
+        }
+
+        private static List<Move> orderedMoves(Engine position){
+            List<Move> moves=position.allLegalMoves();
+            moves.sort((a,b)->Integer.compare(moveOrderValue(position,b),moveOrderValue(position,a)));
+            return moves;
+        }
+
+        private static int moveOrderValue(Engine position,Move move){
+            char moving=position.board[move.fromRow][move.fromCol];
+            char captured=move.enPassant?position.board[move.fromRow][move.toCol]:position.board[move.toRow][move.toCol];
+            int value=pieceValue(captured)*10-pieceValue(moving);
+            if(move.promotion!=0)value+=pieceValue(move.promotion);
+            if(move.castle)value+=35;
+            return value;
+        }
+
+        private static int evaluateForBlack(Engine position){
+            if(position.finished){
+                if(position.result.contains("BLACK WINS"))return 30000;
+                if(position.result.contains("WHITE WINS"))return -30000;
+                return 0;
+            }
+            int score=0;
+            for(int row=0;row<8;row++)for(int col=0;col<8;col++){
+                char piece=position.board[row][col];
+                if(piece==0)continue;
+                boolean white=Character.isUpperCase(piece);
+                char kind=Character.toLowerCase(piece);
+                int value=pieceValue(kind);
+                int center=6-Math.abs(3-row)-Math.abs(3-col);
+                if(kind=='n'||kind=='b')value+=center*5;
+                else if(kind=='p')value+=(white?6-row:row-1)*3;
+                else if(kind=='q')value+=center*2;
+                score+=white?-value:value;
+            }
+            if(position.isKingInCheck(true))score+=42;
+            if(position.isKingInCheck(false))score-=42;
+            return score;
+        }
+
+        private static int pieceValue(char piece){
+            switch(Character.toLowerCase(piece)){
+                case 'p':return 100;
+                case 'n':return 320;
+                case 'b':return 335;
+                case 'r':return 500;
+                case 'q':return 950;
+                case 'k':return 20000;
+                default:return 0;
+            }
+        }
+
+        private static final class SearchState{
+            final int depth,nodeLimit;
+            int nodes;
+            SearchState(int level){
+                int n=Math.max(1,Math.min(35,level));
+                depth=searchDepthForLevel(n);
+                nodeLimit=n<=5?900:n<=10?3500:n<=15?6500:n<=20?12000:n<=25?18000:n<=30?26000:36000;
+            }
         }
 
         boolean move(int fromRow,int fromCol,int toRow,int toCol){
