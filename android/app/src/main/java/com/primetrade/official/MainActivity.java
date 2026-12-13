@@ -1,6 +1,7 @@
 package com.primetrade.official;
 
 import android.app.Dialog;
+import android.Manifest;
 import android.os.Build;
 import android.content.pm.PackageManager;
 import android.app.DownloadManager;
@@ -38,6 +39,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -96,6 +98,7 @@ public class MainActivity extends FragmentActivity {
     private static final int PROFILE_PHOTO_REQUEST=4303;
     private static final int APP_UPDATE_INSTALL_PERMISSION_REQUEST=4304;
     private static final int APP_UPDATE_INSTALL_REQUEST=4305;
+    private static final int LOCATION_PERMISSION_REQUEST=4306;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -105,6 +108,13 @@ public class MainActivity extends FragmentActivity {
     private SharedPreferences securePrefs;
     private boolean lockEnabled=false, locked=false, lockPromptInFlight=false, credentialFallbackInFlight=false, uiReady=false;
     private Boolean pendingLockSetting=null;
+    private GeolocationPermissions.Callback pendingLocationCallback;
+    private String pendingLocationOrigin="";
+    private boolean biometricLocationGatePending=false;
+    private boolean biometricLocationGateInFlight=false;
+    private boolean biometricGateWasLocked=false;
+    private final Handler locationGateHandler=new Handler(Looper.getMainLooper());
+    private Runnable locationGateTimeout;
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
     private NativeSignInView nativeSignIn;
@@ -489,10 +499,39 @@ public class MainActivity extends FragmentActivity {
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onJsConfirm(WebView view,String url,String message,JsResult result){
+                if(!isTrustedBridgePage(url)){
+                    result.cancel();
+                    return true;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("PRIME TRADE · Location verification")
+                    .setMessage(message)
+                    .setPositiveButton("Continue",(dialog,which)->result.confirm())
+                    .setNegativeButton("Not now",(dialog,which)->result.cancel())
+                    .setOnCancelListener(dialog->result.cancel())
+                    .show();
+                return true;
+            }
             @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
-                // Location is intentionally not requested by the mobile APK.
-                // This keeps customer/employee device location private and avoids declaring sensitive GPS permissions.
-                callback.invoke(origin,false,false);
+                if(!isTrustedBridgeOrigin(origin)){
+                    callback.invoke(origin,false,false);
+                    return;
+                }
+                if(hasLocationPermission()){
+                    callback.invoke(origin,true,false);
+                    return;
+                }
+                if(pendingLocationCallback!=null)pendingLocationCallback.invoke(pendingLocationOrigin,false,false);
+                pendingLocationCallback=callback;
+                pendingLocationOrigin=origin;
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("One-time device location")
+                    .setMessage("PRIME TRADE uses your location once when you sign in and after each fingerprint / device-lock re-verification. The point and time are saved for the Owner security map. No background or continuous GPS tracking is used. You can turn Location Services off after verification; the next check needs a fresh location.")
+                    .setPositiveButton("Continue",(dialog,which)->requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION_REQUEST))
+                    .setNegativeButton("Cancel",(dialog,which)->finishPendingLocationPermission(false))
+                    .setOnCancelListener(dialog->finishPendingLocationPermission(false))
+                    .show();
             }
             @Override public void onProgressChanged(WebView v,int p){
                 progress.setProgress(p);
