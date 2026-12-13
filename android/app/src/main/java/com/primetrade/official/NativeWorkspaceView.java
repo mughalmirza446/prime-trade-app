@@ -5097,13 +5097,13 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private String offlineSavedMessage(String type){
         switch(type){
-            case "customers":return "Customer saved securely with its location stamp. It will sync automatically.";
-            case "products":return "Product saved securely with its location stamp. It will sync automatically.";
-            case "expenses":return "Expense saved securely with its location stamp. It will sync automatically.";
-            case "payments":return "Payment saved securely with its location stamp. It will sync automatically.";
-            case "invoices":return "Cash memo saved securely with its location stamp. It will sync automatically.";
-            case "stock":return "Stock movement saved securely with its location stamp. It will sync automatically.";
-            default:return "Record saved securely with its location stamp. It will sync automatically.";
+            case "customers":return "Customer saved securely. Optional location audit attached when available. It will sync automatically.";
+            case "products":return "Product saved securely. Optional location audit attached when available. It will sync automatically.";
+            case "expenses":return "Expense saved securely. Optional location audit attached when available. It will sync automatically.";
+            case "payments":return "Payment saved securely. Optional location audit attached when available. It will sync automatically.";
+            case "invoices":return "Cash memo saved securely. Optional location audit attached when available. It will sync automatically.";
+            case "stock":return "Stock movement saved securely. Optional location audit attached when available. It will sync automatically.";
+            default:return "Record saved securely. Optional location audit attached when available. It will sync automatically.";
         }
     }
     private void jsonPut(JSONObject object,String key,Object value) {
