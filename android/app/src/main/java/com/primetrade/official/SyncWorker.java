@@ -64,6 +64,10 @@ public class SyncWorker extends Worker {
                     store.setMutationError(item.id, "This entry is waiting for an earlier product to finish syncing.");
                     return Result.success();
                 }
+                // Keep the captured location encrypted in the outbox; send it only after
+                // the business mutation has been accepted by the Official API.
+                JSONObject actionLocationAudit=body.optJSONObject("_pt_location_audit");
+                body.remove("_pt_location_audit");
                 HttpResult result;
                 try {
                     result = request("/api/data?type=" + item.type, "POST", body.toString(), cookie, session);
@@ -100,6 +104,23 @@ public class SyncWorker extends Worker {
                         return Result.retry();
                     }
                     serverId = String.valueOf(id);
+                }
+                if(actionLocationAudit!=null){
+                    try{
+                        actionLocationAudit.put("action","record_activity");
+                        if(serverId!=null&&!serverId.isEmpty())actionLocationAudit.put("entity_id",serverId);
+                        HttpResult auditResult=request("/api/staff/login-location","POST",
+                                actionLocationAudit.toString(),cookie,session);
+                        if(auditResult.code>=500||auditResult.code==408||auditResult.code==429)
+                            return Result.retry();
+                        if(auditResult.code<200||auditResult.code>=300){
+                            store.setMutationError(item.id,
+                                    "Business record saved, but its GPS audit stamp could not be recorded ("+auditResult.code+"). Reconnect, review location permission and retry.");
+                            return Result.success();
+                        }
+                    }catch(Exception auditNetworkError){
+                        return Result.retry();
+                    }
                 }
                 store.markSynced(item, serverId);
             }
