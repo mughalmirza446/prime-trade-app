@@ -4385,7 +4385,7 @@ public class NativeWorkspaceView extends LinearLayout {
             if(openingBalance>0&&!allowed("payments"))throw new IllegalArgumentException("Your Owner has not enabled Payments access. Ask the Owner to enter the opening balance.");
             JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"phone",phoneValue);jsonPut(body,"email",emailValue);jsonPut(body,"address",text(address));jsonPut(body,"opening_balance",openingBalance);
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);jsonPut(row,"created_at",today());
-            enqueue("customers","customers",row,body,String.valueOf(id));Toast.makeText(activity,"Customer saved securely on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
+            enqueue("customers","customers",row,body,String.valueOf(id));
         });
     }
 
@@ -4563,7 +4563,7 @@ public class NativeWorkspaceView extends LinearLayout {
             String n=text(name);if(n.isEmpty())throw new IllegalArgumentException("Product name is required.");
             JSONObject body=new JSONObject();jsonPut(body,"name",n);jsonPut(body,"sku",text(sku));jsonPut(body,"barcode",text(barcode));jsonPut(body,"category",text(category));jsonPut(body,"purchase_price",decimal(purchase));jsonPut(body,"sale_price",decimal(sale));jsonPut(body,"stock_quantity",decimal(stock));jsonPut(body,"unit",text(unit).isEmpty()?"piece":text(unit));jsonPut(body,"reorder_level",0);
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
-            enqueue("products","products",row,body,String.valueOf(id));Toast.makeText(activity,"Product saved on this phone. It will sync automatically.",Toast.LENGTH_LONG).show();render(section);
+            enqueue("products","products",row,body,String.valueOf(id));
         });
     }
     private void addExpense() {
@@ -4604,7 +4604,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 return;
             }
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
-            enqueue("expenses","expenses",row,body,String.valueOf(id));Toast.makeText(activity,"Cash expense saved offline.",Toast.LENGTH_LONG).show();render(section);
+            enqueue("expenses","expenses",row,body,String.valueOf(id));
         });
     }
 
@@ -4691,8 +4691,6 @@ public class NativeWorkspaceView extends LinearLayout {
             }
             long id=store.nextLocalId();JSONObject row=copyObject(body);jsonPut(row,"id",id);
             enqueue("payments","payments",row,body,String.valueOf(id));
-            Toast.makeText(activity,linked==null?"Cash payment saved offline as an account payment.":"Cash payment saved offline against "+linked.optString("invoice_no")+".",Toast.LENGTH_LONG).show();
-            render(section);
         });
     }
 
@@ -5046,8 +5044,6 @@ public class NativeWorkspaceView extends LinearLayout {
                 return;
             }
             enqueue("invoices","invoices",row,body,String.valueOf(id));
-            Toast.makeText(activity,"Multi-item cash memo saved on this phone. Final stock and invoice checks run when it syncs.",Toast.LENGTH_LONG).show();
-            render("invoices");
         });
     }
 
@@ -5068,7 +5064,7 @@ public class NativeWorkspaceView extends LinearLayout {
             String dir=direction.getSelectedItemPosition()==0?"in":"out";
             JSONObject body=new JSONObject();jsonPut(body,"product_id",productId);jsonPut(body,"direction",dir);jsonPut(body,"quantity",q);jsonPut(body,"reference",text(reference));jsonPut(body,"note",text(note));jsonPut(body,"movement_date",today());
             long id=store.nextLocalId();JSONObject row=new JSONObject();jsonPut(row,"id",id);jsonPut(row,"product_name",p.optString("name"));jsonPut(row,"movement_type","adjustment");jsonPut(row,"quantity",dir.equals("in")?q:-q);jsonPut(row,"reference",text(reference));jsonPut(row,"note",text(note));jsonPut(row,"movement_date",today());
-            enqueue("stock","stock",row,body,String.valueOf(id));Toast.makeText(activity,"Stock movement saved offline.",Toast.LENGTH_LONG).show();render("warehouse");
+            enqueue("stock","stock",row,body,String.valueOf(id));
         });
     }
 
@@ -5076,10 +5072,39 @@ public class NativeWorkspaceView extends LinearLayout {
         enqueue(type,dataType,row,body,null);
     }
     private void enqueue(String type,String dataType,JSONObject row,JSONObject body,String localId) {
-        try{store.enqueue(type,dataType,localId,body,row);}
-        catch(Exception e){throw new IllegalStateException("Could not save this entry on the phone: "+e.getMessage(),e);}
-        syncAction.run();
-        updateStatus();
+        if(!(activity instanceof MainActivity)){
+            Toast.makeText(activity,"Secure one-shot location verification is unavailable. This action was not saved.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(activity,"Checking one-time location before saving…",Toast.LENGTH_SHORT).show();
+        ((MainActivity)activity).captureOfflineBusinessActionLocation(dataType,body,(audit,error)->{
+            if(error!=null||audit==null){
+                Toast.makeText(activity,"Record was not saved: "+(error==null?"A fresh location is required.":error),Toast.LENGTH_LONG).show();
+                return;
+            }
+            try{
+                jsonPut(body,"_pt_location_audit",audit);
+                store.enqueue(type,dataType,localId,body,row);
+                Toast.makeText(activity,offlineSavedMessage(dataType),Toast.LENGTH_LONG).show();
+                syncAction.run();
+                updateStatus();
+                render("stock".equals(dataType)?"warehouse":section);
+            }catch(Exception saveError){
+                Toast.makeText(activity,"Could not safely save this entry: "+saveError.getMessage(),Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private String offlineSavedMessage(String type){
+        switch(type){
+            case "customers":return "Customer saved securely with its location stamp. It will sync automatically.";
+            case "products":return "Product saved securely with its location stamp. It will sync automatically.";
+            case "expenses":return "Expense saved securely with its location stamp. It will sync automatically.";
+            case "payments":return "Payment saved securely with its location stamp. It will sync automatically.";
+            case "invoices":return "Cash memo saved securely with its location stamp. It will sync automatically.";
+            case "stock":return "Stock movement saved securely with its location stamp. It will sync automatically.";
+            default:return "Record saved securely with its location stamp. It will sync automatically.";
+        }
     }
     private void jsonPut(JSONObject object,String key,Object value) {
         try{object.put(key,value);}catch(JSONException e){throw new IllegalStateException("Could not prepare the offline record.",e);}
