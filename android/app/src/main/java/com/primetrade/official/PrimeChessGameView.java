@@ -184,16 +184,20 @@ public final class PrimeChessGameView extends LinearLayout {
         }
 
         private static int minimax(Engine position,int depth,int alpha,int beta,SearchState state){
-            if(position.finished||depth<=0||state.nodes>=state.nodeLimit||Thread.currentThread().isInterrupted())
-                return evaluateForBlack(position);
-            state.nodes++;
+            if(position.finished)return evaluateForBlack(position);
+            if(Thread.currentThread().isInterrupted())return evaluateForBlack(position);
             List<Move> moves=orderedMoves(position);
-            if(moves.isEmpty())return evaluateForBlack(position);
+            if(moves.isEmpty()){
+                boolean check=position.isKingInCheck(position.whiteToMove);
+                return check?(position.whiteToMove?30000:-30000):0;
+            }
+            if(depth<=0||state.nodes>=state.nodeLimit)return evaluateForBlack(position);
+            state.nodes++;
             boolean maximizeBlack=!position.whiteToMove;
             int best=maximizeBlack?Integer.MIN_VALUE+1:Integer.MAX_VALUE-1;
             for(Move move:moves){
                 if(Thread.currentThread().isInterrupted()||state.nodes>=state.nodeLimit)break;
-                position.makeMove(move);
+                position.makeSearchMove(move);
                 int score=minimax(position,depth-1,alpha,beta,state);
                 position.undo();
                 if(maximizeBlack){
@@ -266,7 +270,7 @@ public final class PrimeChessGameView extends LinearLayout {
             SearchState(int level){
                 int n=Math.max(1,Math.min(35,level));
                 depth=searchDepthForLevel(n);
-                nodeLimit=n<=5?900:n<=10?3500:n<=15?6500:n<=20?12000:n<=25?18000:n<=30?26000:36000;
+                nodeLimit=n<=5?650:n<=10?1800:n<=15?2800:n<=20?4800:n<=25?6500:n<=30?8500:11000;
             }
         }
 
@@ -446,7 +450,10 @@ public final class PrimeChessGameView extends LinearLayout {
             return false;
         }
 
-        private void makeMove(Move move){
+        private void makeMove(Move move){makeMove(move,true);}
+        private void makeSearchMove(Move move){makeMove(move,false);}
+
+        private void makeMove(Move move,boolean evaluateResult){
             history.add(snapshot());
             char moving=board[move.fromRow][move.fromCol];
             char captured=move.enPassant?board[move.fromRow][move.toCol]:board[move.toRow][move.toCol];
@@ -463,7 +470,14 @@ public final class PrimeChessGameView extends LinearLayout {
             whiteToMove=!whiteToMove;
             lastMove=move;
             moveLog.add(playedMoveNumber+(movedWhite?". ":"... ")+move.coordinate());
-            evaluateEndState();
+            if(evaluateResult)evaluateEndState();
+            else if(halfMoveClock>=100){
+                finished=true;
+                result="50-MOVE RULE · DRAW";
+            }else{
+                finished=false;
+                result="";
+            }
         }
 
         private void updateCastlingRights(char moving,int fr,int fc,char captured,int tr,int tc){
