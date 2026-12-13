@@ -1,7 +1,7 @@
 name: PRIME TRADE Android APK
 
 concurrency:
-  group: prime-trade-android-professional-${{ github.ref }}
+  group: prime-trade-android-professional-retry-v2-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -194,8 +194,9 @@ jobs:
           retention-days: 7
 
       - name: Compile debug and release APK variants
+        timeout-minutes: 18
         working-directory: android
-        run: ./gradlew :app:assembleSideloadDebug :app:assemblePlayStoreDebug :app:assembleSideloadRelease :app:assemblePlayStoreRelease --no-daemon --stacktrace
+        run: ./gradlew :app:assembleSideloadDebug :app:assemblePlayStoreDebug :app:assembleSideloadRelease :app:assemblePlayStoreRelease --console=plain --no-daemon --stacktrace
 
       - name: Scan APK for known malware signatures with ClamAV
         run: |
