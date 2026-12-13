@@ -994,6 +994,7 @@ public class MainActivity extends FragmentActivity {
             locationVerifiedThisLaunch=true;
             securePrefs.edit().putBoolean("pt_location_verified_this_launch",true).apply();
         }
+        if(locationVerifiedThisLaunch)trackGameZoneSection(nativeSection);
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
@@ -1008,6 +1009,7 @@ public class MainActivity extends FragmentActivity {
         locationVerifiedThisLaunch=false;
         securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         stopNativePresenceHeartbeat();
+        stopGameZoneHeartbeat();
         biometricLocationGateInFlight=false;
         biometricLocationGatePending=false;
         if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
@@ -1780,16 +1782,22 @@ public class MainActivity extends FragmentActivity {
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Sign out",(d,w)->{
                     stopNativePresenceHeartbeat();
-                    postNativeAppPresence("logout",()->postNativePresence("logout",()->{
+                    stopGameZoneHeartbeat();
+                    Runnable finishLocalSignOut=()->postNativeAppPresence("logout",()->postNativePresence("logout",()->{
                         try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
                         securePrefs.edit().remove("pt_android_app_login_instance").apply();
                         AuthVault.clear(this);
                         locationVerifiedThisLaunch=false;
                         securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
                         nativeAttendanceSessionStarted=false;
+                        gameZoneSessionStarted=false;
+                        gameZoneSessionId=null;
+                        lastAuditedGameCode="";
                         authBridgeReady=false;
                         CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
                     }));
+                    if(gameZoneSessionStarted)closeGameZoneSession(finishLocalSignOut);
+                    else finishLocalSignOut.run();
                 }).show();
     }
 
@@ -1807,6 +1815,7 @@ public class MainActivity extends FragmentActivity {
         locationVerifiedThisLaunch=false;
         if(securePrefs!=null)securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         stopNativePresenceHeartbeat();
+        stopGameZoneHeartbeat();
         PrimeTradeAds.setGameSectionActive(false);
         if(lockOverlay!=null){
             lockOverlay.setVisibility(View.VISIBLE);
@@ -1828,6 +1837,7 @@ public class MainActivity extends FragmentActivity {
         if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
             backgroundedAtElapsed=SystemClock.elapsedRealtime();
             stopNativePresenceHeartbeat();
+            stopGameZoneHeartbeat();
         }
         super.onPause();
     }
