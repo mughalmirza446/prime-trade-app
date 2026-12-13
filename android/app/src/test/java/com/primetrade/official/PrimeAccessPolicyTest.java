@@ -27,6 +27,20 @@ public final class PrimeAccessPolicyTest {
   assertTrue(PrimeAccessPolicy.canSeeBusinessNotifications("staff",true,new HashSet<>(Arrays.asList("payments"))));
   assertTrue(PrimeAccessPolicy.canSeeBusinessNotifications("owner",true,none));
  }
+
+ @Test public void adminAlwaysRetainsAppSettingsAndSignedUpdateAccess(){
+  Set<String> none=new HashSet<>();
+  assertTrue(PrimeAccessPolicy.canOpenSection("admin",false,none,"settings"));
+  assertTrue(PrimeAccessPolicy.hasModule("admin",false,none,"settings"));
+  assertFalse("App Settings must not grant business data access",
+          PrimeAccessPolicy.canOpenSection("admin",true,none,"customers"));
+  assertFalse(PrimeAccessPolicy.hasModule("admin",true,none,"payments"));
+ }
+ @Test public void staffCannotOpenSettingsWithoutTheAdminRole(){
+  Set<String> p=new HashSet<>(Arrays.asList("settings"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("staff",true,p,"settings"));
+  assertFalse(PrimeAccessPolicy.hasModule("staff",true,p,"settings"));
+ }
  @Test public void ownerRetainsFullWorkspace(){
   Set<String> none=new HashSet<>();
   assertTrue(PrimeAccessPolicy.canOpenSection("owner",true,none,"dashboard"));

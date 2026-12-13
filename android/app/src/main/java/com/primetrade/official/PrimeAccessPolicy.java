@@ -10,7 +10,10 @@ public final class PrimeAccessPolicy {
   String r=role==null?"":role.trim().toLowerCase(java.util.Locale.ROOT);
   if("owner".equals(r))return true;
   if(isGameOnly(r))return "game".equals(module);
-  if("settings".equals(module)||!confirmed||permissions==null)return false;
+  // The Owner-assigned Admin role always retains device settings and signed app updates.
+  // Business permissions remain independently owner-controlled and fail-closed.
+  if("settings".equals(module))return "admin".equals(r);
+  if(!confirmed||permissions==null)return false;
   return permissions.contains(module);
  }
  public static boolean canSeeBusinessNotifications(String role,boolean confirmed,Set<String> permissions){
@@ -22,10 +25,12 @@ public final class PrimeAccessPolicy {
   String r=role==null?"":role.trim().toLowerCase(java.util.Locale.ROOT);
   if("owner".equals(r))return true;
   if(isGameOnly(r))return isGameSection(section);
+  // Admin must always have a route to Check & Download Update, even before module grants.
+  if("settings".equals(section))return "admin".equals(r);
   if(!confirmed)return false;
   if("profile".equals(section))return true;
   if("notifications".equals(section))return canSeeBusinessNotifications(r,true,permissions);
-  if("settings".equals(section)||"game_files".equals(section)||"game_settings".equals(section)||"game_notifications".equals(section))return false;
+  if("game_files".equals(section)||"game_settings".equals(section)||"game_notifications".equals(section))return false;
   String module=moduleForSection(section);
   return module!=null&&hasModule(r,true,permissions,module);
  }
