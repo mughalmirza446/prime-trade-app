@@ -1,9 +1,10 @@
 # PRIME TRADE Official Android 1.10.3
 
 ## Security and permissions
-- Removed precise location permission; optional approximate foreground location is the only location permission.
-- Requests location only after a user chooses a location-aware sign-in, unlock or business-action audit.
-- Declining location no longer blocks sign-in, unlocking or ordinary business-record saving.
+- The public GitHub/sideload APK declares no location permission, avoiding sensitive-location permission alerts during sideload security review.
+- The Google Play flavor keeps optional approximate foreground location only; it is requested only for a user-approved location-aware action.
+- Skipping or unavailable location never blocks sign-in, unlock, online business records or encrypted offline saves; only the optional location audit stamp is omitted.
+- Removed precise and background location permissions from every flavor.
 - Removed REQUEST_INSTALL_PACKAGES from sideload and Play Store variants.
 - Check Update opens the verified official GitHub release page in the browser; Android handles the install after the user confirms it.
 

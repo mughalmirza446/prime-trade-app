@@ -214,8 +214,14 @@ public final class AndroidSecuritySmokeTest {
         }
         assertTrue("Internet permission is required",
                 contains(requested, android.Manifest.permission.INTERNET));
-        assertTrue("Optional approximate foreground location must be available for user-approved actions",
-                contains(requested, android.Manifest.permission.ACCESS_COARSE_LOCATION));
+        boolean sideloadDistribution = BuildConfig.FLAVOR.startsWith("sideload");
+        if (sideloadDistribution) {
+            assertFalse("GitHub sideload APK must not declare sensitive location permission",
+                    contains(requested, android.Manifest.permission.ACCESS_COARSE_LOCATION));
+        } else {
+            assertTrue("Play Store APK must retain user-approved approximate foreground location",
+                    contains(requested, android.Manifest.permission.ACCESS_COARSE_LOCATION));
+        }
         assertFalse("Precise location must not be requested",
                 contains(requested, android.Manifest.permission.ACCESS_FINE_LOCATION));
         assertFalse("No distribution may request package installation permission",
@@ -224,7 +230,6 @@ public final class AndroidSecuritySmokeTest {
                 contains(requested, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION));
         assertTrue("Biometric permission is required",
                 contains(requested, android.Manifest.permission.USE_BIOMETRIC));
-        boolean sideloadDistribution = BuildConfig.FLAVOR.startsWith("sideload");
         assertFalse("Sideload and Play Store builds must not request unknown-source install privilege",
                 contains(requested, android.Manifest.permission.REQUEST_INSTALL_PACKAGES));
         assertFalse("Plain HTTP must remain blocked by network policy",

@@ -25,7 +25,7 @@ android {
         applicationId = "com.primetrade.official"
         minSdk = 24
         targetSdk = 36
-        // Adds verified one-tap APK handoff to Android's package installer.
+        // Updates open the verified official release page; Android retains final install confirmation.
         versionCode = 69
         versionName = "1.10.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

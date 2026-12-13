@@ -583,7 +583,8 @@ public class MainActivity extends FragmentActivity {
     }
 
     private boolean hasLocationPermission(){
-        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+        return BuildConfig.PT_PLAY_STORE_DISTRIBUTION
+                && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;
     }
 
     private void finishPendingLocationPermission(boolean granted){
@@ -678,6 +679,12 @@ public class MainActivity extends FragmentActivity {
             }
             @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
                 if(!isTrustedBridgeOrigin(origin)){
+                    callback.invoke(origin,false,false);
+                    return;
+                }
+                // The public GitHub sideload release intentionally has no location permission.
+                // The Play Store flavor may request approximate foreground location when needed.
+                if(!BuildConfig.PT_PLAY_STORE_DISTRIBUTION){
                     callback.invoke(origin,false,false);
                     return;
                 }
@@ -1454,6 +1461,12 @@ public class MainActivity extends FragmentActivity {
 
     private void captureOneShotActionLocation(ActionLocationCallback callback){
         if(callback==null)return;
+        // The GitHub sideload APK has no location permission; skip only the audit stamp.
+        // All business records remain saveable without location on both distributions.
+        if(!BuildConfig.PT_PLAY_STORE_DISTRIBUTION){
+            callback.complete(null,null);
+            return;
+        }
         if(!hasLocationPermission()){
             if(pendingActionLocationPermissionCallback!=null){
                 callback.complete(null,null);

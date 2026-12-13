@@ -243,13 +243,14 @@ jobs:
             case "$APK" in
               */sideload/*)
                 if grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE"; then echo "::error::Sideload APK must not request package-install privilege."; exit 1; fi
+                if grep -q "android.permission.ACCESS_COARSE_LOCATION" "$PERMISSIONS_FILE"; then echo "::error::GitHub sideload APK must not declare location permission."; exit 1; fi
                 ;;
-              *)
+              */playStore/*)
                 if grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE"; then echo "::error::Google Play APK must not request direct APK installation permission."; exit 1; fi
+                grep -q "android.permission.ACCESS_COARSE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::Play Store APK must retain optional approximate foreground location."; exit 1; }
                 ;;
             esac
             grep -q "android.permission.INTERNET" "$PERMISSIONS_FILE"
-            grep -q "android.permission.ACCESS_COARSE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL is missing optional approximate foreground location support."; exit 1; }
             ! grep -q "android.permission.ACCESS_FINE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request precise location."; exit 1; }
             ! grep -q "android.permission.ACCESS_BACKGROUND_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request background location."; exit 1; }
             ! grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request package installation privilege."; exit 1; }
