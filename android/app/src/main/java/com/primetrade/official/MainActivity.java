@@ -1293,11 +1293,198 @@ public class MainActivity extends FragmentActivity {
         }).start();
     }
 
+    private String gameZoneAuditSessionId(){
+        if(gameZoneSessionId==null||gameZoneSessionId.length()<12)
+            gameZoneSessionId=UUID.randomUUID().toString().replace("-","");
+        return gameZoneSessionId;
+    }
+
+    private JSONObject nativeBusinessActionIntent(String path,String method,JSONObject body){
+        if(!"POST".equalsIgnoreCase(method)||path==null)return null;
+        try{
+            String type=Uri.parse("https://"+HOST+(path.startsWith("/")?path:"/"+path)).getQueryParameter("type");
+            if("/api/data".equals(Uri.parse("https://"+HOST+path).getPath())){
+                if("invoices".equals(type))return actionIntent("invoice_created","invoice","Cash memo / bill created · "+(body==null?"":body.optString("invoice_no","")),body==null?"":body.optString("invoice_no",""));
+                if("payments".equals(type))return actionIntent("payment_recorded","payment","Customer payment recorded · "+(body==null?"":body.optString("customer_name","")),body==null?"":body.optString("invoice_no",""));
+                if("expenses".equals(type))return actionIntent("expense_saved","expense","Expense saved · "+(body==null?"":body.optString("title","")),body==null?"":body.optString("title",""));
+                if("customers".equals(type))return actionIntent("customer_saved","customer","Customer record saved · "+(body==null?"":body.optString("name","")),body==null?"":body.optString("name",""));
+                if("products".equals(type))return actionIntent("product_saved","product","Product record saved · "+(body==null?"":body.optString("name","")),body==null?"":body.optString("name",""));
+                if("stock".equals(type))return actionIntent("stock_movement","stock","Stock movement saved · "+(body==null?"":body.optString("direction","")),body==null?"":body.optString("reference",""));
+            }
+            if("/api/suppliers".equals(Uri.parse("https://"+HOST+path).getPath())){
+                String action=body==null?"supplier":body.optString("action","supplier");
+                if("purchase".equalsIgnoreCase(action))return actionIntent("supplier_bill_saved","supplier_bill","Supplier purchase bill saved · "+body.optString("bill_no",""),body.optString("bill_no",""));
+                if("payment".equalsIgnoreCase(action))return actionIntent("supplier_payment_saved","supplier_payment","Supplier payment saved · "+body.optString("supplier_name",""),body.optString("supplier_bill_id",""));
+                return actionIntent("supplier_saved","supplier","Supplier record saved · "+(body==null?"":body.optString("name","")),body==null?"":body.optString("id",""));
+            }
+            if("/api/staff/profile".equals(Uri.parse("https://"+HOST+path).getPath()))
+                return actionIntent("employee_profile_updated","employee_profile","Employee profile updated","");
+        }catch(Exception ignored){}
+        return null;
+    }
+
+    private JSONObject actionIntent(String type,String entity,String label,String hint){
+        JSONObject out=new JSONObject();
+        try{out.put("action_type",type);out.put("entity_type",entity);out.put("action_label",label);out.put("hint",hint);}catch(Exception ignored){}
+        return out;
+    }
+
+    private void captureOneShotActionLocation(ActionLocationCallback callback){
+        if(!hasLocationPermission()){
+            if(pendingActionLocationPermissionCallback!=null){
+                callback.complete(null,"A location permission request is already open. Finish it before saving this action.");
+                return;
+            }
+            pendingActionLocationPermissionCallback=callback;
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},ACTION_LOCATION_PERMISSION_REQUEST);
+            return;
+        }
+        try{
+            new OneShotActionLocation(callback).start();
+        }catch(Exception error){
+            callback.complete(null,"Turn on Location Services to save this business action with its location.");
+        }
+    }
+
+    private final class OneShotActionLocation{
+        private final ActionLocationCallback callback;
+        private final LocationManager manager;
+        private final Handler handler=new Handler(Looper.getMainLooper());
+        private final ArrayList<String> providers=new ArrayList<>();
+        private final ArrayList<CancellationSignal> cancellations=new ArrayList<>();
+        private int nextProvider=0;
+        private boolean completed=false;
+        private final Runnable timeout=()->finish(null,"Location check timed out. Turn on Location Services and try the action again.");
+        OneShotActionLocation(ActionLocationCallback callback){
+            this.callback=callback;
+            this.manager=(LocationManager)getSystemService(Context.LOCATION_SERVICE);
+        }
+        void start(){
+            if(manager==null)throw new IllegalStateException("Location Services are unavailable.");
+            try{if(manager.isProviderEnabled(LocationManager.GPS_PROVIDER))providers.add(LocationManager.GPS_PROVIDER);}catch(Exception ignored){}
+            try{if(manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))providers.add(LocationManager.NETWORK_PROVIDER);}catch(Exception ignored){}
+            if(providers.isEmpty()){
+                finish(null,"Turn on your phone's Location Services before saving this business action.");
+                return;
+            }
+            handler.postDelayed(timeout,18000L);
+            requestNext();
+        }
+        private void requestNext(){
+            if(completed)return;
+            if(nextProvider>=providers.size()){
+                finish(null,"A fresh GPS location could not be obtained. Turn on Location Services and retry.");
+                return;
+            }
+            String provider=providers.get(nextProvider++);
+            try{
+                if(Build.VERSION.SDK_INT>=30){
+                    CancellationSignal signal=new CancellationSignal();
+                    cancellations.add(signal);
+                    manager.getCurrentLocation(provider,signal,getMainExecutor(),this::accept);
+                }else{
+                    manager.requestSingleUpdate(provider,new LocationListener(){
+                        @Override public void onLocationChanged(Location location){accept(location);}
+                        @Override public void onProviderDisabled(String provider){requestNext();}
+                    },Looper.getMainLooper());
+                }
+            }catch(SecurityException error){
+                finish(null,"Location permission was denied. Allow location access to save this business action.");
+            }catch(Exception error){
+                requestNext();
+            }
+        }
+        private void accept(Location location){
+            if(completed)return;
+            if(location==null){requestNext();return;}
+            long age=System.currentTimeMillis()-location.getTime();
+            float accuracy=location.hasAccuracy()?location.getAccuracy():Float.MAX_VALUE;
+            if(age< -120000L||age>120000L||!Float.isFinite(accuracy)||accuracy>5000f){
+                requestNext();
+                return;
+            }
+            JSONObject fix=new JSONObject();
+            try{
+                fix.put("latitude",location.getLatitude());
+                fix.put("longitude",location.getLongitude());
+                fix.put("accuracy_m",(double)accuracy);
+                fix.put("captured_at",new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",java.util.Locale.US){
+                    {setTimeZone(java.util.TimeZone.getTimeZone("UTC"));}
+                }.format(new java.util.Date(location.getTime())));
+                fix.put("device_label",Build.MANUFACTURER+" "+Build.MODEL);
+                fix.put("app_platform","Android APK");
+            }catch(Exception ignored){}
+            finish(fix,null);
+        }
+        private void finish(JSONObject fix,String error){
+            if(completed)return;
+            completed=true;
+            handler.removeCallbacks(timeout);
+            for(CancellationSignal signal:cancellations){try{signal.cancel();}catch(Exception ignored){}}
+            runOnUiThread(()->callback.complete(fix,error));
+        }
+    }
+
+    private void postNativeBusinessActionLocation(JSONObject credentials,JSONObject intent,JSONObject fix,JSONObject response) throws Exception{
+        JSONObject payload=new JSONObject();
+        payload.put("action","record_activity");
+        payload.put("event_id",UUID.randomUUID().toString());
+        payload.put("action_type",intent.optString("action_type","other_business_action"));
+        payload.put("entity_type",intent.optString("entity_type","business_record"));
+        payload.put("entity_id",nativeActionEntityId(intent,response));
+        payload.put("action_label",intent.optString("action_label","Business action saved"));
+        payload.put("latitude",fix.optDouble("latitude"));
+        payload.put("longitude",fix.optDouble("longitude"));
+        payload.put("accuracy_m",fix.optDouble("accuracy_m"));
+        payload.put("captured_at",fix.optString("captured_at"));
+        payload.put("device_label",fix.optString("device_label","Android"));
+        payload.put("app_platform","Android APK");
+        HttpURLConnection audit=null;
+        try{
+            audit=OfficialHttp.open(URL+"api/staff/login-location");
+            audit.setRequestMethod("POST");
+            audit.setConnectTimeout(10000);
+            audit.setReadTimeout(12000);
+            audit.setUseCaches(false);
+            audit.setDoOutput(true);
+            audit.setRequestProperty("Accept","application/json");
+            audit.setRequestProperty("Content-Type","application/json; charset=utf-8");
+            audit.setRequestProperty("Cookie",credentials.optString("cookie",""));
+            audit.setRequestProperty("x-pt-session",credentials.optString("session",""));
+            byte[] bytes=payload.toString().getBytes(StandardCharsets.UTF_8);
+            audit.setFixedLengthStreamingMode(bytes.length);
+            try(OutputStream out=audit.getOutputStream()){out.write(bytes);}
+            int code=audit.getResponseCode();
+            String raw=OfficialHttp.readBody(audit,65536);
+            if(code<200||code>=300)throw new IllegalStateException(OfficialHttp.safeErrorMessage(raw,code));
+        }finally{if(audit!=null)audit.disconnect();}
+    }
+
+    private String nativeActionEntityId(JSONObject intent,JSONObject response){
+        JSONObject row=response.optJSONObject("row");
+        if(row!=null&&row.has("id"))return row.optString("id","");
+        JSONObject bill=response.optJSONObject("bill");
+        if(bill!=null&&bill.has("id"))return bill.optString("id","");
+        return intent.optString("hint","");
+    }
+
     private void nativeApiRequest(String path,String method,JSONObject body,NativeWorkspaceView.RemoteCallback callback){
         JSONObject credentials=AuthVault.read(this);
-        if(credentials==null){callback.complete(null,"Please sign in again to use supplier management.");return;}
-        if(!internet()){callback.complete(null,"Connect to the internet. This operation was not saved offline.");return;}
-        new Thread(()->{
+        if(credentials==null){callback.complete(null,"Please sign in again to use PRIME TRADE.");return;}
+        if(!internet()){callback.complete(null,"Connect to the internet. This operation was not saved.");return;}
+        if("/api/game-zone-activity".equals(path)&&"POST".equalsIgnoreCase(method)){
+            try{
+                if(body==null)body=new JSONObject();
+                if(!body.has("session_id"))body.put("session_id",gameZoneAuditSessionId());
+                if(!body.has("event_id"))body.put("event_id",UUID.randomUUID().toString());
+                if(!body.has("device_label"))body.put("device_label",Build.MANUFACTURER+" "+Build.MODEL);
+                if(!body.has("app_platform"))body.put("app_platform","Android APK");
+            }catch(Exception ignored){}
+        }
+        final JSONObject requestBody=body;
+        final JSONObject actionIntent=nativeWorkspace!=null&&!nativeWorkspace.isGamingOnly()?nativeBusinessActionIntent(path,method,body):null;
+        final JSONObject[] locationHolder=new JSONObject[]{null};
+        final Runnable request=()->new Thread(()->{
             HttpURLConnection connection=null;
             try{
                 String route=path.startsWith("/")?path.substring(1):path;
@@ -1309,8 +1496,8 @@ public class MainActivity extends FragmentActivity {
                 connection.setRequestProperty("Accept","application/json");
                 connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
                 connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
-                if(body!=null){
-                    byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
+                if(requestBody!=null){
+                    byte[] bytes=requestBody.toString().getBytes(StandardCharsets.UTF_8);
                     connection.setDoOutput(true);
                     connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
                     connection.setFixedLengthStreamingMode(bytes.length);
@@ -1320,12 +1507,32 @@ public class MainActivity extends FragmentActivity {
                 String responseBody=OfficialHttp.readBody(connection,OfficialHttp.MAX_API_RESPONSE_BYTES);
                 if(code<200||code>=300)throw new IllegalStateException(OfficialHttp.safeErrorMessage(responseBody,code));
                 JSONObject response=OfficialHttp.parseJson(responseBody);
+                if(actionIntent!=null&&locationHolder[0]!=null){
+                    try{postNativeBusinessActionLocation(credentials,actionIntent,locationHolder[0],response);}
+                    catch(Exception auditError){
+                        android.util.Log.e("PRIME TRADE","Business action saved but its location audit could not sync",auditError);
+                        runOnUiThread(()->Toast.makeText(MainActivity.this,"Record saved, but its GPS audit stamp could not sync. Reconnect and retry the record log.",Toast.LENGTH_LONG).show());
+                    }
+                }
                 runOnUiThread(()->callback.complete(response,null));
             }catch(Exception error){
                 String message=error.getMessage()==null?"Official request could not be completed.":error.getMessage();
                 runOnUiThread(()->callback.complete(null,message));
             }finally{if(connection!=null)connection.disconnect();}
-        }).start();
+        },"pt-native-api").start();
+
+        if(actionIntent!=null){
+            captureOneShotActionLocation((location,error)->{
+                if(error!=null||location==null){
+                    callback.complete(null,error==null?"A fresh location is required before saving this action.":error);
+                    return;
+                }
+                locationHolder[0]=location;
+                request.run();
+            });
+        }else{
+            request.run();
+        }
     }
 
     private void openNativeCustomerLedger(long customerId){
