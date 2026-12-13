@@ -24,12 +24,16 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -87,6 +91,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends FragmentActivity {
+    private interface ActionLocationCallback { void complete(JSONObject location,String error); }
     private static final String URL="https://prime-trade-v14.hatchable.site/";
     private static final String BRIDGE_URL="https://prime-trade-v14.hatchable.site/native-auth-bridge.html";
     private static final String HOST="prime-trade-v14.hatchable.site";
@@ -99,6 +104,7 @@ public class MainActivity extends FragmentActivity {
     private static final int APP_UPDATE_INSTALL_PERMISSION_REQUEST=4304;
     private static final int APP_UPDATE_INSTALL_REQUEST=4305;
     private static final int LOCATION_PERMISSION_REQUEST=4306;
+    private static final int ACTION_LOCATION_PERMISSION_REQUEST=4307;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -117,6 +123,11 @@ public class MainActivity extends FragmentActivity {
     private boolean nativeAttendanceSessionStarted=false;
     private final Handler locationGateHandler=new Handler(Looper.getMainLooper());
     private Runnable locationGateTimeout;
+    private ActionLocationCallback pendingActionLocationPermissionCallback;
+    private Runnable gameZoneHeartbeat;
+    private String gameZoneSessionId;
+    private String lastAuditedGameCode="";
+    private boolean gameZoneSessionStarted=false;
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
     private NativeSignInView nativeSignIn;
