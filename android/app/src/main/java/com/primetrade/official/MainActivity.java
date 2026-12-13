@@ -1611,13 +1611,15 @@ public class MainActivity extends FragmentActivity {
     public void captureOfflineBusinessActionLocation(String dataType,JSONObject body,NativeWorkspaceView.RemoteCallback callback){
         if(callback==null)return;
         JSONObject intent=nativeBusinessActionIntent("/api/data?type="+Uri.encode(dataType==null?"":dataType),"POST",body);
+        // The offline record itself must remain saveable even when the user skips location.
+        // Location is only an optional audit attachment; the encrypted outbox is independent.
         if(intent==null){
-            callback.complete(null,"This offline action does not have a location-audit rule yet. It was not saved.");
+            callback.complete(null,null);
             return;
         }
         captureOneShotActionLocation((fix,error)->{
             if(error!=null||fix==null){
-                callback.complete(null,error==null?"A fresh location is required before saving this business action.":error);
+                callback.complete(null,null);
                 return;
             }
             try{
@@ -1633,7 +1635,8 @@ public class MainActivity extends FragmentActivity {
                 audit.put("app_platform","Android APK");
                 callback.complete(audit,null);
             }catch(Exception buildError){
-                callback.complete(null,"The location audit record could not be prepared. The business action was not saved.");
+                // Audit metadata is best-effort; do not discard the business record.
+                callback.complete(null,null);
             }
         });
     }
