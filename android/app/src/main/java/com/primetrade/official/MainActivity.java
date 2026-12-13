@@ -472,10 +472,11 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void trackGameZoneSection(String section){
+        if(!locationVerifiedThisLaunch)return;
         String next=gameCodeForSection(section);
         boolean gameArea="game".equals(section)||(section!=null&&section.startsWith("game_"));
         if(!gameArea){next="";}
-        if(gameArea&&locationVerifiedThisLaunch)startGameZoneSession();
+        if(gameArea)startGameZoneSession();
         if(next.equals(lastAuditedGameCode))return;
         if(!lastAuditedGameCode.isEmpty()){
             String oldCode=lastAuditedGameCode;
