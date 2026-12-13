@@ -3,66 +3,146 @@ import org.junit.Test;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+
 public final class PrimeAccessPolicyTest {
- @Test public void gameOnlySeesOnlyGamePages(){
-  Set<String> p=new HashSet<>(Arrays.asList("game"));
-  for(String s:Arrays.asList("game","game_snake","game_settings","game_files","game_notifications"))assertTrue(s,PrimeAccessPolicy.canOpenSection("game_only",true,p,s));
-  for(String s:Arrays.asList("dashboard","customers","products","invoices","payments","expenses","warehouse","suppliers","reports","profile","settings","notifications"))assertFalse(s,PrimeAccessPolicy.canOpenSection("game_only",true,p,s));
- }
- @Test public void employeeNeedsOwnerConfirmationAndExactModule(){
-  Set<String> p=new HashSet<>(Arrays.asList("dashboard","cash_memos"));
-  assertFalse(PrimeAccessPolicy.canOpenSection("staff",false,p,"dashboard"));
-  assertTrue(PrimeAccessPolicy.canOpenSection("staff",true,p,"dashboard"));
-  assertTrue(PrimeAccessPolicy.canOpenSection("staff",true,p,"invoices"));
-  assertFalse(PrimeAccessPolicy.canOpenSection("staff",true,p,"customers"));
-  assertFalse(PrimeAccessPolicy.canOpenSection("staff",true,p,"suppliers"));
-  assertTrue(PrimeAccessPolicy.canOpenSection("staff",true,p,"notifications"));
- }
- @Test public void alertsRequireAnApprovedBusinessModule(){
-  Set<String> none=new HashSet<>();
-  assertFalse(PrimeAccessPolicy.canSeeBusinessNotifications("warehouse",true,none));
-  assertFalse(PrimeAccessPolicy.canSeeBusinessNotifications("staff",false,new HashSet<>(Arrays.asList("payments"))));
-  assertTrue(PrimeAccessPolicy.canSeeBusinessNotifications("staff",true,new HashSet<>(Arrays.asList("payments"))));
-  assertTrue(PrimeAccessPolicy.canSeeBusinessNotifications("owner",true,none));
+ private Set<String> set(String... values){return new HashSet<>(Arrays.asList(values));}
+
+ @Test public void allEightBlueprintLevelsHaveExactServerDerivedLabels(){
+  assertEquals("LEVEL 0",PrimeAccessPolicy.rankCodeForRole("owner"));
+  assertEquals("OWNER",PrimeAccessPolicy.rankLabelForRole("owner"));
+  assertEquals(0,PrimeAccessPolicy.rankLevelForRole("owner"));
+  assertEquals(100,PrimeAccessPolicy.rankScoreForRole("owner"));
+
+  assertEquals("LEVEL 1",PrimeAccessPolicy.rankCodeForRole("owner_assistant"));
+  assertEquals("OWNER'S ASSISTANT",PrimeAccessPolicy.rankLabelForRole("owner_assistant"));
+  assertEquals(90,PrimeAccessPolicy.rankScoreForRole("owner_assistant"));
+
+  assertEquals("LEVEL 2",PrimeAccessPolicy.rankCodeForRole("admin"));
+  assertEquals("MAIN BRANCH ADMIN",PrimeAccessPolicy.rankLabelForRole("admin"));
+  assertEquals(85,PrimeAccessPolicy.rankScoreForRole("admin"));
+
+  assertEquals("LEVEL 3",PrimeAccessPolicy.rankCodeForRole("deputy_admin"));
+  assertEquals("DEPUTY ADMIN",PrimeAccessPolicy.rankLabelForRole("deputy_admin"));
+  assertEquals(75,PrimeAccessPolicy.rankScoreForRole("deputy_admin"));
+
+  assertEquals("LEVEL 4",PrimeAccessPolicy.rankCodeForRole("senior_operations_executive"));
+  assertEquals("SENIOR OPERATIONS EXECUTIVE",PrimeAccessPolicy.rankLabelForRole("senior_operations_executive"));
+  assertEquals(65,PrimeAccessPolicy.rankScoreForRole("senior_operations_executive"));
+
+  assertEquals("LEVEL 5",PrimeAccessPolicy.rankCodeForRole("department_supervisor"));
+  assertEquals("DEPARTMENT SUPERVISOR",PrimeAccessPolicy.rankLabelForRole("department_supervisor"));
+  assertEquals(50,PrimeAccessPolicy.rankScoreForRole("department_supervisor"));
+
+  assertEquals("LEVEL 6",PrimeAccessPolicy.rankCodeForRole("staff"));
+  assertEquals("STAFF / EMPLOYEE",PrimeAccessPolicy.rankLabelForRole("staff"));
+  assertEquals(30,PrimeAccessPolicy.rankScoreForRole("staff"));
+
+  assertEquals("LEVEL 7",PrimeAccessPolicy.rankCodeForRole("warehouse"));
+  assertEquals("WAREHOUSE OPERATOR",PrimeAccessPolicy.rankLabelForRole("warehouse"));
+  assertEquals(20,PrimeAccessPolicy.rankScoreForRole("warehouse"));
  }
 
- @Test public void adminAlwaysRetainsAppSettingsAndSignedUpdateAccess(){
-  Set<String> none=new HashSet<>();
+ @Test public void gameZoneIsSeparateAndNotAnEmployeeRank(){
+  assertTrue(PrimeAccessPolicy.isGameOnly("game_only"));
+  assertEquals("GAME ONLY",PrimeAccessPolicy.rankCodeForRole("game_only"));
+  assertEquals("GAME ZONE PLAYER",PrimeAccessPolicy.rankLabelForRole("game_only"));
+  assertEquals(-1,PrimeAccessPolicy.rankLevelForRole("game_only"));
+  assertEquals(0,PrimeAccessPolicy.rankScoreForRole("game_only"));
+ }
+
+ @Test public void rankLabelsDoNotGrantAnyBusinessPermission(){
+  Set<String> none=set();
+  for(String role:Arrays.asList("owner_assistant","admin","deputy_admin","senior_operations_executive","department_supervisor","staff","warehouse")){
+   assertFalse(role,PrimeAccessPolicy.hasModule(role,false,none,"customers"));
+   assertFalse(role,PrimeAccessPolicy.canOpenSection(role,false,none,"customers"));
+  }
+  assertTrue(PrimeAccessPolicy.hasModule("owner",false,none,"customers"));
+ }
+
+ @Test public void ownerAssistantIsReadOnlyOversightAndNotAdmin(){
+  Set<String> selected=set("dashboard","customers","cash_memos","payments","reports");
+  assertTrue(PrimeAccessPolicy.canOpenSection("owner_assistant",true,selected,"dashboard"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("owner_assistant",true,selected,"reports"));
+  assertTrue(PrimeAccessPolicy.canSeeBusinessNotifications("owner_assistant",true,selected));
+  assertFalse(PrimeAccessPolicy.canOpenSection("owner_assistant",true,selected,"settings"));
+  assertFalse(PrimeAccessPolicy.hasModule("owner_assistant",true,selected,"expenses"));
+ }
+
+ @Test public void branchAdminAndDeputyCannotReceiveGameOrSecuritySettings(){
+  Set<String> allBranchModules=set("dashboard","customers","products","warehouse","cash_memos","payments","expenses","reports","game");
+  assertTrue(PrimeAccessPolicy.canOpenSection("admin",true,allBranchModules,"customers"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("deputy_admin",true,allBranchModules,"payments"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("admin",true,allBranchModules,"game"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("deputy_admin",true,allBranchModules,"settings"));
+  assertFalse(PrimeAccessPolicy.hasModule("admin",true,allBranchModules,"game"));
+ }
+
+ @Test public void seniorOperationsHasBroadButBoundedCeiling(){
+  Set<String> selected=set("dashboard","customers","products","warehouse","cash_memos","payments","reports","expenses");
+  assertTrue(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"invoices"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"warehouse"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"expenses"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"settings"));
+ }
+
+ @Test public void supervisorIsRestrictedToAssignedDepartment(){
+  Set<String> selected=set("dashboard","customers","products","warehouse","cash_memos","payments","expenses","reports");
+  assertTrue(PrimeAccessPolicy.canOpenSection("department_supervisor",true,selected,"invoices","sales"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("department_supervisor",true,selected,"warehouse","sales"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("department_supervisor",true,selected,"warehouse","warehouse"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("department_supervisor",true,selected,"customers","warehouse"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("department_supervisor",true,selected,"expenses","finance"));
+ }
+
+ @Test public void warehouseOperatorIsLimitedToStockAndWarehouse(){
+  Set<String> selected=set("products","warehouse","customers","cash_memos","payments");
+  assertTrue(PrimeAccessPolicy.canOpenSection("warehouse",true,selected,"products"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("warehouse",true,selected,"warehouse"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("warehouse",true,selected,"customers"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("warehouse",true,selected,"invoices"));
+ }
+
+ @Test public void staffNeedsOwnerConfirmedExactModules(){
+  Set<String> selected=set("dashboard","cash_memos");
+  assertFalse(PrimeAccessPolicy.canOpenSection("staff",false,selected,"dashboard"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("staff",true,selected,"dashboard"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("staff",true,selected,"invoices"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("staff",true,selected,"customers"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("staff",true,selected,"settings"));
+ }
+
+ @Test public void gameOnlySeesGamePagesAndNotTheEmployeeWorkspace(){
+  Set<String> p=set("game");
+  for(String section:Arrays.asList("game","game_snake","game_settings","game_files","game_notifications")){
+   assertTrue(section,PrimeAccessPolicy.canOpenSection("game_only",true,p,section));
+  }
+  for(String section:Arrays.asList("dashboard","customers","products","invoices","payments","expenses","warehouse","suppliers","reports","profile","settings","notifications")){
+   assertFalse(section,PrimeAccessPolicy.canOpenSection("game_only",true,p,section));
+  }
+ }
+
+ @Test public void adminRetainsOnlyNativeUpdateSettingsRoute(){
+  Set<String> none=set();
   assertTrue(PrimeAccessPolicy.canOpenSection("admin",false,none,"settings"));
   assertTrue(PrimeAccessPolicy.hasModule("admin",false,none,"settings"));
-  assertFalse("App Settings must not grant business data access",
-          PrimeAccessPolicy.canOpenSection("admin",true,none,"customers"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("admin",true,none,"customers"));
   assertFalse(PrimeAccessPolicy.hasModule("admin",true,none,"payments"));
  }
- @Test public void staffCannotOpenSettingsWithoutTheAdminRole(){
-  Set<String> p=new HashSet<>(Arrays.asList("settings"));
-  assertFalse(PrimeAccessPolicy.canOpenSection("staff",true,p,"settings"));
-  assertFalse(PrimeAccessPolicy.hasModule("staff",true,p,"settings"));
- }
+
  @Test public void ownerRetainsFullWorkspace(){
-  Set<String> none=new HashSet<>();
+  Set<String> none=set();
   assertTrue(PrimeAccessPolicy.canOpenSection("owner",true,none,"dashboard"));
   assertTrue(PrimeAccessPolicy.canOpenSection("owner",true,none,"settings"));
   assertTrue(PrimeAccessPolicy.canOpenSection("owner",true,none,"notifications"));
  }
- @Test public void ranksAreDerivedLabelsAndDoNotGrantPermissions(){
-  assertTrue(PrimeAccessPolicy.rankCodeForRole("owner").equals("R5"));
-  assertTrue(PrimeAccessPolicy.rankLabelForRole("admin").equals("DIAMOND"));
-  assertTrue(PrimeAccessPolicy.rankLevelForRole("staff")==3);
-  assertTrue(PrimeAccessPolicy.rankLabelForRole("warehouse").equals("SILVER"));
-  assertTrue(PrimeAccessPolicy.rankLabelForRole("game_only").equals("ARCADE"));
-  assertTrue(PrimeAccessPolicy.rankLevelForRole("unknown")==0);
-  Set<String> none=new HashSet<>();
-  assertFalse("Rank labels must not grant business modules",
-          PrimeAccessPolicy.hasModule("staff",false,none,"customers"));
-  assertFalse("Rank labels must not open unapproved screens",
-          PrimeAccessPolicy.canOpenSection("warehouse",false,none,"warehouse"));
-  assertTrue("Existing Owner-approved Admin settings route remains intact",
-          PrimeAccessPolicy.canOpenSection("admin",false,none,"settings"));
-  assertTrue("Game Only rank remains limited to game pages",
-          PrimeAccessPolicy.canOpenSection("game_only",true,new HashSet<>(Arrays.asList("game")),"game"));
-  assertFalse(PrimeAccessPolicy.canOpenSection("game_only",true,new HashSet<>(Arrays.asList("game")),"dashboard"));
+
+ @Test public void unknownRolesFailClosed(){
+  assertEquals("PENDING",PrimeAccessPolicy.rankCodeForRole("unexpected"));
+  assertEquals(-1,PrimeAccessPolicy.rankLevelForRole("unexpected"));
+  assertEquals(0,PrimeAccessPolicy.rankScoreForRole("unexpected"));
+  assertFalse(PrimeAccessPolicy.hasModule("unexpected",true,set("dashboard"),"dashboard"));
  }
 }
