@@ -242,6 +242,7 @@ public class MainActivity extends FragmentActivity {
         uiReady=true;
         registerAppUpdateReceiver();
 
+        securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         if(AuthVault.hasCredentials(this)){
             showNativeWorkspace();
         }else{
@@ -868,7 +869,10 @@ public class MainActivity extends FragmentActivity {
             Toast.makeText(this,lockEnabled?"PRIME TRADE app lock is ON.":"PRIME TRADE app lock is OFF.",Toast.LENGTH_SHORT).show();
         }
         pendingLockSetting=null;
-        if(AuthVault.hasCredentials(this))locationVerifiedThisLaunch=true;
+        if(AuthVault.hasCredentials(this)){
+            locationVerifiedThisLaunch=true;
+            securePrefs.edit().putBoolean("pt_location_verified_this_launch",true).apply();
+        }
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
@@ -881,6 +885,7 @@ public class MainActivity extends FragmentActivity {
 
     private void failBiometricLocationVerification(String message){
         locationVerifiedThisLaunch=false;
+        securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         stopNativePresenceHeartbeat();
         biometricLocationGateInFlight=false;
         biometricLocationGatePending=false;
@@ -1447,6 +1452,7 @@ public class MainActivity extends FragmentActivity {
                         securePrefs.edit().remove("pt_android_app_login_instance").apply();
                         AuthVault.clear(this);
                         locationVerifiedThisLaunch=false;
+                        securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
                         nativeAttendanceSessionStarted=false;
                         authBridgeReady=false;
                         CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();runOnUiThread(this::showWebLogin);});
@@ -1466,6 +1472,7 @@ public class MainActivity extends FragmentActivity {
         if(!lockEnabled||locked)return;
         locked=true;
         locationVerifiedThisLaunch=false;
+        if(securePrefs!=null)securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         stopNativePresenceHeartbeat();
         PrimeTradeAds.setGameSectionActive(false);
         if(lockOverlay!=null){
@@ -1908,6 +1915,7 @@ public class MainActivity extends FragmentActivity {
                     throw new IllegalStateException("The signed-in Official session is missing or invalid.");
                 AuthVault.save(MainActivity.this,sessionKey,cookie);
                 locationVerifiedThisLaunch=true; // native email sign-in already captured its disclosed one-shot GPS point.
+                securePrefs.edit().putBoolean("pt_location_verified_this_launch",true).apply();
                 nativeAttendanceSessionStarted=false;
                 JSONObject profileCache=new JSONObject();
                 profileCache.put("profile",data.optJSONObject("profile"));
