@@ -571,7 +571,7 @@ public final class PrimeChessGameView extends LinearLayout {
         kicker.setLetterSpacing(.12f);
         TextView title=PrimeGameUi.text(context,"3D ROTATING CHESS",20,Color.WHITE,true);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
-        TextView subtitle=PrimeGameUi.text(context,"Two players · One phone · Offline match",9,0xFFD9E8F4,false);
+        TextView subtitle=PrimeGameUi.text(context,"Computer opponent · 35 numbered difficulty levels",9,0xFFD9E8F4,false);
         copy.addView(kicker);
         LayoutParams titleLp=new LayoutParams(-1,-2);titleLp.topMargin=PrimeGameUi.dp(context,4);copy.addView(title,titleLp);
         LayoutParams subLp=new LayoutParams(-1,-2);subLp.topMargin=PrimeGameUi.dp(context,4);copy.addView(subtitle,subLp);
@@ -728,6 +728,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 chessLevel=requested;
                 context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
                         .edit().putInt("ai_selected_level",chessLevel).apply();
+                updateRankDisplay();
                 startNewMatch("LEVEL "+String.format(java.util.Locale.US,"%02d",chessLevel)+" · "+Engine.rankName(chessLevel));
             }
             @Override public void onNothingSelected(AdapterView<?> parent){}
@@ -779,6 +780,7 @@ public final class PrimeChessGameView extends LinearLayout {
         cancelComputerMove();
         engine.reset();
         selectedRow=selectedCol=-1;
+        updateRankDisplay();
         boardView.invalidate();
         updateUi(message==null?"NEW MATCH · WHITE TO MOVE":message);
     }
@@ -1167,9 +1169,10 @@ public final class PrimeChessGameView extends LinearLayout {
             float cell=(float)Math.hypot(px.x-p0.x,px.y-p0.y);
             float h=cell*.78f,w=cell*.69f;
             boolean white=Character.isUpperCase(piece);
-            int metal=white?0xFFE9F0EF:0xFF263E5B;
-            int mid=white?0xFFB8C8CC:0xFF102238;
-            int dark=white?0xFF657A89:0xFF061320;
+            // Classic Staunton-inspired ivory and ebony finishes with warm metallic detailing.
+            int metal=white?0xFFF5EBD6:0xFF39424C;
+            int mid=white?0xFFD7C29B:0xFF171F2A;
+            int dark=white?0xFF806344:0xFF060A10;
             float baseY=center.y+cell*.08f;
             PrimeArcadeCanvas.glow(canvas,paint,center.x,baseY-h*.18f,cell*.44f,
                     white?0xFFFFD77A:0xFF3EDBE9,selectedRow==row&&selectedCol==col?56:20);
@@ -1179,7 +1182,7 @@ public final class PrimeChessGameView extends LinearLayout {
             rect.set(center.x-w*.54f,baseY-cell*.09f,center.x+w*.54f,baseY+cell*.10f);
             canvas.drawOval(rect,paint);paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,cell*.025f));
-            paint.setColor(white?0xFFFFE5B2:0xFF71BFD6);canvas.drawOval(rect,paint);paint.setStyle(Paint.Style.FILL);
+            paint.setColor(white?0xFFFFE5B2:0xFFE0B96F);canvas.drawOval(rect,paint);paint.setStyle(Paint.Style.FILL);
 
             char kind=Character.toLowerCase(piece);
             Path body=new Path();
@@ -1193,7 +1196,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 float top=baseY-h*.64f;
                 rect.set(center.x-w*.47f,top-cell*.06f,center.x+w*.47f,top+cell*.07f);
                 canvas.drawRoundRect(rect,cell*.045f,cell*.045f,paint);
-                paint.setColor(white?0xFFFFEFC4:0xFF7999B4);
+                paint.setColor(white?0xFFFFEFC4:0xFFE7C987);
                 for(int k=-1;k<=1;k++)canvas.drawRoundRect(center.x+k*w*.27f-cell*.035f,top-cell*.12f,
                         center.x+k*w*.27f+cell*.035f,top+cell*.015f,cell*.02f,cell*.02f,paint);
             }else if(kind=='n'){
@@ -1204,14 +1207,14 @@ public final class PrimeChessGameView extends LinearLayout {
                         center.x+w*.33f,baseY-h*.45f);
                 body.cubicTo(center.x+w*.54f,baseY-h*.31f,center.x+w*.33f,foot,
                         center.x+w*.30f,foot);body.close();canvas.drawPath(body,paint);
-                paint.setColor(white?0xFF324B5F:0xFFBDE7EA);
+                paint.setColor(white?0xFF59432C:0xFFF5DFA8);
                 canvas.drawCircle(center.x+w*.17f,baseY-h*.67f,cell*.035f,paint);
             }else if(kind=='b'){
                 rect.set(center.x-w*.28f,baseY-h*.66f,center.x+w*.28f,baseY-h*.17f);
                 canvas.drawOval(rect,paint);
                 rect.set(center.x-w*.20f,baseY-h*.81f,center.x+w*.20f,baseY-h*.48f);
                 canvas.drawOval(rect,paint);
-                paint.setColor(white?0xFF4A6475:0xFFB5D5E3);
+                paint.setColor(white?0xFF644C2D:0xFFF5DEAB);
                 canvas.drawLine(center.x,baseY-h*.77f,center.x+w*.07f,baseY-h*.58f,paint);
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.025f);
                 canvas.drawArc(center.x-w*.19f,baseY-h*.84f,center.x+w*.19f,baseY-h*.48f,
@@ -1249,7 +1252,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 }
             }
             paint.setShader(null);
-            paint.setColor(white?0x55FFFFFF:0x556FC7E2);
+            paint.setColor(white?0x66FFFFFF:0x66E5C47F);
             canvas.drawOval(center.x-w*.27f,baseY-cell*.055f,center.x-w*.03f,baseY-cell*.02f,paint);
         }
 
