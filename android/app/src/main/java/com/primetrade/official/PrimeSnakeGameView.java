@@ -673,7 +673,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
     }
 
     private void changeDirection(Direction direction) {
-        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        gameHaptic(android.view.HapticFeedbackConstants.CLOCK_TICK);
         engine.turn(direction);
         boardView.invalidate();
     }

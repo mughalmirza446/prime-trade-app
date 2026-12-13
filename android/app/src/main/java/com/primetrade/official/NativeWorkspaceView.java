@@ -949,7 +949,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 if(moduleRows[rowIndex][col].isEmpty()||!canOpenSection(pages[rowIndex][col]))continue;
                 LinearLayout tile=moduleTile(glyphs[rowIndex][col],moduleRows[rowIndex][col],
                         accents[accentIndex++],pages[rowIndex][col],permissions[rowIndex][col]);
-                LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,dp(100),1);
+                LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,dp(108),1);
                 if(col>0)tileLp.leftMargin=dp(7);
                 row.addView(tile,tileLp);
             }
@@ -1084,13 +1084,13 @@ public class NativeWorkspaceView extends LinearLayout {
         android.graphics.drawable.GradientDrawable tileSurface=gradient(
                 enabled?0xFFFFFFFF:0xFFF4F6F8,
                 enabled?0xFFF1F6F9:0xFFEEF1F4,18,
-                enabled?blend(accent,0xFFDCE5ED,.54f):0xFFE2E7EC);
+                enabled?PrimeGameUi.blend(accent,0xFFDCE5ED,.54f):0xFFE2E7EC);
         tile.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x243B7892),tileSurface,null));
         tile.setElevation(enabled?dp(2):0);
         View accentRail=new View(activity);
         accentRail.setBackground(gradient(enabled?accent:0xFF9AA4AE,
-                enabled?blend(accent,Color.WHITE,.35f):0xFFC4CCD3,3,0));
+                enabled?PrimeGameUi.blend(accent,Color.WHITE,.35f):0xFFC4CCD3,3,0));
         tile.addView(accentRail,new LinearLayout.LayoutParams(dp(36),dp(3)));
         SmartIconView icon=new SmartIconView(activity,glyph,Color.WHITE,
                 enabled?accent:0xFF9AA4AE);
@@ -1458,7 +1458,7 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setPadding(dp(13), dp(12), dp(12), dp(12));
         card.setBackground(gradient(0xFF173C57, 0xFF0D2A45, 16, accent));
         card.setElevation(dp(3));
-        card.setMinimumHeight(dp(106));
+        card.setMinimumHeight(dp(112));
         card.setFocusable(true);
         card.setClickable(true);
 
@@ -1468,7 +1468,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 : destination.endsWith("chess") ? "chess" : "snake";
         PrimeGameHeroArt icon = new PrimeGameHeroArt(activity, artStyle, accent,
                 PrimeGameUi.blend(accent, 0xFFFFFFFF, .20f));
-        card.addView(icon, new LinearLayout.LayoutParams(dp(58), dp(58)));
+        card.addView(icon, new LinearLayout.LayoutParams(dp(64), dp(64)));
 
         LinearLayout copy = new LinearLayout(activity);
         copy.setOrientation(VERTICAL);
@@ -1482,7 +1482,7 @@ public class NativeWorkspaceView extends LinearLayout {
         TextView name = new TextView(activity);
         name.setText(title);
         name.setTextColor(Color.WHITE);
-        name.setTextSize(15);
+        name.setTextSize(16);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         TextView detail = new TextView(activity);
         detail.setText(description);
@@ -1503,7 +1503,7 @@ public class NativeWorkspaceView extends LinearLayout {
         play.setBackground(gradient(0xFFFFE6AC, 0xFFFFC75C, 12, 0xFFFFF0C9));
         play.setContentDescription("Play " + title);
         play.setOnClickListener(v -> render(destination));
-        card.addView(play, new LinearLayout.LayoutParams(dp(78), dp(41)));
+        card.addView(play, new LinearLayout.LayoutParams(dp(80), dp(42)));
         card.setOnClickListener(v -> render(destination));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
@@ -1514,7 +1514,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private void renderGameZone() {
         heading("PRIME TRADE · GAME ZONE", "Premium offline mini-games with independent scores and records.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
-        LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(132));
+        LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(148));
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
