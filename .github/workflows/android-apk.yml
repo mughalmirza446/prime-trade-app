@@ -2,7 +2,7 @@ name: PRIME TRADE Android APK
 
 concurrency:
   group: prime-trade-android-professional-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   push:
