@@ -160,8 +160,9 @@ public final class PrimeChessGameView extends LinearLayout {
             if(level<=10)return 2;
             if(level<=15)return 2;
             if(level<=20)return 3;
-            if(level<=25)return 3;
-            return 4;
+            if(level<=25)return 4;
+            if(level<=30)return 4;
+            return 5;
         }
 
         static Move chooseComputerMove(Engine livePosition,int level){
@@ -271,7 +272,7 @@ public final class PrimeChessGameView extends LinearLayout {
             SearchState(int level){
                 int n=Math.max(1,Math.min(35,level));
                 depth=searchDepthForLevel(n);
-                nodeLimit=n<=5?650:n<=10?1800:n<=15?2800:n<=20?4800:n<=25?6500:n<=30?8500:11000;
+                nodeLimit=n<=5?650:n<=10?2000:n<=15?3200:n<=20?5200:n<=25?7600:n<=30?10500:13500;
             }
         }
 
