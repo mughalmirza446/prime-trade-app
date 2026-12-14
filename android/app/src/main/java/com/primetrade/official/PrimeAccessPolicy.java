@@ -122,6 +122,10 @@ public final class PrimeAccessPolicy {
   return "game".equals(section)||(section!=null&&section.startsWith("game_"));
  }
 
+ private static boolean isPlayableGameSection(String section){
+  return setOf("game","game_snake","game_block","game_sort","game_word","game_chess").contains(section);
+ }
+
  private static boolean inRoleCeiling(String role,String module,String department){
   if(module==null||module.trim().isEmpty())return false;
   String r=normalizedRole(role);
@@ -131,7 +135,7 @@ public final class PrimeAccessPolicy {
   // Game Zone Player remains the only non-employee profile and receives no business modules.
   if("game".equals(module))return setOf(
     "owner_assistant","admin","deputy_admin","senior_operations_executive",
-    "department_supervisor","staff","warehouse"
+    "department_supervisor","staff","warehouse","applicant"
   ).contains(r);
   if("owner_assistant".equals(r)){
    return setOf("dashboard","customers","cash_memos","payments","reports").contains(module);
@@ -168,6 +172,7 @@ public final class PrimeAccessPolicy {
   String r=normalizedRole(role);
   if("owner".equals(r))return true;
   if(isGameOnly(r))return "game".equals(module);
+  if("game".equals(module))return inRoleCeiling(r,module,department);
   if("settings".equals(module))return "admin".equals(r);
   if(!confirmed||permissions==null||!permissions.contains(module))return false;
   return inRoleCeiling(r,module,department);
@@ -225,6 +230,10 @@ public final class PrimeAccessPolicy {
   String r=normalizedRole(role);
   if("owner".equals(r))return true;
   if(isGameOnly(r))return isGameSection(section);
+  if("applicant".equals(r))return isPlayableGameSection(section);
+  // Game Zone is available immediately to every employee rank, independent of
+  // the separate Owner decision that grants business modules.
+  if(isPlayableGameSection(section))return inRoleCeiling(r,"game",department);
   // Main Branch Admin retains the native app Settings/update route. This is not
   // business security administration and never grants Settings API access.
   if("settings".equals(section))return "admin".equals(r);

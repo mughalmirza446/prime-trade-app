@@ -23,6 +23,7 @@ public final class NativeSignInView extends ScrollView {
         void verifyCode(String email, String code);
         void submitApplication(String displayName, String phone);
         void changeEmail();
+        void openGameZone(JSONObject accessData);
     }
 
     private static final int NAVY=0xFF112B3D, GOLD=0xFFD6AA61, MUTED=0xFF6F7F90, BG=0xFFF3F6FA;
@@ -30,7 +31,8 @@ public final class NativeSignInView extends ScrollView {
     private final EditText email, code, displayName, phone;
     private final TextView title, subtitle, status, pendingNote;
     private final LinearLayout emailBlock, codeBlock, applicationBlock, pendingBlock;
-    private final Button primary, secondary;
+    private final Button primary, secondary, gameZoneButton;
+    private JSONObject pendingAccessData;
     private int mode=0; // 0 email, 1 OTP, 2 employee profile, 3 awaiting approval
     private String activeEmail="";
 
@@ -251,6 +253,20 @@ public final class NativeSignInView extends ScrollView {
         pendingNote.setPadding(dp(13),dp(13),dp(13),dp(13));
         pendingNote.setBackground(round(0xFFFFF6E4,13));
         pendingBlock.addView(pendingNote);
+        gameZoneButton=new Button(context);
+        gameZoneButton.setAllCaps(false);
+        gameZoneButton.setText("🎮  Open Game Zone");
+        gameZoneButton.setTextColor(Color.WHITE);
+        gameZoneButton.setTextSize(14);
+        gameZoneButton.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        gameZoneButton.setBackground(round(0xFF176C62,13));
+        LinearLayout.LayoutParams gameButtonLp=new LinearLayout.LayoutParams(-1,dp(48));
+        gameButtonLp.topMargin=dp(10);
+        pendingBlock.addView(gameZoneButton,gameButtonLp);
+        gameZoneButton.setVisibility(GONE);
+        gameZoneButton.setOnClickListener(v->{
+            if(pendingAccessData!=null)listener.openGameZone(pendingAccessData);
+        });
         card.addView(pendingBlock);
 
         primary=new Button(context);
@@ -350,33 +366,53 @@ public final class NativeSignInView extends ScrollView {
     }
 
     public void onPendingAccess(JSONObject data) {
-        String applicationStatus=data.optString("application_status","draft");
-        JSONObject profile=data.optJSONObject("profile");
+        pendingAccessData=data==null?new JSONObject():data;
+        String applicationStatus=pendingAccessData.optString("application_status","draft");
+        JSONObject profile=pendingAccessData.optJSONObject("profile");
         if(profile==null)profile=new JSONObject();
         activeEmail=profile.optString("email",activeEmail);
+        boolean gameAllowed=pendingAccessData.optBoolean("game_access",profile.optBoolean("game_access",false));
+        boolean gameBlocked=pendingAccessData.optBoolean("game_access_blocked",profile.optBoolean("game_access_blocked",false));
+        boolean businessConfirmed=profile.optBoolean("permissions_owner_confirmed",false)
+                ||"owner".equalsIgnoreCase(profile.optString("role",""));
+        boolean rejected="rejected".equalsIgnoreCase(applicationStatus);
         emailBlock.setVisibility(GONE);
         codeBlock.setVisibility(GONE);
         secondary.setVisibility(VISIBLE);
-        if("pending".equalsIgnoreCase(applicationStatus)||"approved".equalsIgnoreCase(applicationStatus)){
+        gameZoneButton.setVisibility(gameAllowed&&!gameBlocked?VISIBLE:GONE);
+        if("pending".equalsIgnoreCase(applicationStatus)
+                ||("approved".equalsIgnoreCase(applicationStatus)&&!businessConfirmed)
+                ||rejected){
             mode=3;
             applicationBlock.setVisibility(GONE);
             primary.setVisibility(GONE);
             pendingBlock.setVisibility(VISIBLE);
-            pendingNote.setText("Your PRIME TRADE employee request is "+("approved".equalsIgnoreCase(applicationStatus)?"approved. Please sign in again to open your workspace.":"awaiting Owner approval.")+"\n\nAccount: "+activeEmail+"\nApplication ID: "+profile.optString("application_code",profile.optString("staff_code","Pending"))+"\n\nNo business data is available until the Owner grants access.");
-            title.setText("Access approval");
-            subtitle.setText("Your email was verified successfully.");
+            String message;
+            if(gameBlocked){
+                message="The Owner has paused Game Zone access for this account. Contact the Owner to request restoration.";
+                if(!pendingAccessData.isNull("game_access_blocked_until"))
+                    message+="\n\nTemporary pause ends: "+pendingAccessData.optString("game_access_blocked_until");
+            }else if(gameAllowed){
+                message="Game Zone is ready now. You can play while the Owner separately reviews your employee rank, branch and business modules. Business records remain unavailable until approval.";
+            }else{
+                message="Your verified account is waiting for Owner review. Game Zone access is currently paused for this account.";
+            }
+            pendingNote.setText(message+"\n\nAccount: "+activeEmail+"\nApplication ID: "+profile.optString("application_code",profile.optString("app_id","Pending")));
+            title.setText(gameAllowed&&!gameBlocked?"Game Zone is ready":"Access approval");
+            subtitle.setText(gameAllowed&&!gameBlocked?"Business access remains Owner-controlled.":"Your email was verified successfully.");
             setBusy(false,"");
         }else{
             mode=2;
             primary.setVisibility(VISIBLE);
             applicationBlock.setVisibility(VISIBLE);
-            pendingBlock.setVisibility(GONE);
+            pendingBlock.setVisibility(gameAllowed&&!gameBlocked?VISIBLE:GONE);
+            if(gameAllowed&&!gameBlocked)pendingNote.setText("You can open Game Zone now. Your employee profile and business modules remain subject to Owner approval.");
             displayName.setText(profile.optString("display_name",""));
             phone.setText(profile.optString("phone",""));
             title.setText("Employee profile");
-            subtitle.setText("Complete your profile. Your request goes to the PRIME TRADE Owner; no workspace access is granted automatically.");
+            subtitle.setText("Complete your employee details if you want an employee rank. Game Zone is available immediately; business access still requires Owner approval.");
             primary.setText("Submit for Owner approval");
-            setBusy(false,"Your verified email is ready. Complete the employee profile below.");
+            setBusy(false,"Your verified email is ready. Game Zone is available while you complete your employee profile.");
         }
     }
 
@@ -385,10 +421,16 @@ public final class NativeSignInView extends ScrollView {
         applicationBlock.setVisibility(GONE);
         primary.setVisibility(GONE);
         pendingBlock.setVisibility(VISIBLE);
+        boolean gameAllowed=pendingAccessData!=null;
+        if(gameAllowed){
+            JSONObject p=pendingAccessData.optJSONObject("profile");
+            gameAllowed=pendingAccessData.optBoolean("game_access",p!=null&&p.optBoolean("game_access",false));
+        }
+        gameZoneButton.setVisibility(gameAllowed?VISIBLE:GONE);
         String codeValue=data.optString("application_code","");
-        pendingNote.setText("Your PRIME TRADE employee profile has been submitted. Business access remains locked until the Owner approves it.\n\nAccount: "+activeEmail+"\nApplication ID: "+codeValue);
+        pendingNote.setText("Your PRIME TRADE employee profile has been submitted. Game Zone remains available now; business access stays locked until the Owner approves your employee rank.\n\nAccount: "+activeEmail+"\nApplication ID: "+codeValue);
         title.setText("Request submitted");
-        subtitle.setText("You can close this screen. Owner approval is required before using business records.");
+        subtitle.setText("Play Game Zone while the Owner reviews your business access.");
         secondary.setVisibility(VISIBLE);
         setBusy(false,"Request submitted successfully.");
     }
@@ -412,6 +454,8 @@ public final class NativeSignInView extends ScrollView {
     public void showEmailMode() {
         mode=0;
         activeEmail="";
+        pendingAccessData=null;
+        gameZoneButton.setVisibility(GONE);
         title.setText("Secure sign in");
         subtitle.setText("Sign in with your verified email. PRIME TRADE will send a one-time security code.");
         emailBlock.setVisibility(VISIBLE);

@@ -488,6 +488,25 @@ public class NativeWorkspaceView extends LinearLayout {
                 || "game_settings".equals(section) || "game_notifications".equals(section)) render(section);
     }
 
+    public void showGameZoneBlocked(String reason){
+        try{
+            section="game";
+            appBar.setVisibility(View.GONE);
+            bottomNav.setVisibility(View.GONE);
+            statusCard.setVisibility(View.GONE);
+            body.removeAllViews();
+            heading("Game Zone access paused","The Owner has paused Game Zone for this account. Business modules remain controlled separately.");
+            empty(reason==null||reason.trim().isEmpty()
+                    ?"Contact your PRIME TRADE Owner to request access restoration."
+                    :reason.trim()+"\n\nContact your PRIME TRADE Owner to request access restoration.");
+            Button signOut=primaryButton("Sign out");
+            signOut.setOnClickListener(v->signOutAction.run());
+            body.addView(signOut,new LinearLayout.LayoutParams(-1,dp(48)));
+        }catch(RuntimeException error){
+            android.util.Log.e("PRIME TRADE","Could not show Game Zone access block message.",error);
+        }
+    }
+
     public void render(String nextSection) {
         String requestedSection=nextSection==null?"dashboard":nextSection;
         if(isGamingOnly()&&!isGameSection(requestedSection)){
@@ -644,7 +663,13 @@ public class NativeWorkspaceView extends LinearLayout {
                 profile.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),module,
                 profile.optString("department",""));
     }
-    public boolean isGamingOnly(){return PrimeAccessPolicy.isGameOnly(currentStaffProfile().optString("role",""));}
+    public boolean isGamingOnly(){
+        JSONObject profile=currentStaffProfile();
+        String role=profile.optString("role","");
+        return PrimeAccessPolicy.isGameOnly(role)
+                ||"applicant".equalsIgnoreCase(role)
+                ||(!"owner".equalsIgnoreCase(role)&&!profile.optBoolean("permissions_owner_confirmed",false));
+    }
     private boolean isOwner(){return "owner".equalsIgnoreCase(currentStaffProfile().optString("role",""));}
     private boolean canViewBusinessRecords(String type) {
         JSONObject profile=currentStaffProfile();

@@ -5,8 +5,8 @@
 ## 1. Current build information
 
 - Application ID: `com.primetrade.official`
-- Debug test application ID: `com.primetrade.official.v160`
-- Current source version: `1.10.10` (versionCode 76; debug build label: `1.10.10-test`)
+- Debug test application ID: `com.primetrade.official.v161`
+- Current source version: `1.10.11` (versionCode 77; debug build label: `1.10.11-test`)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -132,3 +132,12 @@ Customer, invoice, payment, product, stock or supplier records manually delete �
 - Senior Operations Executive صرف Cash Memo/Invoice اور Payment history دیکھ سکتا ہے؛ ترمیم، export، print یا proof-file download نہیں کر سکتا۔
 - باقی ranks کو customer، invoice، payment، expense، supplier یا stock-movement کی پرانی history نہیں دکھائی جاتی۔ منظور شدہ operational catalogue اور موجودہ stock اعداد صرف متعلقہ کام کے لیے رہتے ہیں۔
 - موبائل CSV فائل device کے cached snapshot سے بنتی ہے اور اس میں last-sync معلومات شامل ہوتی ہیں؛ مکمل ہونے کی تصدیق کے لیے اسے PRIME TRADE Official کے تازہ sync وقت سے ملائیں۔
+
+
+## Game Zone default sign-in access · 1.10.11
+
+- ہر verified sign-in، بشمول Owner approval کے منتظر applicant، Native Android sign-in screen سے براہِ راست Game Zone کھول سکتا ہے۔
+- Owner Assistant، Main Branch Admin، Deputy Admin، Senior Operations Executive، Department Supervisor، Staff اور Warehouse Operator کو Game Zone کے لیے الگ Owner module approval درکار نہیں۔
+- Applicant یا unconfirmed employee profile کو Native workspace میں صرف Game Zone دکھایا جاتا ہے۔ Dashboard، Customers، Invoices، Cash Menu، Payments، Warehouse، Expenses اور Reports تب تک بند رہتے ہیں جب تک Owner employee rank اور business modules approve نہ کرے۔
+- Game Zone کا وقت foreground heartbeat کے ذریعے Official میں record ہوتا ہے؛ app session، فی game session، daily PKT usage، Owner block، temporary pause اور restore actions Owner Control میں sync ہوتے ہیں۔
+- Native Android background ہونے پر Game Zone session pause ہوتا ہے؛ app واپس foreground میں آئے تو session دوبارہ شروع ہوتا ہے۔ Game Zone duration records میں GPS coordinates محفوظ نہیں ہوتے۔

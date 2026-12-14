@@ -71,17 +71,20 @@ public final class PrimeAccessPolicyTest {
   assertFalse(PrimeAccessPolicy.hasModule("owner_assistant",true,selected,"expenses"));
  }
 
- @Test public void everyOwnerConfirmedEmployeeRankReceivesGameZoneButNotUnconfirmedProfiles(){
-  Set<String> gamePermission=set("game");
+ @Test public void everySignedInEmployeeRankGetsGameZoneWithoutOwnerApproval(){
   for(String role:Arrays.asList("owner_assistant","admin","deputy_admin","senior_operations_executive","department_supervisor","staff","warehouse")){
-   assertTrue(role+" receives Game Zone after Owner confirmation",PrimeAccessPolicy.hasModule(role,true,gamePermission,"game"));
-   assertTrue(role+" can open Game Zone after Owner confirmation",PrimeAccessPolicy.canOpenSection(role,true,gamePermission,"game"));
-   assertFalse(role+" cannot open Game Zone before Owner confirmation",PrimeAccessPolicy.hasModule(role,false,gamePermission,"game"));
+   assertTrue(role+" gets Game Zone without Owner module approval",PrimeAccessPolicy.hasModule(role,false,set(),"game"));
+   assertTrue(role+" can open Game Zone without Owner module approval",PrimeAccessPolicy.canOpenSection(role,false,set(),"game"));
+   assertFalse(role+" cannot open customer records before Owner approval",PrimeAccessPolicy.hasModule(role,false,set(),"customers"));
   }
+  assertTrue("A newly verified applicant gets only Game Zone",PrimeAccessPolicy.hasModule("applicant",false,set(),"game"));
+  assertTrue("A newly verified applicant can open Game Zone",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"game"));
+  assertFalse("An applicant cannot open the business dashboard",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"dashboard"));
+  assertFalse("An applicant cannot view invoices",PrimeAccessPolicy.canViewBusinessRecords("applicant",false,"invoices"));
   assertTrue("Owner always has Game Zone",PrimeAccessPolicy.hasModule("owner",false,set(),"game"));
   assertTrue("Game Zone Player has only Game Zone",PrimeAccessPolicy.hasModule("game_only",false,set(),"game"));
-  assertTrue("Main Branch Admin keeps only the native app/update Settings route",PrimeAccessPolicy.canOpenSection("admin",true,gamePermission,"settings"));
-  assertFalse("Deputy Admin cannot open security settings",PrimeAccessPolicy.canOpenSection("deputy_admin",true,gamePermission,"settings"));
+  assertTrue("Main Branch Admin keeps only the native app/update Settings route",PrimeAccessPolicy.canOpenSection("admin",true,set(),"settings"));
+  assertFalse("Deputy Admin cannot open security settings",PrimeAccessPolicy.canOpenSection("deputy_admin",true,set(),"settings"));
  }
 
  @Test public void seniorOperationsIsLimitedToCashMenuRecordsAndPaymentsReadOnly(){

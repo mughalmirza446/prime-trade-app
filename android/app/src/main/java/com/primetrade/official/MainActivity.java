@@ -230,6 +230,7 @@ public class MainActivity extends FragmentActivity {
             @Override public void verifyCode(String email,String code){verifyNativeLogin(email,code);}
             @Override public void submitApplication(String name,String phone){submitNativeApplication(name,phone);}
             @Override public void changeEmail(){if(internet()&&!authBridgeReady){web.setVisibility(View.VISIBLE);web.loadUrl(BRIDGE_URL);}}
+            @Override public void openGameZone(JSONObject data){openPendingGameZone(data);}
         });
         appFrame.addView(nativeSignIn,new FrameLayout.LayoutParams(-1,-1));
 
@@ -258,6 +259,7 @@ public class MainActivity extends FragmentActivity {
                 && getIntent().getBooleanExtra("pt_test_skip_startup_lock", false);
         if(lockEnabled && !instrumentationSkipLock){
             locked=true;
+            if(gameZoneSessionStarted)pauseGameZoneSession();
             lockOverlay.setVisibility(View.VISIBLE);
             lockOverlay.postDelayed(()->requestAuthentication(null),350);
         } else if(instrumentationSkipLock) {
@@ -416,7 +418,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void postGameZoneActivity(String action,String gameCode,String gameTitle,String label,Runnable after){
-        if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||!internet()){
+        if(!AuthVault.hasCredentials(this)||!internet()){
             if(after!=null)after.run();
             return;
         }
@@ -432,13 +434,21 @@ public class MainActivity extends FragmentActivity {
             if(label!=null&&!label.isEmpty())body.put("label",label);
         }catch(Exception ignored){}
         nativeApiRequest("/api/game-zone-activity","POST",body,(data,error)->{
-            if(error!=null)android.util.Log.w("PRIME TRADE","Game Zone activity timestamp could not be synced: "+error);
+            if(error!=null){
+                android.util.Log.w("PRIME TRADE","Game Zone activity timestamp could not be synced: "+error);
+                String lower=error.toLowerCase(java.util.Locale.ROOT);
+                if(lower.contains("game zone access blocked")||lower.contains("paused game zone")||lower.contains("owner has paused")){
+                    gameZoneSessionStarted=false;gameZoneSessionId=null;lastAuditedGameCode="";
+                    stopGameZoneHeartbeat();
+                    runOnUiThread(()->{if(nativeWorkspace!=null)nativeWorkspace.showGameZoneBlocked(error);});
+                }
+            }
             if(after!=null)after.run();
         });
     }
 
     private void startGameZoneSession(){
-        if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||!nativeMode||!internet())return;
+        if(!AuthVault.hasCredentials(this)||!nativeMode||!internet()||locked)return;
         if(!gameZoneSessionStarted){
             gameZoneSessionStarted=true;
             postGameZoneActivity("start",null,null,"Game Zone app opened / signed in",null);
@@ -462,7 +472,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void trackGameZoneSection(String section){
-        if(!locationVerifiedThisLaunch)return;
+        if(!AuthVault.hasCredentials(this)||!nativeMode)return;
         String next=gameCodeForSection(section);
         boolean gameArea="game".equals(section)||(section!=null&&section.startsWith("game_"));
         if(!gameArea){next="";}
@@ -481,7 +491,7 @@ public class MainActivity extends FragmentActivity {
 
     private void pauseGameZoneSession(){
         stopGameZoneHeartbeat();
-        if(gameZoneSessionStarted&&locationVerifiedThisLaunch){
+        if(gameZoneSessionStarted&&AuthVault.hasCredentials(this)){
             String previousGame=lastAuditedGameCode;
             if(!previousGame.isEmpty()){
                 postGameZoneActivity("game_close",previousGame,gameTitleForCode(previousGame),"Game closed when app lock was engaged",null);
@@ -500,7 +510,7 @@ public class MainActivity extends FragmentActivity {
 
     private void closeGameZoneSession(Runnable after){
         stopGameZoneHeartbeat();
-        if(gameZoneSessionStarted&&locationVerifiedThisLaunch){
+        if(gameZoneSessionStarted&&AuthVault.hasCredentials(this)){
             gameZoneSessionStarted=false;
             postGameZoneActivity("logout",null,null,"Signed out / closed Game Zone app",()->{
                 gameZoneSessionId=null;
@@ -1070,7 +1080,7 @@ public class MainActivity extends FragmentActivity {
         boolean gameOnly=nativeWorkspace!=null&&nativeWorkspace.isGamingOnly();
         if(gameOnly){
             stopNativePresenceHeartbeat();
-            if(locationVerifiedThisLaunch)startGameZoneSession();
+            startGameZoneSession();
         }else if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
         checkForAppUpdate(false);
         if(gameOnly)requestGameNotificationPermissionIfNeeded();
@@ -1908,7 +1918,8 @@ public class MainActivity extends FragmentActivity {
         if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
             backgroundedAtElapsed=SystemClock.elapsedRealtime();
             stopNativePresenceHeartbeat();
-            stopGameZoneHeartbeat();
+            if(!pausedForInterstitial&&gameZoneSessionStarted)pauseGameZoneSession();
+            else stopGameZoneHeartbeat();
         }
         super.onPause();
     }
@@ -1925,7 +1936,8 @@ public class MainActivity extends FragmentActivity {
             }
         }
         if(nativeMode){
-            if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
+            if(!locked&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly())startGameZoneSession();
+            else if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
             // Keep the active game view alive so its session resumes after an interstitial closes.
             if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
@@ -2101,6 +2113,43 @@ public class MainActivity extends FragmentActivity {
             }
         }
         offlineStore.saveCache("staff_profile",response);
+    }
+
+    private void openPendingGameZone(JSONObject data){
+        try{
+            JSONObject payload=data==null?new JSONObject():data;
+            JSONObject profile=payload.optJSONObject("profile");
+            if(profile==null)profile=new JSONObject();
+            boolean gameAllowed=payload.optBoolean("game_access",profile.optBoolean("game_access",false));
+            boolean gameBlocked=payload.optBoolean("game_access_blocked",profile.optBoolean("game_access_blocked",false));
+            if(!gameAllowed||gameBlocked){
+                Toast.makeText(this,"Game Zone is not available for this account. Ask the Owner to restore access.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            String sessionKey=payload.optString("session_key","");
+            String cookie=CookieManager.getInstance().getCookie(URL);
+            if(sessionKey.length()<12||sessionKey.length()>256||cookie==null||cookie.length()<8)
+                throw new IllegalStateException("The verified sign-in session could not be saved securely. Sign in again.");
+            AuthVault.save(this,sessionKey,cookie);
+            CookieManager.getInstance().flush();
+            beginAndroidAppLoginSession();
+            JSONObject profileCache=new JSONObject();
+            profileCache.put("profile",profile);
+            cacheStaffProfile(profileCache);
+            nativeMode=true;
+            nativeSection="game";
+            locationVerifiedThisLaunch=false;
+            securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
+            nativeAttendanceSessionStarted=false;
+            gameZoneSessionStarted=false;
+            gameZoneSessionId=null;
+            lastAuditedGameCode="";
+            showNativeWorkspace();
+            Toast.makeText(this,"Game Zone is ready. Employee and business access remain with the Owner.",Toast.LENGTH_LONG).show();
+        }catch(Exception error){
+            Toast.makeText(this,error.getMessage()==null?"Could not open Game Zone. Please sign in again.":error.getMessage(),Toast.LENGTH_LONG).show();
+            android.util.Log.w("PRIME TRADE","Pending account Game Zone sign-in could not be saved.",error);
+        }
     }
 
     private class Bridge{
