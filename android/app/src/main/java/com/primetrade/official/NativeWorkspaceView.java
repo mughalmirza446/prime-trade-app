@@ -816,9 +816,9 @@ public class NativeWorkspaceView extends LinearLayout {
         welcome.setOrientation(HORIZONTAL);
         welcome.setGravity(Gravity.CENTER_VERTICAL);
         welcome.setPadding(dp(15),dp(14),dp(14),dp(14));
-        welcome.setBackground(gradient(0xFF102B3D,0xFF28616B,22,0x66D6AA61));
-        welcome.setElevation(dp(4));
-        welcome.setMinimumHeight(dp(88));
+        welcome.setBackground(gradient(0xFF0B263A,0xFF1A7169,23,0x99D7B36D));
+        welcome.setElevation(dp(6));
+        welcome.setMinimumHeight(dp(96));
 
         String[] names=displayName.split("\\s+");
         String initials=names.length>1
@@ -838,7 +838,7 @@ public class NativeWorkspaceView extends LinearLayout {
         avatarFallback.setGravity(Gravity.CENTER);
         avatarFrame.addView(avatarPhoto,new FrameLayout.LayoutParams(-1,-1));
         avatarFrame.addView(avatarFallback,new FrameLayout.LayoutParams(-1,-1));
-        welcome.addView(avatarFrame,new LinearLayout.LayoutParams(dp(54),dp(54)));
+        welcome.addView(avatarFrame,new LinearLayout.LayoutParams(dp(58),dp(58)));
         if(!avatarUrl.trim().isEmpty())loadProfilePhoto(avatarPhoto,avatarFallback,avatarUrl);
 
         LinearLayout identity=new LinearLayout(activity);
@@ -1001,7 +1001,7 @@ public class NativeWorkspaceView extends LinearLayout {
             gameTitle.setTextSize(12);
             gameTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             TextView gameDescription = new TextView(activity);
-            gameDescription.setText("4 premium games · Personal records · Works offline");
+            gameDescription.setText("5 premium games · Personal records · Works offline");
             gameDescription.setTextColor(0xFFDCE9ED);
             gameDescription.setTextSize(9);
             gameCopy.addView(gameTitle);
@@ -1577,7 +1577,7 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setPadding(dp(13), dp(12), dp(12), dp(12));
         card.setBackground(gradient(0xFF173C57, 0xFF0D2A45, 16, accent));
         card.setElevation(dp(3));
-        card.setMinimumHeight(dp(112));
+        card.setMinimumHeight(dp(124));
         card.setFocusable(true);
         card.setClickable(true);
 
@@ -1587,7 +1587,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 : destination.endsWith("chess") ? "chess" : "snake";
         PrimeGameHeroArt icon = new PrimeGameHeroArt(activity, artStyle, accent,
                 PrimeGameUi.blend(accent, 0xFFFFFFFF, .20f));
-        card.addView(icon, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        card.addView(icon, new LinearLayout.LayoutParams(dp(70), dp(70)));
 
         LinearLayout copy = new LinearLayout(activity);
         copy.setOrientation(VERTICAL);
@@ -1601,12 +1601,12 @@ public class NativeWorkspaceView extends LinearLayout {
         TextView name = new TextView(activity);
         name.setText(title);
         name.setTextColor(Color.WHITE);
-        name.setTextSize(16);
+        name.setTextSize(17);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         TextView detail = new TextView(activity);
         detail.setText(description);
-        detail.setTextColor(0xFFCDDFE9);
-        detail.setTextSize(9);
+        detail.setTextColor(0xFFDCE9EA);
+        detail.setTextSize(10);
         detail.setMaxLines(2);
         copy.addView(kicker);
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
@@ -1622,7 +1622,7 @@ public class NativeWorkspaceView extends LinearLayout {
         play.setBackground(gradient(0xFFFFE6AC, 0xFFFFC75C, 12, 0xFFFFF0C9));
         play.setContentDescription("Play " + title);
         play.setOnClickListener(v -> render(destination));
-        card.addView(play, new LinearLayout.LayoutParams(dp(80), dp(42)));
+        card.addView(play, new LinearLayout.LayoutParams(dp(84), dp(44)));
         card.setOnClickListener(v -> render(destination));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
@@ -4793,8 +4793,8 @@ public class NativeWorkspaceView extends LinearLayout {
     private void cardTitle(String text) {
         LinearLayout row=new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        SmartIconView icon=new SmartIconView(activity,metricIcon(text),0xFF8F6A35,0xFFFFF4DF);
-        row.addView(icon,new LinearLayout.LayoutParams(dp(27),dp(27)));
+        SmartIconView icon=new SmartIconView(activity,metricIcon(text),0xFF85602F,0xFFFFF1D5);
+        row.addView(icon,new LinearLayout.LayoutParams(dp(30),dp(30)));
         TextView title=new TextView(activity);
         title.setText(text);title.setTextColor(NAVY);title.setTextSize(12.5f);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
@@ -4815,11 +4815,11 @@ public class NativeWorkspaceView extends LinearLayout {
             for(int j=i;j<Math.min(i+2,metrics.length);j++){
                 LinearLayout card=new LinearLayout(activity);
                 card.setOrientation(VERTICAL);
-                card.setPadding(dp(12),dp(11),dp(11),dp(12));
-                card.setBackground(gradient(Color.WHITE,0xFFF1F6F8,17,0xFFD7E2E9));
-                card.setElevation(dp(3));
+                card.setPadding(dp(14),dp(13),dp(13),dp(14));
+                card.setBackground(gradient(Color.WHITE,0xFFEEF6F4,18,0xFFBFD8D0));
+                card.setElevation(dp(5));
                 View accent=new View(activity);
-                accent.setBackground(gradient(0xFF0C8D80,0xFFD8AE68,3,0));
+                accent.setBackground(gradient(0xFF159C83,0xFFE0BA75,4,0));
                 card.addView(accent,new LinearLayout.LayoutParams(-1,dp(3)));
                 LinearLayout top=new LinearLayout(activity);
                 top.setGravity(Gravity.CENTER_VERTICAL);
@@ -4834,7 +4834,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 topLp.topMargin=dp(7);card.addView(top,topLp);
                 TextView value=new TextView(activity);
                 value.setText(metrics[j][1]);value.setTextColor(NAVY);
-                value.setTextSize(compactUiEnabled()?16:18);
+                value.setTextSize(compactUiEnabled()?18:21);
                 value.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
                 value.setMaxLines(2);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 LinearLayout.LayoutParams valueLp=new LinearLayout.LayoutParams(-1,-2);
