@@ -596,6 +596,12 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_word": renderWordConnect(); break;
                 case "game_chess": renderChess(); break;
                 case "game_reflex": renderTapRushReflex(); break;
+                case "game_merge": renderExpandedGame("merge"); break;
+                case "game_memory": renderExpandedGame("memory"); break;
+                case "game_sudoku": renderExpandedGame("sudoku"); break;
+                case "game_tetris": renderExpandedGame("tetris"); break;
+                case "game_connect": renderExpandedGame("connect"); break;
+                case "game_checkers": renderExpandedGame("checkers"); break;
                 default: renderDashboard();
             }
         } catch(RuntimeException error) {
@@ -1582,10 +1588,13 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setFocusable(true);
         card.setClickable(true);
 
-        String artStyle = destination.endsWith("block") ? "block"
-                : destination.endsWith("sort") ? "sort"
+        String artStyle = destination.endsWith("block") || destination.endsWith("merge")
+                || destination.endsWith("tetris") ? "block"
+                : destination.endsWith("sort") || destination.endsWith("memory")
+                || destination.endsWith("sudoku") ? "sort"
                 : destination.endsWith("word") ? "word"
-                : destination.endsWith("chess") ? "chess" : "snake";
+                : destination.endsWith("chess") || destination.endsWith("connect")
+                || destination.endsWith("checkers") ? "chess" : "snake";
         PrimeGameHeroArt icon = new PrimeGameHeroArt(activity, artStyle, accent,
                 PrimeGameUi.blend(accent, 0xFFFFFFFF, .20f));
         card.addView(icon, new LinearLayout.LayoutParams(dp(70), dp(70)));
@@ -1646,7 +1655,7 @@ public class NativeWorkspaceView extends LinearLayout {
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("CHOOSE YOUR GAME  ·  NO BUSINESS DATA REQUIRED  ·  WORKS OFFLINE");
+        intro.setText("12 PREMIUM NATIVE GAMES  ·  NO BUSINESS DATA REQUIRED  ·  WORKS OFFLINE");
         intro.setTextColor(0xFF597286);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -1654,12 +1663,18 @@ public class NativeWorkspaceView extends LinearLayout {
         intro.setPadding(dp(6), dp(7), dp(6), dp(12));
         body.addView(intro);
 
-        addGameCard("PRIME SNAKE", "20 levels · Arcade survival · Personal best", "ARCADE 01", "game_snake", 0xFF49D8A7);
-        addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 02", "game_block", 0xFF4AC7F4);
-        addGameCard("SORT PUZZLE", "20 levels · Glass tubes · Hints & 3-star goals", "LOGIC 03", "game_sort", 0xFFB18AFF);
+        addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 01", "game_block", 0xFF4AC7F4);
+        addGameCard("SORT PUZZLE", "20 levels · Glass tubes · Hints & 3-star goals", "LOGIC 02", "game_sort", 0xFFB18AFF);
+        addGameCard("2048 MERGE", "100 campaign levels · Combine glowing number tiles", "NUMBER LAB 03", "game_merge", 0xFFFFD477);
         addGameCard("WORD CONNECT", "20 levels · Tap or swipe letters · Word challenges", "WORD LAB 04", "game_word", 0xFFFFA76B);
-        addGameCard("CHESS 360°", "Two players · Rotating perspective board · Offline match", "GRAND ARENA 05", "game_chess", 0xFFFFD477);
-        addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 06", "game_reflex", 0xFF42D9B7);
+        addGameCard("SUDOKU PRO", "100 logic stages · Verified unique solutions · Fewer hints", "BRAIN ARENA 05", "game_sudoku", 0xFF65C8E8);
+        addGameCard("MEMORY MATCH", "100 stages · 6 to 20 matching pairs · Sharpness test", "MEMORY LAB 06", "game_memory", 0xFFC49BFF);
+        addGameCard("PRIME SNAKE", "20 levels · Arcade survival · Personal best", "ARCADE 07", "game_snake", 0xFF49D8A7);
+        addGameCard("CHESS 360°", "35 ranked levels · Rotating perspective board · Offline match", "GRAND ARENA 08", "game_chess", 0xFFFFD477);
+        addGameCard("TETRIS PRO", "100 arcade stages · Faster falling speed · Combo clears", "BLOCK ARENA 09", "game_tetris", 0xFF6EA8FF);
+        addGameCard("CONNECT FOUR", "100 AI campaign levels · Challenge mode or two players", "STRATEGY 10", "game_connect", 0xFFFF8E9A);
+        addGameCard("CHECKERS PRO", "100 strategy levels · Mandatory captures · Kings & multi-jumps", "TACTICS LAB 11", "game_checkers", 0xFF43D4A5);
+        addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 12", "game_reflex", 0xFF42D9B7);
 
         cardTitle("PLAYER CENTER");
         addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
@@ -1801,6 +1816,46 @@ public class NativeWorkspaceView extends LinearLayout {
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Word Connect could not be opened.", error);
             showGameOpenError("Word Connect");
+        }
+    }
+
+    private void renderExpandedGame(String code) {
+        String title;
+        String detail;
+        switch(code) {
+            case "merge":
+                title = "2048 Merge · 100 Levels";
+                detail = "Combine matching number tiles through seven progressive campaign ranks.";
+                break;
+            case "memory":
+                title = "Memory Match · 100 Levels";
+                detail = "Find the matching pairs as the card grid and challenge grow.";
+                break;
+            case "sudoku":
+                title = "Sudoku Pro · 100 Levels";
+                detail = "A generated 9×9 number challenge with verified unique solutions and fewer hints at higher ranks.";
+                break;
+            case "tetris":
+                title = "Tetris Pro · 100 Levels";
+                detail = "Rotate crystal blocks, clear line targets and survive increasing speed.";
+                break;
+            case "connect":
+                title = "Connect Four · 100 Levels";
+                detail = "Challenge the PRIME TRADE opponent or play local two-player matches.";
+                break;
+            default:
+                title = "Checkers Pro · 100 Levels";
+                detail = "Mandatory captures, multi-jumps, king promotion and rising opponent difficulty.";
+                break;
+        }
+        heading(title, detail + " Progress is saved on this device and stays separate from business records.");
+        try {
+            body.addView(new PrimeExpandedGamesView(activity, code),
+                    new LinearLayout.LayoutParams(-1, -2));
+            addGameAdsPrivacyOption();
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Expanded Game Zone title could not be opened: " + code, error);
+            showGameOpenError(title);
         }
     }
 
