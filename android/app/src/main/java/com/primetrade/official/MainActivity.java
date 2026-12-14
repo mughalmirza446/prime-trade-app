@@ -963,9 +963,39 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private void finishGameOnlyAuthentication(){
+        lockPromptInFlight=false;
+        credentialFallbackInFlight=false;
+        biometricLocationGateInFlight=false;
+        biometricLocationGatePending=false;
+        if(locationGateTimeout!=null)locationGateHandler.removeCallbacks(locationGateTimeout);
+        locationGateTimeout=null;
+        if(pendingLockSetting!=null){
+            lockEnabled=pendingLockSetting;
+            securePrefs.edit().putBoolean(PREF_BIOMETRIC_LOCK,lockEnabled).apply();
+            Toast.makeText(this,lockEnabled?"PRIME TRADE app lock is ON.":"PRIME TRADE app lock is OFF.",Toast.LENGTH_SHORT).show();
+        }
+        pendingLockSetting=null;
+        // Keep locationVerifiedThisLaunch false. Game Zone activity uses foreground
+        // heartbeats only; GPS/location is reserved for the separately approved business workspace.
+        locationVerifiedThisLaunch=false;
+        securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
+        locked=false;
+        if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
+        updateLockButton();
+        stopNativePresenceHeartbeat();
+        startGameZoneSession();
+        if(nativeSection!=null&&("game".equals(nativeSection)||nativeSection.startsWith("game_")))
+            trackGameZoneSection(nativeSection);
+    }
+
     private void completeAuthentication(){
         lockPromptInFlight=false;
         credentialFallbackInFlight=false;
+        if(AuthVault.hasCredentials(this)&&nativeMode&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
+            finishGameOnlyAuthentication();
+            return;
+        }
         if(!AuthVault.hasCredentials(this)){
             finishAuthenticationAfterLocationCheck();
             return;
