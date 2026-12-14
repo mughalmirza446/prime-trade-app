@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.10.13` (versionCode 79; debug build label: `1.10.13-test`)
+- Current source version: `1.10.14` (versionCode 80; debug build label: `1.10.14-test`)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -136,7 +136,7 @@ Customer, invoice, payment, product, stock or supplier records manually delete �
 - موبائل CSV فائل device کے cached snapshot سے بنتی ہے اور اس میں last-sync معلومات شامل ہوتی ہیں؛ مکمل ہونے کی تصدیق کے لیے اسے PRIME TRADE Official کے تازہ sync وقت سے ملائیں۔
 
 
-## Game Zone default sign-in access · 1.10.13
+## Game Zone default sign-in access · 1.10.14
 
 - ہر verified sign-in، بشمول Owner approval کے منتظر applicant، Native Android sign-in screen سے براہِ راست Game Zone کھول سکتا ہے۔
 - Owner Assistant، Main Branch Admin، Deputy Admin، Senior Operations Executive، Department Supervisor، Staff اور Warehouse Operator کو Game Zone کے لیے الگ Owner module approval درکار نہیں۔
