@@ -530,7 +530,7 @@ public class NativeWorkspaceView extends LinearLayout {
             body.addView(checkAccess,new LinearLayout.LayoutParams(-1,dp(48)));
             LinearLayout.LayoutParams signOutLp=new LinearLayout.LayoutParams(-1,dp(48));
             signOutLp.topMargin=dp(9);
-            Button signOut=secondaryButton("Sign out");
+            Button signOut=actionButton("Sign out");
             signOut.setOnClickListener(v->signOutAction.run());
             body.addView(signOut,signOutLp);
         }catch(RuntimeException error){
