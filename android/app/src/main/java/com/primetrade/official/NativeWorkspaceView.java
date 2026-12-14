@@ -895,7 +895,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
 
         cardTitle("Business overview");
-        if(allowed("reports")){
+        if(canDownloadBusinessRecords()){
             List<String[]> metrics=new ArrayList<>();
             if(allowed("cash_memos"))metrics.add(new String[]{"Sales today",money(salesToday)});
             if(allowed("payments"))metrics.add(new String[]{"Receipts today",money(receiptsToday)});
@@ -912,13 +912,13 @@ public class NativeWorkspaceView extends LinearLayout {
             metricGrid(metrics.toArray(new String[0][]));
         }
 
-        if(allowed("reports")&&allowed("cash_memos")){cardTitle("Sales performance");addWeeklySalesTrend(invoices);}
-        if(isOwner()||allowed("cash_memos")||allowed("payments")||allowed("expenses")){
+        if(canDownloadBusinessRecords()){cardTitle("Sales performance");addWeeklySalesTrend(invoices);}
+        if(isOwner()||(!isBusinessRecordReadOnly()&&(allowed("cash_memos")||allowed("payments")||allowed("expenses")))){
             cardTitle("Quick actions");LinearLayout actions=new LinearLayout(activity);actions.setOrientation(HORIZONTAL);actions.setGravity(Gravity.CENTER);
             int count=0;
-            if(allowed("cash_memos")){actions.addView(quickAction("memo","New memo","Create a customer cash memo",true,()->addInvoice()),new LinearLayout.LayoutParams(0,dp(68),1));count++;}
-            if(allowed("payments")){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("payment","Payment","Record a customer payment",true,()->addPayment()),lp);count++;}
-            if(allowed("expenses")){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("expense","Expense","Record a business expense",true,()->addExpense()),lp);count++;}
+            if(allowed("cash_memos")&&!isBusinessRecordReadOnly()){actions.addView(quickAction("memo","New memo","Create a customer cash memo",true,()->addInvoice()),new LinearLayout.LayoutParams(0,dp(68),1));count++;}
+            if(allowed("payments")&&!isBusinessRecordReadOnly()){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("payment","Payment","Record a customer payment",true,()->addPayment()),lp);count++;}
+            if(allowed("expenses")&&!isBusinessRecordReadOnly()){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("expense","Expense","Record a business expense",true,()->addExpense()),lp);count++;}
             if(isOwner()){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);if(count>0)lp.leftMargin=dp(6);actions.addView(quickAction("sync","Sync","Sync saved records with Official",true,()->syncAction.run()),lp);count++;}
             if(count>0)body.addView(actions);
         }
@@ -1013,7 +1013,7 @@ public class NativeWorkspaceView extends LinearLayout {
         if(moduleGrid.getChildCount()>0)body.addView(moduleGrid);
 
         cardTitle("Recent activity");
-        if(allowed("cash_memos")){
+        if(canViewBusinessRecords("invoices")){
             TextView invoicesTitle=new TextView(activity);
             invoicesTitle.setText("Recent cash memos");
             invoicesTitle.setTextColor(0xFF657587);
@@ -1024,7 +1024,7 @@ public class NativeWorkspaceView extends LinearLayout {
             body.addView(invoicesTitle,labelLp);
             addRecentRows(latestRowsByDate(invoices,"invoices",3),"invoices","invoice_no","customer_name","total");
         }
-        if(allowed("payments")){
+        if(canViewBusinessRecords("payments")){
             TextView paymentsTitle=new TextView(activity);
             paymentsTitle.setText("Recent payments");
             paymentsTitle.setTextColor(0xFF657587);
@@ -1035,7 +1035,7 @@ public class NativeWorkspaceView extends LinearLayout {
             body.addView(paymentsTitle,labelLp);
             addRecentRows(latestRowsByDate(payments,"payments",3),"payments","customer_name","method","amount");
         }
-        if(allowed("expenses")){
+        if(canViewBusinessRecords("expenses")){
             TextView expensesTitle=new TextView(activity);
             expensesTitle.setText("Recent expenses");
             expensesTitle.setTextColor(0xFF657587);
@@ -1046,7 +1046,7 @@ public class NativeWorkspaceView extends LinearLayout {
             body.addView(expensesTitle,labelLp);
             addRecentRows(latestRowsByDate(expenses,"expenses",3),"expenses","title","category","amount");
         }
-        if(allowed("warehouse")){
+        if(canViewBusinessRecords("stock")){
             TextView stockTitle=new TextView(activity);
             stockTitle.setText("Recent stock movements");
             stockTitle.setTextColor(0xFF657587);
