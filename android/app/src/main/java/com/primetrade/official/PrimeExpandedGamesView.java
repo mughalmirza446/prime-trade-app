@@ -171,6 +171,8 @@ final class PrimeExpandedGamesView extends LinearLayout {
         updateHud();
     }
 
+    static int campaignLevelCount() { return MAX_LEVEL; }
+
     static String tierName(int value) {
         int n = clamp(value, 1, MAX_LEVEL);
         if (n <= 10) return "BASIC  ·  LEVELS 01–10";
