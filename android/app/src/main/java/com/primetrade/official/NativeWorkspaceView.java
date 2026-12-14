@@ -2458,6 +2458,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     private void showCustomerDetail(JSONObject customer) {
         if(customer==null)return;
+        if(!canViewBusinessRecords("customers")){
+            Toast.makeText(activity,"Customer history is not available for this rank.",Toast.LENGTH_LONG).show();
+            return;
+        }
         LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
         content.setPadding(dp(14),dp(8),dp(14),dp(12));
         String[] labels={"Phone","Email","Address"};
@@ -2663,6 +2667,10 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void showTransactionDetail(String type,JSONObject row) {
         if(row==null)return;
+        if(!canViewBusinessRecords(type)){
+            Toast.makeText(activity,"This business record is restricted by your Owner-approved rank.",Toast.LENGTH_LONG).show();
+            return;
+        }
         LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);
         content.setPadding(dp(13),dp(7),dp(13),dp(12));
         if("payments".equals(type)){
@@ -3134,7 +3142,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void openSupplierLedger(long supplierId){
-        if(supplierId<=0)return;
+        if(supplierId<=0||!canViewBusinessRecords("suppliers"))return;
         if(!supplierFinanceAccess()){Toast.makeText(activity,"Payments permission is required to open supplier financial details.",Toast.LENGTH_LONG).show();return;}
         remoteAction.request("/api/supplier-ledger?supplier_id="+supplierId,"GET",null,(data,error)->{
             if(error!=null&&!error.isEmpty()){Toast.makeText(activity,"Supplier ledger: "+error,Toast.LENGTH_LONG).show();return;}
@@ -3143,6 +3151,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderSupplierLedger(JSONObject data){
+        if(!canViewBusinessRecords("suppliers")){
+            Toast.makeText(activity,"Supplier account history is restricted by your rank.",Toast.LENGTH_LONG).show();
+            return;
+        }
         JSONObject supplier=data.optJSONObject("supplier"),summary=data.optJSONObject("summary");
         if(supplier==null)supplier=new JSONObject();if(summary==null)summary=new JSONObject();
         LinearLayout content=new LinearLayout(activity);content.setOrientation(VERTICAL);content.setPadding(dp(12),dp(8),dp(12),dp(8));
@@ -3912,6 +3924,11 @@ public class NativeWorkspaceView extends LinearLayout {
     private void showInvoiceDetail(JSONObject data,boolean provisional,String warningText) {
         JSONObject invoice=data==null?null:data.optJSONObject("invoice");
         if(invoice==null){Toast.makeText(activity,"Invoice details are unavailable in this saved snapshot.",Toast.LENGTH_LONG).show();return;}
+        if(!canViewBusinessRecords("invoices")
+                &&(isBusinessRecordReadOnly()||!allowed("cash_memos")||!isInvoiceCreator(invoice))){
+            Toast.makeText(activity,"Invoice history is not available for this rank.",Toast.LENGTH_LONG).show();
+            return;
+        }
         final JSONArray items=data.optJSONArray("items")==null?new JSONArray():data.optJSONArray("items");
         final JSONArray taxLines=data.optJSONArray("tax_lines")==null?new JSONArray():data.optJSONArray("tax_lines");
         final JSONObject customer=data.optJSONObject("customer")==null?new JSONObject():data.optJSONObject("customer");
