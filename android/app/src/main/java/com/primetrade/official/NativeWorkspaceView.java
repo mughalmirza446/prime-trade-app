@@ -2419,8 +2419,9 @@ public class NativeWorkspaceView extends LinearLayout {
             return;
         }
         cardTitle("Customer accounts");
-        LinearLayout results=searchableResults("Search customer name, phone, email or address");
         JSONArray rows=sortedNewestFirst(store.rows("customers"),"customers");
+        addRecordDownloadButton("customers",rows);
+        LinearLayout results=searchableResults("Search customer name, phone, email or address");
         int visibleCount=0;
         for(int i=0;i<rows.length();i++){
             JSONObject customer=rows.optJSONObject(i);if(customer==null)continue;
@@ -2532,6 +2533,7 @@ public class NativeWorkspaceView extends LinearLayout {
             filtered.put(invoice);
         }
         cardTitle("Shared cash memos · "+filtered.length());
+        addRecordDownloadButton("invoices",filtered);
         LinearLayout results=searchableResults("Search invoice number, customer, creator or date");
         renderInvoiceRows(results,filtered);
     }
@@ -2543,6 +2545,7 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("Menu Editor catalogue");
         LinearLayout results=searchableResults("Search product, SKU or barcode");
         JSONArray rows=store.rows("products");
+        addRecordDownloadButton("products",rows);
         for(int i=rows.length()-1;i>=0;i--){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String title=row.optString("name","Product");
@@ -2568,8 +2571,15 @@ public class NativeWorkspaceView extends LinearLayout {
                     "Available: "+number(availableStock(row))+" "+row.optString("unit","piece"),
                     pendingLabel(row),searchIndex(row.optString("name",""),row.optString("sku",""),row.optString("barcode","")));
         }
-        cardTitle("Recent movements");
-        addRecentRows(sortedNewestFirst(store.rows("stock"),"stock"),"stock","product_name","movement_type","quantity");
+        if(canViewBusinessRecords("stock")){
+            JSONArray stockRows=sortedNewestFirst(store.rows("stock"),"stock");
+            cardTitle("Recent movements");
+            addRecordDownloadButton("stock",stockRows);
+            addRecentRows(stockRows,"stock","product_name","movement_type","quantity");
+        }else{
+            cardTitle("Stock movement history · Restricted");
+            empty("Previous stock movement records are restricted by your rank. Current product quantities remain available for assigned warehouse operations.");
+        }
     }
     private void renderList(String type,String title,String first,String second,Runnable add) {
         heading(title,"Search each record, filter by date and sync status, then open a record to review its saved details.");
@@ -2597,8 +2607,9 @@ public class NativeWorkspaceView extends LinearLayout {
             render(section);
         });
         cardTitle("Saved "+title.toLowerCase());
-        LinearLayout results=searchableResults("Search "+title.toLowerCase()+" records");
         JSONArray rows=sortedNewestFirst(store.rows(type),type);
+        addRecordDownloadButton(type,rows);
+        LinearLayout results=searchableResults("Search "+title.toLowerCase()+" records");
         int shown=0;
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);if(row==null||!matchesRecordFilters(row,type))continue;
@@ -2862,6 +2873,7 @@ public class NativeWorkspaceView extends LinearLayout {
             return;
         }
         cardTitle("Supplier accounts · "+suppliers.length());
+        addRecordDownloadButton("suppliers",suppliers);
         LinearLayout supplierResults=searchableResults("Search supplier name, phone or email");
         for(int i=0;i<suppliers.length();i++){
             JSONObject supplier=suppliers.optJSONObject(i);if(supplier==null)continue;
@@ -2886,6 +2898,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         if(suppliers.length()==0)empty("No supplier accounts are saved in this workspace yet.");
         cardTitle("Recent purchase bills · "+bills.length());
+        addRecordDownloadButton("supplier_bills",bills);
         LinearLayout billResults=searchableResults("Search supplier bill number or supplier");
         addRecentSupplierBills(bills,billResults);
     }
@@ -3682,6 +3695,66 @@ public class NativeWorkspaceView extends LinearLayout {
         return destination.getAbsolutePath();
     }
 
+    private void addRecordDownloadButton(String type,JSONArray rows) {
+        if(!canDownloadBusinessRecords())return;
+        Button download=actionButton("⇩  Download "+type.replace('_',' ')+" CSV · No sharing");
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));
+        lp.bottomMargin=dp(8);
+        body.addView(download,lp);
+        download.setOnClickListener(v->exportCachedRecordsCsv(type,rows));
+    }
+
+    private void exportCachedRecordsCsv(String type,JSONArray rows) {
+        if(!canDownloadBusinessRecords()){
+            Toast.makeText(activity,"Only the Owner, Main Branch Admin and Deputy Admin may download records.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] fields;
+        switch(type){
+            case "customers": fields=new String[]{"id","name","phone","email","address","opening_balance","created_at"};break;
+            case "invoices": fields=new String[]{"id","invoice_no","customer_name","invoice_date","due_date","status","subtotal","discount","tax_amount","total","paid_amount","created_by_name","created_by_email"};break;
+            case "payments": fields=new String[]{"id","invoice_no","customer_name","amount","method","payment_date","reference","created_at"};break;
+            case "expenses": fields=new String[]{"id","title","category","amount","method","expense_date","note","created_at"};break;
+            case "suppliers": fields=new String[]{"id","name","phone","email","address","tax_id","payment_terms_days","outstanding_balance"};break;
+            case "supplier_bills": fields=new String[]{"id","bill_no","supplier_name","bill_date","due_date","status","subtotal","tax_amount","total","paid_amount"};break;
+            case "products": fields=new String[]{"id","name","sku","barcode","category","purchase_price","sale_price","stock_quantity","unit","reorder_level"};break;
+            case "stock": fields=new String[]{"id","product_name","movement_type","quantity","reference","note","movement_date","created_at"};break;
+            default:
+                Toast.makeText(activity,"This record type cannot be exported.",Toast.LENGTH_LONG).show();return;
+        }
+        StringBuilder csv=new StringBuilder("\uFEFF");
+        appendCsvRow(csv,"PRIME TRADE · "+type.replace('_',' ').toUpperCase(Locale.ROOT));
+        appendCsvRow(csv,"Generated",today());
+        appendCsvRow(csv,"Last sync",store.latestSyncLabel());
+        appendCsvRow(csv,"Snapshot","Cached records on this device; compare Last sync with Official before relying on completeness.");
+        appendCsvRow(csv,fields);
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+            String[] values=new String[fields.length];
+            for(int j=0;j<fields.length;j++){
+                Object value=row.opt(fields[j]);
+                values[j]=(value==null||value==JSONObject.NULL||value instanceof JSONObject||value instanceof JSONArray)?"":String.valueOf(value);
+            }
+            appendCsvRow(csv,values);
+        }
+        File report=null;
+        try{
+            File directory=new File(activity.getCacheDir(),"reports");
+            if(!directory.exists()&&!directory.mkdirs())throw new IllegalStateException("Could not prepare the private records folder.");
+            String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date());
+            report=new File(directory,"prime_trade_"+type+"_"+stamp+".csv");
+            try(FileOutputStream output=new FileOutputStream(report)){
+                output.write(csv.toString().getBytes(StandardCharsets.UTF_8));output.flush();
+            }
+            String destination=saveFileToDownloads(report,report.getName(),"text/csv");
+            report.delete();
+            Toast.makeText(activity,"CSV downloaded without sharing: "+destination,Toast.LENGTH_LONG).show();
+        }catch(Exception error){
+            if(report!=null)report.delete();
+            Toast.makeText(activity,"Record download failed: "+(error.getMessage()==null?"Try again.":error.getMessage()),Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void exportReportSummaryCsv() {
         if(!canDownloadBusinessRecords()){
             Toast.makeText(activity,"Only the Owner, Main Branch Admin and Deputy Admin may download business reports.",Toast.LENGTH_LONG).show();
@@ -3916,18 +3989,21 @@ public class NativeWorkspaceView extends LinearLayout {
         previewPdf.setOnClickListener(v->previewInvoicePdf(invoice,items,taxLines,customer,provisional,officialConfirmed));
         LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,dp(48));
         previewLp.topMargin=dp(12);content.addView(previewPdf,previewLp);
-        if(canDownloadInvoicePdf(invoice)){
+        if(canPrintInvoicePdf(invoice)){
             Button printInvoice=actionButton("Print cash memo · A4 / 80mm / 58mm");
             printInvoice.setOnClickListener(v->chooseInvoicePrint(invoice,items,taxLines,customer,provisional,officialConfirmed));
             LinearLayout.LayoutParams printLp=new LinearLayout.LayoutParams(-1,dp(44));
             printLp.topMargin=dp(7);content.addView(printInvoice,printLp);
-            Button downloadPdf=actionButton("Download / Share PDF · Creator only");
+        }
+        if(canDownloadInvoicePdf(invoice)){
+            Button downloadPdf=actionButton(canShareInvoicePdf(invoice)
+                    ?"Download / Share PDF":"Download PDF · In-app sharing disabled");
             downloadPdf.setOnClickListener(v->exportInvoicePdf(invoice,items,taxLines,customer,provisional,officialConfirmed));
             LinearLayout.LayoutParams downloadLp=new LinearLayout.LayoutParams(-1,dp(44));
             downloadLp.topMargin=dp(7);content.addView(downloadPdf,downloadLp);
         }else{
             TextView viewOnly=new TextView(activity);
-            viewOnly.setText("View-only access. In Android, only the account that created this cash memo can print, download or share its PDF.");
+            viewOnly.setText("View-only access. This rank cannot print, download or share this cash memo.");
             viewOnly.setTextColor(MUTED);viewOnly.setTextSize(9);viewOnly.setLineSpacing(dp(2),1f);
             LinearLayout.LayoutParams viewOnlyLp=new LinearLayout.LayoutParams(-1,-2);
             viewOnlyLp.topMargin=dp(8);content.addView(viewOnly,viewOnlyLp);
@@ -4002,7 +4078,7 @@ public class NativeWorkspaceView extends LinearLayout {
         paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(9);
         return y;
     }
-    private boolean canDownloadInvoicePdf(JSONObject invoice) {
+    private boolean isInvoiceCreator(JSONObject invoice) {
         if(invoice==null)return false;
         JSONObject profile=currentStaffProfile();
         String currentUserId=profile.optString("user_id","").trim();
@@ -4011,6 +4087,22 @@ public class NativeWorkspaceView extends LinearLayout {
         String currentEmail=profile.optString("email","").trim();
         String creatorEmail=invoice.optString("created_by_email","").trim();
         return !currentEmail.isEmpty()&&!creatorEmail.isEmpty()&&currentEmail.equalsIgnoreCase(creatorEmail);
+    }
+
+    private boolean canDownloadInvoicePdf(JSONObject invoice) {
+        if(invoice==null)return false;
+        return isOwner()||canDownloadBusinessRecords()
+                ||(!isBusinessRecordReadOnly()&&allowed("cash_memos")&&isInvoiceCreator(invoice));
+    }
+
+    private boolean canPrintInvoicePdf(JSONObject invoice) {
+        if(isOwner())return true;
+        return !isBusinessRecordReadOnly()&&allowed("cash_memos")&&isInvoiceCreator(invoice);
+    }
+
+    private boolean canShareInvoicePdf(JSONObject invoice) {
+        if(isOwner())return true;
+        return !isBusinessRecordReadOnly()&&allowed("cash_memos")&&isInvoiceCreator(invoice);
     }
 
     private File createInvoicePdfFile(JSONObject invoice,JSONArray items,JSONArray taxLines,
@@ -4136,17 +4228,30 @@ public class NativeWorkspaceView extends LinearLayout {
     private void exportInvoicePdf(JSONObject invoice,JSONArray items,JSONArray taxLines,JSONObject customer,
                                    boolean provisional,boolean officialConfirmed) {
         if(!canDownloadInvoicePdf(invoice)){
-            Toast.makeText(activity,"Only the account that created this cash memo can download its PDF in the Android app.",Toast.LENGTH_LONG).show();
+            Toast.makeText(activity,"This account cannot download this cash memo.",Toast.LENGTH_LONG).show();
             return;
         }
+        File file=null;
         try{
-            File file=createInvoicePdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed);
+            file=createInvoicePdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed);
+            if(isConfirmedBranchAdmin()){
+                String destination=saveFileToDownloads(file,file.getName(),"application/pdf");
+                file.delete();
+                Toast.makeText(activity,"PDF downloaded without sharing: "+destination,Toast.LENGTH_LONG).show();
+                return;
+            }
+            if(!canShareInvoicePdf(invoice)){
+                file.delete();
+                Toast.makeText(activity,"In-app sharing is not enabled for this rank.",Toast.LENGTH_LONG).show();
+                return;
+            }
             Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".fileprovider",file);
             Intent send=new Intent(Intent.ACTION_SEND);send.setType("application/pdf");
             send.putExtra(Intent.EXTRA_SUBJECT,"PRIME TRADE invoice "+invoice.optString("invoice_no",""));
             send.putExtra(Intent.EXTRA_STREAM,uri);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivity(Intent.createChooser(send,"Download / share your PRIME TRADE invoice PDF"));
         }catch(Exception error){
+            if(file!=null)file.delete();
             Toast.makeText(activity,"Invoice PDF could not be downloaded: "+(error.getMessage()==null?"Try again.":error.getMessage()),Toast.LENGTH_LONG).show();
         }
     }
@@ -4154,6 +4259,10 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void chooseInvoicePrint(JSONObject invoice,JSONArray items,JSONArray taxLines,JSONObject customer,
                                     boolean provisional,boolean officialConfirmed) {
+        if(!canPrintInvoicePdf(invoice)){
+            Toast.makeText(activity,"Printing is not available for this read-only rank.",Toast.LENGTH_LONG).show();
+            return;
+        }
         final String[] paperSizes={"A4 document","80 mm thermal receipt","58 mm mini thermal receipt"};
         new AlertDialog.Builder(activity)
                 .setTitle("Choose cash memo paper size")
