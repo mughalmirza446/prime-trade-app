@@ -127,7 +127,12 @@ public final class PrimeAccessPolicy {
   String r=normalizedRole(role);
   if("owner".equals(r))return true;
   if("settings".equals(module))return "admin".equals(r);
-  if("game".equals(module))return "game_only".equals(r);
+  // Game Zone is an automatic, separately confirmed module for every employee rank.
+  // Game Zone Player remains the only non-employee profile and receives no business modules.
+  if("game".equals(module))return setOf(
+    "owner_assistant","admin","deputy_admin","senior_operations_executive",
+    "department_supervisor","staff","warehouse"
+  ).contains(r);
   if("owner_assistant".equals(r)){
    return setOf("dashboard","customers","cash_memos","payments","reports").contains(module);
   }
@@ -135,7 +140,7 @@ public final class PrimeAccessPolicy {
    return setOf("dashboard","customers","products","warehouse","cash_memos","payments","expenses","reports").contains(module);
   }
   if("senior_operations_executive".equals(r)){
-   return setOf("dashboard","customers","products","warehouse","cash_memos","payments","reports").contains(module);
+   return setOf("dashboard","cash_memos","payments").contains(module);
   }
   if("warehouse".equals(r))return "products".equals(module)||"warehouse".equals(module);
   if("department_supervisor".equals(r)){
@@ -166,6 +171,38 @@ public final class PrimeAccessPolicy {
   if("settings".equals(module))return "admin".equals(r);
   if(!confirmed||permissions==null||!permissions.contains(module))return false;
   return inRoleCeiling(r,module,department);
+ }
+
+ /** Server-mirrored record-history visibility; cached rows must follow the same rule. */
+ public static boolean canViewBusinessRecords(String role,boolean confirmed,String recordType){
+  String r=normalizedRole(role);
+  if("owner".equals(r))return true;
+  if(!confirmed)return false;
+  if("admin".equals(r)||"deputy_admin".equals(r))return true;
+  if("senior_operations_executive".equals(r)){
+   return setOf("invoices","payments","cash_memos").contains(
+     recordType==null?"":recordType.trim().toLowerCase(java.util.Locale.ROOT));
+  }
+  return false;
+ }
+
+ /** Only the Owner and Owner-confirmed branch administrators may download records. */
+ public static boolean canDownloadBusinessRecords(String role,boolean confirmed){
+  String r=normalizedRole(role);
+  return "owner".equals(r)||(confirmed&&("admin".equals(r)||"deputy_admin".equals(r)));
+ }
+
+ /** Admin, Deputy Admin and Senior Operations are read-only business-record roles. */
+ public static boolean isBusinessRecordReadOnly(String role,boolean confirmed){
+  if("owner".equals(normalizedRole(role))||!confirmed)return false;
+  String r=normalizedRole(role);
+  return "admin".equals(r)||"deputy_admin".equals(r)||"senior_operations_executive".equals(r);
+ }
+
+ /** Non-owner record sharing is deliberately unavailable for the read-only ranks. */
+ public static boolean canShareBusinessRecords(String role,boolean confirmed){
+  String r=normalizedRole(role);
+  return "owner".equals(r);
  }
 
  public static boolean canSeeBusinessNotifications(String role,boolean confirmed,Set<String> permissions){
