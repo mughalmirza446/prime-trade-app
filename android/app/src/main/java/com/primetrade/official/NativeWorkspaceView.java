@@ -1832,6 +1832,8 @@ public class NativeWorkspaceView extends LinearLayout {
             JSONArray requestRows=data.optJSONArray("requests");
             JSONArray eligibleData=data.optJSONArray("eligible_employees");
             final JSONArray eligiblePeople=eligibleData==null?new JSONArray():eligibleData;
+            JSONArray permissionEligibleData=data.optJSONArray("permission_eligible_employees");
+            final JSONArray permissionEligiblePeople=permissionEligibleData==null?new JSONArray():permissionEligibleData;
             if("owner_assistant".equals(role)){
                 cardTitle("Owner Assistant · appointment request");
                 TextView readOnly=new TextView(activity);
@@ -1850,12 +1852,12 @@ public class NativeWorkspaceView extends LinearLayout {
                 String[] next=nextRankRequestOptions(role);
                 if(next.length>0){cardTitle("Request your next promotion");addRankRequestActionButton("Submit promotion request",()->showNativeRankRequestDialog("request",new JSONArray()));}
             }
-            if(canRequestEmployeePermissionChanges(role)&&eligiblePeople.length()>0){
+            if(canRequestEmployeePermissionChanges(role)&&permissionEligiblePeople.length()>0){
                 cardTitle("Request employee permissions");
                 TextView permissionNote=new TextView(activity);
                 permissionNote.setText("Request selected modules for a subordinate employee. Rank and branch remain unchanged; the Owner makes the final decision.");
                 permissionNote.setTextColor(MUTED);permissionNote.setTextSize(10);body.addView(permissionNote);
-                addRankRequestActionButton("Request limited employee permissions",()->showNativePermissionRequestDialog(eligiblePeople));
+                addRankRequestActionButton("Request limited employee permissions",()->showNativePermissionRequestDialog(permissionEligiblePeople));
             }
             cardTitle("Promotion, recommendation & permission history");
             if(requestRows==null||requestRows.length()==0){empty("No rank requests or recommendations have been submitted for your account scope.");return;}
@@ -2078,7 +2080,7 @@ public class NativeWorkspaceView extends LinearLayout {
         String role=currentStaffProfile().optString("role","");
         String[] roles=action.equals("request")?nextRankRequestOptions(role)
                 :action.equals("recommend")
-                ?new String[]{"deputy_admin","senior_operations_executive","department_supervisor","staff","warehouse"}
+                ?new String[]{"deputy_admin","senior_operations_executive"}
                 :new String[]{"deputy_admin","senior_operations_executive"};
         if(roles.length==0){Toast.makeText(activity,"No next-rank request is configured for this position.",Toast.LENGTH_LONG).show();return;}
         String[] roleLabels=new String[roles.length];
