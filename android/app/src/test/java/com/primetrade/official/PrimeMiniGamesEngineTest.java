@@ -241,7 +241,7 @@ public final class PrimeMiniGamesEngineTest {
         assertEquals("HARD  ·  LEVELS 56–75", PrimeExpandedGamesView.tierName(56));
         assertEquals("MASTER  ·  LEVELS 76–90", PrimeExpandedGamesView.tierName(76));
         assertEquals("LEGENDARY  ·  LEVELS 91–100", PrimeExpandedGamesView.tierName(91));
-        assertEquals(100, 100);
+        assertEquals(100, PrimeExpandedGamesView.campaignLevelCount());
 
         assertEquals(6, PrimeExpandedGamesView.memoryPairsForLevel(1));
         assertEquals(8, PrimeExpandedGamesView.memoryPairsForLevel(11));
