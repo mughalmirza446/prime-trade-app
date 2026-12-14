@@ -32,7 +32,7 @@ import java.util.Random;
 final class PrimeExpandedGamesView extends LinearLayout {
     private static final String PREFS = "pt_expanded_game_progress_v1";
     private static final int MAX_LEVEL = 100;
-    private static final int[][] TETROMINOES = {
+    private static final int[][][] TETROMINOES = {
             {{1,1,1,1}},
             {{1,1},{1,1}},
             {{0,1,0},{1,1,1}},
