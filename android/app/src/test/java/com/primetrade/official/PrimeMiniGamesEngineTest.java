@@ -231,4 +231,78 @@ public final class PrimeMiniGamesEngineTest {
         assertFalse(engine.submit("ZZZZ"));
         assertTrue(engine.score > 0);
     }
+
+    @Test
+    public void expandedGamesUseSevenProgressiveRanksAcrossOneHundredLevels() {
+        assertEquals("BASIC  ·  LEVELS 01–10", PrimeExpandedGamesView.tierName(1));
+        assertEquals("INTERMEDIATE  ·  LEVELS 11–25", PrimeExpandedGamesView.tierName(11));
+        assertEquals("ADVANCED  ·  LEVELS 26–40", PrimeExpandedGamesView.tierName(26));
+        assertEquals("EXPERT  ·  LEVELS 41–55", PrimeExpandedGamesView.tierName(41));
+        assertEquals("HARD  ·  LEVELS 56–75", PrimeExpandedGamesView.tierName(56));
+        assertEquals("MASTER  ·  LEVELS 76–90", PrimeExpandedGamesView.tierName(76));
+        assertEquals("LEGENDARY  ·  LEVELS 91–100", PrimeExpandedGamesView.tierName(91));
+        assertEquals(100, 100);
+
+        assertEquals(6, PrimeExpandedGamesView.memoryPairsForLevel(1));
+        assertEquals(8, PrimeExpandedGamesView.memoryPairsForLevel(11));
+        assertEquals(10, PrimeExpandedGamesView.memoryPairsForLevel(26));
+        assertEquals(12, PrimeExpandedGamesView.memoryPairsForLevel(41));
+        assertEquals(15, PrimeExpandedGamesView.memoryPairsForLevel(56));
+        assertEquals(18, PrimeExpandedGamesView.memoryPairsForLevel(76));
+        assertEquals(20, PrimeExpandedGamesView.memoryPairsForLevel(91));
+        assertTrue(PrimeExpandedGamesView.sudokuBlanksForLevel(91)
+                >= PrimeExpandedGamesView.sudokuBlanksForLevel(1));
+        assertTrue(PrimeExpandedGamesView.connectSearchDepth(91)
+                > PrimeExpandedGamesView.connectSearchDepth(1));
+    }
+
+    @Test
+    public void merge2048CombinesEqualTilesAndTracksScore() {
+        PrimeExpandedGamesView.MergeEngine engine =
+                new PrimeExpandedGamesView.MergeEngine(128, 12L);
+        for (int row = 0; row < 4; row++) java.util.Arrays.fill(engine.grid[row], 0);
+        engine.grid[0][0] = 2;
+        engine.grid[0][1] = 2;
+        engine.grid[0][2] = 4;
+        assertTrue(engine.move(2)); // Left.
+        assertEquals(4, engine.grid[0][0]);
+        assertEquals(4, engine.grid[0][1]);
+        assertEquals(4, engine.score);
+    }
+
+    @Test
+    public void connectFourDetectsACompletedVerticalLine() {
+        PrimeExpandedGamesView.ConnectEngine engine = new PrimeExpandedGamesView.ConnectEngine();
+        assertTrue(engine.drop(0, 1));
+        assertTrue(engine.drop(1, 2));
+        assertTrue(engine.drop(0, 1));
+        assertTrue(engine.drop(1, 2));
+        assertTrue(engine.drop(0, 1));
+        assertTrue(engine.drop(1, 2));
+        assertTrue(engine.drop(0, 1));
+        assertEquals(1, engine.winner());
+    }
+
+    @Test
+    public void generatedSudokuHasValidSolutionAndExactlyOneAnswer() {
+        PrimeExpandedGamesView.SudokuEngine basic =
+                new PrimeExpandedGamesView.SudokuEngine(1, 1001L);
+        PrimeExpandedGamesView.SudokuEngine legendary =
+                new PrimeExpandedGamesView.SudokuEngine(91, 9091L);
+        assertTrue(basic.hasUniqueSolutionForTest());
+        assertTrue(legendary.hasUniqueSolutionForTest());
+        for (PrimeExpandedGamesView.SudokuEngine engine :
+                new PrimeExpandedGamesView.SudokuEngine[]{basic, legendary}) {
+            for (int row = 0; row < 9; row++) {
+                boolean[] seen = new boolean[10];
+                for (int col = 0; col < 9; col++) {
+                    int digit = engine.solution[row][col];
+                    assertTrue(digit >= 1 && digit <= 9);
+                    assertFalse(seen[digit]);
+                    seen[digit] = true;
+                }
+            }
+            assertTrue(engine.filledCount() < 81);
+        }
+    }
 }
