@@ -8,6 +8,7 @@
 - Owner's Assistant can submit Deputy/Senior appointment requests and review a selected read-only notification feed; it cannot approve, reject or change business records.
 - Main Admin, Deputy Admin and Owner's Assistant can request scoped permission changes for eligible subordinate employees. Permission-only approvals keep the existing employee rank, branch, department and access expiry unchanged.
 - Each permission choice is limited by the target employee's current rank and Department ceiling. The Official server repeats identity, branch, role and Owner-confirmation checks.
+- The native app receives separate server-returned eligible employee lists for rank recommendations and permission changes; no local list can expand a user's permitted scope.
 - Final rank and permission decisions are made only in the private Owner Control System after fresh step-up verification. Approval revokes existing Web and Android sessions; new access takes effect after the next sign-in.
 - Web and Android use the same authenticated Official API. Game Zone remains isolated from business ranks and request workflows.
 
