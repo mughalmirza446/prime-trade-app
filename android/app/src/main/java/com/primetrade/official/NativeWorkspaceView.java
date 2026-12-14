@@ -1842,15 +1842,22 @@ public class NativeWorkspaceView extends LinearLayout {
             }else if("admin".equals(role)&&hasModuleForRankRequest("reports")){
                 cardTitle("Main Branch Admin · branch recommendation");
                 TextView recommendationNote=new TextView(activity);
-                recommendationNote.setText("Recommend a lower-level employee in your own branch for Deputy Admin or Senior Operations Executive. The Owner has final approval.");
+                recommendationNote.setText("Recommend a lower-level employee in your own branch for an eligible rank. The Owner has final approval.");
                 recommendationNote.setTextColor(MUTED);recommendationNote.setTextSize(10);body.addView(recommendationNote);
-                if(eligiblePeople.length()>0)addRankRequestActionButton("Recommend Deputy / Senior",()->showNativeRankRequestDialog("recommend",eligiblePeople));
-                else empty("No eligible employee in this branch is available for a Deputy / Senior recommendation.");
+                if(eligiblePeople.length()>0)addRankRequestActionButton("Recommend a branch employee",()->showNativeRankRequestDialog("recommend",eligiblePeople));
+                else empty("No eligible employee in this branch is available for a rank recommendation.");
             }else{
                 String[] next=nextRankRequestOptions(role);
                 if(next.length>0){cardTitle("Request your next promotion");addRankRequestActionButton("Submit promotion request",()->showNativeRankRequestDialog("request",new JSONArray()));}
             }
-            cardTitle("Promotion & recommendation history");
+            if(canRequestEmployeePermissionChanges(role)&&eligiblePeople.length()>0){
+                cardTitle("Request employee permissions");
+                TextView permissionNote=new TextView(activity);
+                permissionNote.setText("Request selected modules for a subordinate employee. Rank and branch remain unchanged; the Owner makes the final decision.");
+                permissionNote.setTextColor(MUTED);permissionNote.setTextSize(10);body.addView(permissionNote);
+                addRankRequestActionButton("Request limited employee permissions",()->showNativePermissionRequestDialog(eligiblePeople));
+            }
+            cardTitle("Promotion, recommendation & permission history");
             if(requestRows==null||requestRows.length()==0){empty("No rank requests or recommendations have been submitted for your account scope.");return;}
             for(int i=0;i<requestRows.length()&&i<100;i++){
                 JSONObject item=requestRows.optJSONObject(i);if(item==null)continue;
@@ -1904,6 +1911,162 @@ public class NativeWorkspaceView extends LinearLayout {
         stateText.setTextSize(9);stateText.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-1,-2);statusLp.topMargin=dp(7);card.addView(stateText,statusLp);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
+    }
+
+    private boolean canRequestEmployeePermissionChanges(String role){
+        if(!"owner_assistant".equals(role)&&!"admin".equals(role)&&!"deputy_admin".equals(role))return false;
+        return hasModuleForRankRequest("reports");
+    }
+
+    private boolean targetCanReceiveModule(JSONObject target,String module){
+        if(target==null)return false;
+        java.util.Set<String> oneModule=new java.util.HashSet<>();
+        oneModule.add(module);
+        return PrimeAccessPolicy.hasModule(
+                target.optString("role",""),
+                true,
+                oneModule,
+                module,
+                target.optString("department","")
+        );
+    }
+
+    private void showNativePermissionRequestDialog(JSONArray eligible){
+        if(remoteAction==null||!androidOnline()){
+            Toast.makeText(activity,"Connect to PRIME TRADE Official before requesting employee permissions.",Toast.LENGTH_LONG).show();return;
+        }
+        if(eligible==null||eligible.length()==0){
+            Toast.makeText(activity,"No eligible employee is available for a permission request.",Toast.LENGTH_LONG).show();return;
+        }
+        final List<String> employeeIds=new ArrayList<>();
+        final List<String> employeeLabels=new ArrayList<>();
+        for(int i=0;i<eligible.length();i++){
+            JSONObject person=eligible.optJSONObject(i);if(person==null)continue;
+            employeeIds.add(person.optString("user_id",""));
+            employeeLabels.add(person.optString("display_name",person.optString("email","Employee"))
+                    +" · "+PrimeAccessPolicy.rankLabelForRole(person.optString("role","")));
+        }
+        if(employeeIds.isEmpty()){
+            Toast.makeText(activity,"No eligible employee is available for a permission request.",Toast.LENGTH_LONG).show();return;
+        }
+
+        LinearLayout form=new LinearLayout(activity);
+        form.setOrientation(VERTICAL);
+        form.setPadding(dp(14),dp(9),dp(14),dp(8));
+        TextView employeeTitle=new TextView(activity);
+        employeeTitle.setText("Employee in your permitted scope");
+        employeeTitle.setTextColor(NAVY);employeeTitle.setTextSize(10);
+        form.addView(employeeTitle);
+
+        Spinner employeeSpinner=new Spinner(activity);
+        employeeSpinner.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,employeeLabels));
+        form.addView(employeeSpinner);
+
+        TextView profileSummary=new TextView(activity);
+        profileSummary.setTextColor(MUTED);profileSummary.setTextSize(9);
+        LinearLayout.LayoutParams summaryLp=new LinearLayout.LayoutParams(-1,-2);
+        summaryLp.topMargin=dp(7);form.addView(profileSummary,summaryLp);
+
+        TextView moduleTitle=new TextView(activity);
+        moduleTitle.setText("Requested modules · limited by the employee's current rank");
+        moduleTitle.setTextColor(NAVY);moduleTitle.setTextSize(10);
+        LinearLayout.LayoutParams moduleTitleLp=new LinearLayout.LayoutParams(-1,-2);
+        moduleTitleLp.topMargin=dp(12);form.addView(moduleTitle,moduleTitleLp);
+
+        String[] modules={"dashboard","customers","cash_memos","products","warehouse","payments","expenses","reports"};
+        String[] moduleLabels={"Dashboard","Customers","Bills / Cash Memos","Menu Editor","Warehouse & Stock","Payments","Expenses","Reports"};
+        List<CheckBox> checks=new ArrayList<>();
+        for(int i=0;i<modules.length;i++){
+            CheckBox box=new CheckBox(activity);
+            box.setText(moduleLabels[i]);
+            box.setTextColor(NAVY);
+            box.setTextSize(10);
+            checks.add(box);
+            form.addView(box);
+        }
+
+        EditText reason=new EditText(activity);
+        reason.setHint("Explain why this employee needs the selected modules");
+        reason.setMinLines(3);
+        reason.setGravity(Gravity.TOP|Gravity.START);
+        LinearLayout.LayoutParams reasonLp=new LinearLayout.LayoutParams(-1,-2);
+        reasonLp.topMargin=dp(10);form.addView(reason,reasonLp);
+
+        Runnable updateEmployee=()->{
+            int index=employeeSpinner.getSelectedItemPosition();
+            JSONObject target=index>=0&&index<eligible.length()?eligible.optJSONObject(index):null;
+            if(target==null){
+                profileSummary.setText("Choose an employee to load their saved rank and permissions.");
+                for(CheckBox box:checks){box.setChecked(false);box.setEnabled(false);}
+                return;
+            }
+            String targetRole=target.optString("role","");
+            String department=target.optString("department","");
+            profileSummary.setText("Current rank · "+PrimeAccessPolicy.rankCodeForRole(targetRole)+" · "
+                    +PrimeAccessPolicy.rankLabelForRole(targetRole)
+                    +"\nDepartment · "+(department.isEmpty()?"General / not assigned":department)
+                    +"\nBranch · "+target.optString("branch_name","Assigned branch")
+                    +"\nOnly modules allowed by this existing rank/department can be requested.");
+            java.util.Set<String> existing=new java.util.HashSet<>();
+            JSONArray current=target.optJSONArray("permissions");
+            if(current!=null)for(int i=0;i<current.length();i++){
+                String value=current.optString(i,"");if(!value.isEmpty())existing.add(value);
+            }
+            for(int i=0;i<modules.length;i++){
+                boolean permitted=targetCanReceiveModule(target,modules[i]);
+                checks.get(i).setEnabled(permitted);
+                checks.get(i).setChecked(permitted&&existing.contains(modules[i]));
+            }
+        };
+        employeeSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){updateEmployee.run();}
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        updateEmployee.run();
+
+        AlertDialog dialog=new AlertDialog.Builder(activity)
+                .setTitle("Request limited employee permissions")
+                .setView(form)
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Send to Owner",null)
+                .create();
+        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+            int index=employeeSpinner.getSelectedItemPosition();
+            JSONObject target=index>=0&&index<eligible.length()?eligible.optJSONObject(index):null;
+            if(target==null){Toast.makeText(activity,"Choose an eligible employee.",Toast.LENGTH_LONG).show();return;}
+            JSONArray selected=new JSONArray();
+            for(int i=0;i<modules.length;i++)if(checks.get(i).isChecked())selected.put(modules[i]);
+            if(selected.length()==0){Toast.makeText(activity,"Select at least one module within the employee's rank ceiling.",Toast.LENGTH_LONG).show();return;}
+            String why=reason.getText()==null?"":reason.getText().toString().trim();
+            if(why.length()<8){reason.setError("Add at least 8 characters explaining the requested access.");return;}
+            try{
+                JSONObject payload=new JSONObject();
+                payload.put("action","permission_request");
+                payload.put("target_user_id",target.optString("user_id",""));
+                payload.put("proposed_role",target.optString("role",""));
+                payload.put("proposed_department",target.optString("department",""));
+                payload.put("permissions",selected);
+                JSONObject existingLimits=target.optJSONObject("limits");
+                payload.put("limits",existingLimits==null?new JSONObject():existingLimits);
+                payload.put("access_duration","permanent");
+                payload.put("reason",why);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                remoteAction.request("/api/rank-recommendations","POST",payload,(result,error)->activity.runOnUiThread(()->{
+                    if(error!=null){
+                        Toast.makeText(activity,error,Toast.LENGTH_LONG).show();
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                        return;
+                    }
+                    Toast.makeText(activity,"Permission request sent to Owner. No access changes until approval.",Toast.LENGTH_LONG).show();
+                    dialog.dismiss();
+                    render("rank-requests");
+                }));
+            }catch(Exception exception){
+                Toast.makeText(activity,"Could not prepare the permission request.",Toast.LENGTH_LONG).show();
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            }
+        }));
+        dialog.show();
     }
 
     private void showNativeRankRequestDialog(String action,JSONArray eligible){
