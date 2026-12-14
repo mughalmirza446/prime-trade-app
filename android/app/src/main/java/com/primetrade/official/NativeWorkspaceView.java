@@ -1588,13 +1588,16 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setFocusable(true);
         card.setClickable(true);
 
-        String artStyle = destination.endsWith("block") || destination.endsWith("merge")
-                || destination.endsWith("tetris") ? "block"
-                : destination.endsWith("sort") || destination.endsWith("memory")
-                || destination.endsWith("sudoku") ? "sort"
+        String artStyle = destination.endsWith("merge") ? "merge"
+                : destination.endsWith("memory") ? "memory"
+                : destination.endsWith("sudoku") ? "sudoku"
+                : destination.endsWith("tetris") ? "tetris"
+                : destination.endsWith("connect") ? "connect"
+                : destination.endsWith("checkers") ? "checkers"
+                : destination.endsWith("block") ? "block"
+                : destination.endsWith("sort") ? "sort"
                 : destination.endsWith("word") ? "word"
-                : destination.endsWith("chess") || destination.endsWith("connect")
-                || destination.endsWith("checkers") ? "chess" : "snake";
+                : destination.endsWith("chess") ? "chess" : "snake";
         PrimeGameHeroArt icon = new PrimeGameHeroArt(activity, artStyle, accent,
                 PrimeGameUi.blend(accent, 0xFFFFFFFF, .20f));
         card.addView(icon, new LinearLayout.LayoutParams(dp(70), dp(70)));
