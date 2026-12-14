@@ -532,6 +532,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
                 case "warehouse": renderWarehouse(); break;
                 case "reports": renderReports(); break;
+                case "rank-requests": renderRankRequests(); break;
                 case "profile": renderProfile(); break;
                 case "settings": renderSettings(); break;
                 case "notifications": renderNotifications(); break;
@@ -944,29 +945,33 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Customers","Menu Editor","Warehouse"},
                 {"Cash memos","Payments","Expenses"},
                 {"Reports","Suppliers","My profile"},
-                {"Notifications","App settings",""}
+                {"Notifications","App settings",""},
+                {"Rank Requests","",""}
         };
         String[][] glyphs={
                 {"customer","product","warehouse"},
                 {"memo","payment","expense"},
                 {"report","supplier","profile"},
-                {"notification","settings",""}
+                {"notification","settings",""},
+                {"shield","",""}
         };
         String[][] pages={
                 {"customers","products","warehouse"},
                 {"invoices","payments","expenses"},
                 {"reports","suppliers","profile"},
-                {"notifications","settings",""}
+                {"notifications","settings",""},
+                {"rank-requests","",""}
         };
         String[][] permissions={
                 {"customers","products","warehouse"},
                 {"cash_memos","payments","expenses"},
                 {"reports","warehouse",""},
+                {"","",""},
                 {"","",""}
         };
         int[] accents={0xFF1768D2,0xFF2875E8,0xFF159B70,0xFF2368D7,
                 0xFF159A69,0xFFE05B4D,0xFF2477B8,0xFF82633A,
-                0xFF52657D,0xFF2875A8,0xFF566C83};
+                0xFF52657D,0xFF2875A8,0xFF566C83,0xFF8A6FC4};
         LinearLayout moduleGrid=new LinearLayout(activity);
         moduleGrid.setOrientation(VERTICAL);
         int accentIndex=0;
@@ -1799,6 +1804,182 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.setVisibility(visible>0?View.VISIBLE:View.GONE);
     }
 
+    private void renderRankRequests(){
+        JSONObject profile=currentStaffProfile();
+        String role=profile.optString("role","");
+        heading("Rank Requests & Recommendations",
+                "Promotion requests, Main Admin recommendations and Owner appointment requests.");
+        LinearLayout intro=new LinearLayout(activity);
+        intro.setOrientation(VERTICAL);
+        intro.setPadding(dp(14),dp(12),dp(14),dp(12));
+        intro.setBackground(outlined(0xFFFFFFFF,15,0xFFE2E8E9));
+        TextView current=new TextView(activity);
+        current.setText("Current position  ·  "+PrimeAccessPolicy.rankCodeForRole(role)+"  ·  "+PrimeAccessPolicy.rankLabelForRole(role)
+                +"  ·  "+PrimeAccessPolicy.rankScoreForRole(role)+" / 100");
+        current.setTextColor(NAVY);current.setTextSize(12);current.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        intro.addView(current);
+        TextView note=new TextView(activity);
+        note.setText("Submitting a request never changes your rank or permissions. The protected Owner makes the final decision, chooses the branch and modules, and records the approval.");
+        note.setTextColor(MUTED);note.setTextSize(10);
+        LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);noteLp.topMargin=dp(7);
+        intro.addView(note,noteLp);body.addView(intro);
+        if(!androidOnline()||remoteAction==null){
+            empty("Connect to PRIME TRADE Official to load rank requests. No offline rank change is allowed.");return;
+        }
+        remoteAction.request("/api/rank-recommendations","GET",null,(data,error)->activity.runOnUiThread(()->{
+            if(!"rank-requests".equals(section))return;
+            if(error!=null||data==null){empty(error==null?"Rank requests could not be loaded.":error);return;}
+            JSONArray requestRows=data.optJSONArray("requests");
+            JSONArray eligibleData=data.optJSONArray("eligible_employees");
+            final JSONArray eligiblePeople=eligibleData==null?new JSONArray():eligibleData;
+            if("owner_assistant".equals(role)){
+                cardTitle("Owner Assistant · appointment request");
+                TextView readOnly=new TextView(activity);
+                readOnly.setText("You may request a Deputy Admin or Senior Operations Executive appointment and review requests. You cannot approve, reject or change anyone's access.");
+                readOnly.setTextColor(MUTED);readOnly.setTextSize(10);body.addView(readOnly);
+                if(eligiblePeople.length()>0)addRankRequestActionButton("Request Deputy / Senior appointment",()->showNativeRankRequestDialog("nominate",eligiblePeople));
+                else empty("No eligible lower-level employee is currently available for an appointment request.");
+            }else if("admin".equals(role)&&hasModuleForRankRequest("reports")){
+                cardTitle("Main Branch Admin · branch recommendation");
+                TextView recommendationNote=new TextView(activity);
+                recommendationNote.setText("Recommend a lower-level employee in your own branch for Deputy Admin or Senior Operations Executive. The Owner has final approval.");
+                recommendationNote.setTextColor(MUTED);recommendationNote.setTextSize(10);body.addView(recommendationNote);
+                if(eligiblePeople.length()>0)addRankRequestActionButton("Recommend Deputy / Senior",()->showNativeRankRequestDialog("recommend",eligiblePeople));
+                else empty("No eligible employee in this branch is available for a Deputy / Senior recommendation.");
+            }else{
+                String[] next=nextRankRequestOptions(role);
+                if(next.length>0){cardTitle("Request your next promotion");addRankRequestActionButton("Submit promotion request",()->showNativeRankRequestDialog("request",new JSONArray()));}
+            }
+            cardTitle("Promotion & recommendation history");
+            if(requestRows==null||requestRows.length()==0){empty("No rank requests or recommendations have been submitted for your account scope.");return;}
+            for(int i=0;i<requestRows.length()&&i<100;i++){
+                JSONObject item=requestRows.optJSONObject(i);if(item==null)continue;
+                String target=item.optString("target_name",item.optString("target_email","Employee"));
+                String currentRole=PrimeAccessPolicy.rankLabelForRole(item.optString("target_current_role",""));
+                String proposedRole=PrimeAccessPolicy.rankCodeForRole(item.optString("proposed_role",""))+" · "+PrimeAccessPolicy.rankLabelForRole(item.optString("proposed_role",""));
+                String stateText=item.optString("status","pending").toUpperCase(Locale.ROOT);
+                String detail=target+"\n"+currentRole+"  →  "+proposedRole+"\n"
+                        +item.optString("request_type","").replace('_',' ')+" · "+item.optString("reason","");
+                addRankRequestHistoryCard(detail,stateText,item.optString("review_note",""));
+            }
+            if("owner".equals(role)){
+                TextView ownerNote=new TextView(activity);
+                ownerNote.setText("Final approval and rejection are performed in the private Owner Control System.");
+                ownerNote.setTextColor(MUTED);ownerNote.setTextSize(10);body.addView(ownerNote);
+            }
+        }));
+    }
+
+    private boolean hasModuleForRankRequest(String module){
+        JSONObject profile=currentStaffProfile();
+        return PrimeAccessPolicy.hasModule(profile.optString("role",""),
+                profile.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),module,
+                profile.optString("department",""));
+    }
+
+    private String[] nextRankRequestOptions(String role){
+        switch(role){
+            case "deputy_admin":return new String[]{"admin"};
+            case "senior_operations_executive":return new String[]{"deputy_admin"};
+            case "department_supervisor":return new String[]{"senior_operations_executive"};
+            case "staff":case "warehouse":return new String[]{"department_supervisor"};
+            default:return new String[0];
+        }
+    }
+
+    private void addRankRequestActionButton(String label,Runnable action){
+        Button button=new Button(activity);button.setText(label);
+        button.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
+        body.addView(button,lp);
+    }
+
+    private void addRankRequestHistoryCard(String detail,String status,String reviewNote){
+        LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);
+        card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(outlined(Color.WHITE,13,0xFFE1E7EB));
+        TextView label=new TextView(activity);label.setText(detail);label.setTextColor(NAVY);label.setTextSize(10);card.addView(label);
+        TextView stateText=new TextView(activity);
+        stateText.setText("STATUS · "+status+(reviewNote.isEmpty()?"":"\nOWNER NOTE · "+reviewNote));
+        stateText.setTextColor("APPROVED".equals(status)?0xFF14734E:"REJECTED".equals(status)?0xFFB3423D:0xFF9A7230);
+        stateText.setTextSize(9);stateText.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-1,-2);statusLp.topMargin=dp(7);card.addView(stateText,statusLp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
+    }
+
+    private void showNativeRankRequestDialog(String action,JSONArray eligible){
+        if(remoteAction==null||!androidOnline()){
+            Toast.makeText(activity,"Connect to PRIME TRADE Official before submitting a rank request.",Toast.LENGTH_LONG).show();return;
+        }
+        String role=currentStaffProfile().optString("role","");
+        String[] roles=action.equals("request")?nextRankRequestOptions(role):new String[]{"deputy_admin","senior_operations_executive"};
+        if(roles.length==0){Toast.makeText(activity,"No next-rank request is configured for this position.",Toast.LENGTH_LONG).show();return;}
+        String[] roleLabels=new String[roles.length];
+        for(int i=0;i<roles.length;i++)roleLabels[i]=PrimeAccessPolicy.rankCodeForRole(roles[i])+" · "+PrimeAccessPolicy.rankLabelForRole(roles[i]);
+        LinearLayout form=new LinearLayout(activity);form.setOrientation(VERTICAL);form.setPadding(dp(14),dp(9),dp(14),dp(6));
+        Spinner employeeSpinner=null;List<String> employeeIds=new ArrayList<>();
+        if(!action.equals("request")){
+            List<String> names=new ArrayList<>();
+            for(int i=0;i<eligible.length();i++){
+                JSONObject person=eligible.optJSONObject(i);if(person==null)continue;
+                employeeIds.add(person.optString("user_id",""));
+                names.add(person.optString("display_name",person.optString("email","Employee"))+" · "+PrimeAccessPolicy.rankLabelForRole(person.optString("role","")));
+            }
+            employeeSpinner=new Spinner(activity);
+            employeeSpinner.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,names));
+            TextView employeeTitle=new TextView(activity);employeeTitle.setText("Employee to nominate");employeeTitle.setTextColor(NAVY);employeeTitle.setTextSize(10);
+            form.addView(employeeTitle);form.addView(employeeSpinner);
+        }
+        Spinner roleSpinner=new Spinner(activity);
+        roleSpinner.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,roleLabels));
+        TextView roleTitle=new TextView(activity);roleTitle.setText("Requested / recommended rank");roleTitle.setTextColor(NAVY);roleTitle.setTextSize(10);
+        LinearLayout.LayoutParams roleTitleLp=new LinearLayout.LayoutParams(-1,-2);roleTitleLp.topMargin=dp(9);
+        form.addView(roleTitle,roleTitleLp);form.addView(roleSpinner);
+        String[] departments={"Sales","Warehouse","Finance","Accounts","Operations","Purchasing","Customer Service"};
+        String[] departmentKeys={"sales","warehouse","finance","accounts","operations","purchasing","customer_service"};
+        Spinner departmentSpinner=new Spinner(activity);
+        departmentSpinner.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,departments));
+        TextView departmentTitle=new TextView(activity);departmentTitle.setText("Department (only for Department Supervisor)");departmentTitle.setTextColor(MUTED);departmentTitle.setTextSize(9);
+        LinearLayout.LayoutParams departmentLp=new LinearLayout.LayoutParams(-1,-2);departmentLp.topMargin=dp(9);
+        form.addView(departmentTitle,departmentLp);form.addView(departmentSpinner);
+        EditText reason=new EditText(activity);reason.setHint("Explain why this promotion / appointment should be considered");
+        reason.setMinLines(3);reason.setGravity(Gravity.TOP|Gravity.START);
+        LinearLayout.LayoutParams reasonLp=new LinearLayout.LayoutParams(-1,-2);reasonLp.topMargin=dp(10);form.addView(reason,reasonLp);
+        AlertDialog dialog=new AlertDialog.Builder(activity)
+                .setTitle(action.equals("request")?"Request your next rank":action.equals("nominate")?"Request Owner appointment":"Recommend a branch employee")
+                .setView(form).setNegativeButton("Cancel",null).setPositiveButton("Submit to Owner",null).create();
+        Spinner finalEmployee=employeeSpinner;
+        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+            String selectedRole=roles[roleSpinner.getSelectedItemPosition()];
+            String why=reason.getText()==null?"":reason.getText().toString().trim();
+            if(why.length()<8){reason.setError("Add at least 8 characters explaining the request.");return;}
+            String targetId="";
+            if(finalEmployee!=null){
+                int index=finalEmployee.getSelectedItemPosition();
+                if(index<0||index>=employeeIds.size()){Toast.makeText(activity,"Choose an eligible employee.",Toast.LENGTH_LONG).show();return;}
+                targetId=employeeIds.get(index);
+            }
+            String department=selectedRole.equals("department_supervisor")?departmentKeys[departmentSpinner.getSelectedItemPosition()]:"";
+            if(selectedRole.equals("department_supervisor")&&"warehouse".equals(role))department="warehouse";
+            try{
+                JSONObject payload=new JSONObject();
+                payload.put("action",action);payload.put("proposed_role",selectedRole);payload.put("proposed_department",department);
+                if(!targetId.isEmpty())payload.put("target_user_id",targetId);
+                payload.put("permissions",new JSONArray());payload.put("limits",new JSONObject());
+                payload.put("access_duration","permanent");payload.put("reason",why);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                remoteAction.request("/api/rank-recommendations","POST",payload,(result,error)->activity.runOnUiThread(()->{
+                    if(error!=null){Toast.makeText(activity,error,Toast.LENGTH_LONG).show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);return;}
+                    Toast.makeText(activity,"Request sent to Owner. No access changes until final approval.",Toast.LENGTH_LONG).show();
+                    dialog.dismiss();render("rank-requests");
+                }));
+            }catch(Exception exception){
+                Toast.makeText(activity,"Could not prepare the rank request.",Toast.LENGTH_LONG).show();
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            }
+        }));
+        dialog.show();
+    }
+
     private void showModuleMenu() {
         if(isGamingOnly()){render("game");return;}
         // Grouped navigation keeps the same modules and permission gates, but presents them in a clear order.
@@ -1809,6 +1990,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Payments","payments","payments","payment","Receipts and balances","PAYMENTS"},
                 {"Expenses","expenses","expenses","expense","Record business expenses","EXPENSES"},
                 {"Reports","reports","reports","report","Sales, cash and stock reports","REPORTS"},
+                {"Rank Requests & Recommendations","rank-requests","","shield","Promotion requests and branch nominations","YOUR WORKSPACE"},
                 {"Menu Editor","products","products","product","Catalogue, SKUs & barcodes","MENU EDITOR"},
                 {"Warehouse","warehouse","warehouse","warehouse","Stock in, out & movements","WAREHOUSE"},
                 {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts","WAREHOUSE"},
