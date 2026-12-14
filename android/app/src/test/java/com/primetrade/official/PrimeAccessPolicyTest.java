@@ -71,20 +71,29 @@ public final class PrimeAccessPolicyTest {
   assertFalse(PrimeAccessPolicy.hasModule("owner_assistant",true,selected,"expenses"));
  }
 
- @Test public void branchAdminAndDeputyCannotReceiveGameOrSecuritySettings(){
-  Set<String> allBranchModules=set("dashboard","customers","products","warehouse","cash_memos","payments","expenses","reports","game");
-  assertTrue(PrimeAccessPolicy.canOpenSection("admin",true,allBranchModules,"customers"));
-  assertTrue(PrimeAccessPolicy.canOpenSection("deputy_admin",true,allBranchModules,"payments"));
-  assertFalse(PrimeAccessPolicy.canOpenSection("admin",true,allBranchModules,"game"));
-  assertFalse(PrimeAccessPolicy.canOpenSection("deputy_admin",true,allBranchModules,"settings"));
-  assertFalse(PrimeAccessPolicy.hasModule("admin",true,allBranchModules,"game"));
+ @Test public void everyOwnerConfirmedEmployeeRankReceivesGameZoneButNotUnconfirmedProfiles(){
+  Set<String> gamePermission=set("game");
+  for(String role:Arrays.asList("owner_assistant","admin","deputy_admin","senior_operations_executive","department_supervisor","staff","warehouse")){
+   assertTrue(role+" receives Game Zone after Owner confirmation",PrimeAccessPolicy.hasModule(role,true,gamePermission,"game"));
+   assertTrue(role+" can open Game Zone after Owner confirmation",PrimeAccessPolicy.canOpenSection(role,true,gamePermission,"game"));
+   assertFalse(role+" cannot open Game Zone before Owner confirmation",PrimeAccessPolicy.hasModule(role,false,gamePermission,"game"));
+  }
+  assertTrue("Owner always has Game Zone",PrimeAccessPolicy.hasModule("owner",false,set(),"game"));
+  assertTrue("Game Zone Player has only Game Zone",PrimeAccessPolicy.hasModule("game_only",false,set(),"game"));
+  assertFalse("Main Branch Admin cannot open security settings",PrimeAccessPolicy.canOpenSection("admin",true,gamePermission,"settings"));
+  assertFalse("Deputy Admin cannot open security settings",PrimeAccessPolicy.canOpenSection("deputy_admin",true,gamePermission,"settings"));
  }
 
- @Test public void seniorOperationsHasBroadButBoundedCeiling(){
-  Set<String> selected=set("dashboard","customers","products","warehouse","cash_memos","payments","reports","expenses");
+ @Test public void seniorOperationsIsLimitedToCashMenuRecordsAndPaymentsReadOnly(){
+  Set<String> selected=set("dashboard","cash_memos","payments","game","customers","products","warehouse","reports","expenses");
   assertTrue(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"invoices"));
-  assertTrue(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"warehouse"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"payments"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"game"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"customers"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"products"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"warehouse"));
   assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"expenses"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"reports"));
   assertFalse(PrimeAccessPolicy.canOpenSection("senior_operations_executive",true,selected,"settings"));
  }
 
@@ -160,9 +169,9 @@ public final class PrimeAccessPolicyTest {
  @Test public void permissionRequestsCannotEscapeExistingRankAndDepartmentCeilings(){
   Set<String> selected=set("dashboard","customers","products","warehouse","cash_memos","payments","expenses","reports","game");
   assertTrue("Main Admin can request a module allowed by their rank",PrimeAccessPolicy.hasModule("admin",true,selected,"reports"));
-  assertFalse("Main Admin cannot gain Game access through a permission request",PrimeAccessPolicy.hasModule("admin",true,selected,"game"));
+  assertTrue("Main Admin receives automatic Game Zone after Owner confirmation",PrimeAccessPolicy.hasModule("admin",true,selected,"game"));
   assertTrue("Deputy can request a permitted payment module",PrimeAccessPolicy.hasModule("deputy_admin",true,selected,"payments"));
-  assertFalse("Deputy cannot request Game Zone",PrimeAccessPolicy.hasModule("deputy_admin",true,selected,"game"));
+  assertTrue("Deputy receives automatic Game Zone after Owner confirmation",PrimeAccessPolicy.hasModule("deputy_admin",true,selected,"game"));
   assertTrue("Warehouse Operator can request warehouse access",PrimeAccessPolicy.hasModule("warehouse",true,selected,"warehouse"));
   assertFalse("Warehouse Operator cannot request payments",PrimeAccessPolicy.hasModule("warehouse",true,selected,"payments"));
   assertTrue("Warehouse Supervisor can request warehouse access",PrimeAccessPolicy.hasModule("department_supervisor",true,selected,"warehouse","warehouse"));
@@ -184,6 +193,42 @@ public final class PrimeAccessPolicyTest {
   }
   assertFalse("Game Zone is separate from the employee Rank Requests area",PrimeAccessPolicy.canOpenSection("game_only",true,set("game"),"rank-requests"));
  }
+ @Test public void businessRecordVisibilityMatchesOwnerApprovedRanks(){
+  for(String type:Arrays.asList("customers","products","invoices","payments","expenses","suppliers","stock")){
+   assertTrue("Owner sees "+type,PrimeAccessPolicy.canViewBusinessRecords("owner",false,type));
+   assertTrue("Main Admin sees "+type,PrimeAccessPolicy.canViewBusinessRecords("admin",true,type));
+   assertTrue("Deputy Admin sees "+type,PrimeAccessPolicy.canViewBusinessRecords("deputy_admin",true,type));
+  }
+  for(String type:Arrays.asList("invoices","payments","cash_memos")){
+   assertTrue("Senior may see Cash Menu "+type,PrimeAccessPolicy.canViewBusinessRecords("senior_operations_executive",true,type));
+  }
+  for(String type:Arrays.asList("customers","products","expenses","suppliers","stock")){
+   assertFalse("Senior cannot see "+type,PrimeAccessPolicy.canViewBusinessRecords("senior_operations_executive",true,type));
+  }
+  for(String role:Arrays.asList("owner_assistant","department_supervisor","staff","warehouse","game_only")){
+   assertFalse(role+" cannot see business histories",PrimeAccessPolicy.canViewBusinessRecords(role,true,"invoices"));
+  }
+  assertFalse("Unconfirmed Admin cannot see record history",PrimeAccessPolicy.canViewBusinessRecords("admin",false,"invoices"));
+ }
+
+ @Test public void recordDownloadsAndSharingAreOwnerControlled(){
+  assertTrue(PrimeAccessPolicy.canDownloadBusinessRecords("owner",false));
+  assertTrue(PrimeAccessPolicy.canDownloadBusinessRecords("admin",true));
+  assertTrue(PrimeAccessPolicy.canDownloadBusinessRecords("deputy_admin",true));
+  assertFalse(PrimeAccessPolicy.canDownloadBusinessRecords("admin",false));
+  assertFalse(PrimeAccessPolicy.canDownloadBusinessRecords("senior_operations_executive",true));
+  assertFalse(PrimeAccessPolicy.canDownloadBusinessRecords("staff",true));
+  assertTrue("Only Owner can use in-app record sharing",PrimeAccessPolicy.canShareBusinessRecords("owner",true));
+  for(String role:Arrays.asList("admin","deputy_admin","senior_operations_executive","staff","warehouse")){
+   assertFalse(role+" cannot share business records in-app",PrimeAccessPolicy.canShareBusinessRecords(role,true));
+  }
+  assertTrue(PrimeAccessPolicy.isBusinessRecordReadOnly("admin",true));
+  assertTrue(PrimeAccessPolicy.isBusinessRecordReadOnly("deputy_admin",true));
+  assertTrue(PrimeAccessPolicy.isBusinessRecordReadOnly("senior_operations_executive",true));
+  assertFalse(PrimeAccessPolicy.isBusinessRecordReadOnly("owner",true));
+  assertFalse(PrimeAccessPolicy.isBusinessRecordReadOnly("staff",true));
+ }
+
  @Test public void unknownRolesFailClosed(){
   assertEquals("PENDING",PrimeAccessPolicy.rankCodeForRole("unexpected"));
   assertEquals(-1,PrimeAccessPolicy.rankLevelForRole("unexpected"));
