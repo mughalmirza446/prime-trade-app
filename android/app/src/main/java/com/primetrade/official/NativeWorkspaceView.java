@@ -1863,7 +1863,8 @@ public class NativeWorkspaceView extends LinearLayout {
                 JSONObject item=requestRows.optJSONObject(i);if(item==null)continue;
                 String target=item.optString("target_name",item.optString("target_email","Employee"));
                 String currentRole=PrimeAccessPolicy.rankLabelForRole(item.optString("target_current_role",""));
-                String proposedRole=PrimeAccessPolicy.rankCodeForRole(item.optString("proposed_role",""))+" · "+PrimeAccessPolicy.rankLabelForRole(item.optString("proposed_role",""));
+                boolean permissionOnly="permission_change_request".equals(item.optString("request_type",""));
+                String proposedRole=permissionOnly?"PERMISSIONS ONLY":PrimeAccessPolicy.rankCodeForRole(item.optString("proposed_role",""))+" · "+PrimeAccessPolicy.rankLabelForRole(item.optString("proposed_role",""));
                 String stateText=item.optString("status","pending").toUpperCase(Locale.ROOT);
                 String detail=target+"\n"+currentRole+"  →  "+proposedRole+"\n"
                         +item.optString("request_type","").replace('_',' ')+" · "+item.optString("reason","");
@@ -1887,9 +1888,10 @@ public class NativeWorkspaceView extends LinearLayout {
     private String[] nextRankRequestOptions(String role){
         switch(role){
             case "deputy_admin":return new String[]{"admin"};
-            case "senior_operations_executive":return new String[]{"deputy_admin"};
-            case "department_supervisor":return new String[]{"senior_operations_executive"};
-            case "staff":case "warehouse":return new String[]{"department_supervisor"};
+            case "senior_operations_executive":return new String[]{"admin","deputy_admin"};
+            case "department_supervisor":return new String[]{"admin","deputy_admin","senior_operations_executive"};
+            case "staff":return new String[]{"admin","deputy_admin","senior_operations_executive","department_supervisor"};
+            case "warehouse":return new String[]{"admin","deputy_admin","senior_operations_executive","department_supervisor","staff"};
             default:return new String[0];
         }
     }
@@ -2074,7 +2076,10 @@ public class NativeWorkspaceView extends LinearLayout {
             Toast.makeText(activity,"Connect to PRIME TRADE Official before submitting a rank request.",Toast.LENGTH_LONG).show();return;
         }
         String role=currentStaffProfile().optString("role","");
-        String[] roles=action.equals("request")?nextRankRequestOptions(role):new String[]{"deputy_admin","senior_operations_executive"};
+        String[] roles=action.equals("request")?nextRankRequestOptions(role)
+                :action.equals("recommend")
+                ?new String[]{"deputy_admin","senior_operations_executive","department_supervisor","staff","warehouse"}
+                :new String[]{"deputy_admin","senior_operations_executive"};
         if(roles.length==0){Toast.makeText(activity,"No next-rank request is configured for this position.",Toast.LENGTH_LONG).show();return;}
         String[] roleLabels=new String[roles.length];
         for(int i=0;i<roles.length;i++)roleLabels[i]=PrimeAccessPolicy.rankCodeForRole(roles[i])+" · "+PrimeAccessPolicy.rankLabelForRole(roles[i]);
