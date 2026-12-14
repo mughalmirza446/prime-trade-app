@@ -139,6 +139,7 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     assertNotNull("Game Zone must show Sort Puzzle", findText(workspace, "SORT PUZZLE"));
                     assertNotNull("Game Zone must show Word Connect", findText(workspace, "WORD CONNECT"));
                     assertNotNull("Game Zone must show Chess 360", findText(workspace, "CHESS 360°"));
+                    assertNotNull("Game Zone must show Tap Rush Reflex", findText(workspace, "TAP RUSH REFLEX"));
 
                     Field appBarField = NativeWorkspaceView.class.getDeclaredField("appBar");
                     Field navField = NativeWorkspaceView.class.getDeclaredField("bottomNav");
@@ -148,6 +149,12 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             ((View) appBarField.get(workspace)).getVisibility());
                     assertEquals("Bottom navigation should hide in Game Zone", View.GONE,
                             ((View) navField.get(workspace)).getVisibility());
+
+                    // Tap Rush must open its native five-round reaction board.
+                    workspace.render("game_reflex");
+                    assertNotNull("Tap Rush must expose its native reaction board",
+                            findByDescription(workspace,
+                                    "Tap Rush Reflex five-round reaction training game. Wait for green, then tap the large target."));
 
                     // Chess must expose a perspective board and its 360-degree camera control.
                     workspace.render("game_chess");
