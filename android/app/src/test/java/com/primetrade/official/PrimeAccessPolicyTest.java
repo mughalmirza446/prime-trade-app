@@ -80,7 +80,7 @@ public final class PrimeAccessPolicyTest {
   }
   assertTrue("Owner always has Game Zone",PrimeAccessPolicy.hasModule("owner",false,set(),"game"));
   assertTrue("Game Zone Player has only Game Zone",PrimeAccessPolicy.hasModule("game_only",false,set(),"game"));
-  assertFalse("Main Branch Admin cannot open security settings",PrimeAccessPolicy.canOpenSection("admin",true,gamePermission,"settings"));
+  assertTrue("Main Branch Admin keeps only the native app/update Settings route",PrimeAccessPolicy.canOpenSection("admin",true,gamePermission,"settings"));
   assertFalse("Deputy Admin cannot open security settings",PrimeAccessPolicy.canOpenSection("deputy_admin",true,gamePermission,"settings"));
  }
 

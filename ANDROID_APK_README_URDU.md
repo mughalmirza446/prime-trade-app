@@ -5,8 +5,8 @@
 ## 1. Current build information
 
 - Application ID: `com.primetrade.official`
-- Debug test application ID: `com.primetrade.official.v143`
-- Current source version: `1.4.3` (versionCode 35; debug build label: `1.4.3-test`)
+- Debug test application ID: `com.primetrade.official.v160`
+- Current source version: `1.10.10` (versionCode 76; debug build label: `1.10.10-test`)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -123,3 +123,12 @@ Customer, invoice, payment, product, stock or supplier records manually delete �
 - These mobile flows require connectivity for secure upload and server confirmation. Do not show an online payment or supplier purchase as saved offline if Official has not confirmed it.
 - Historical records are retained. Existing legacy entries without attachments are labelled as legacy/no file; they are not retroactively fabricated or blocked.
 
+
+
+## Rank-based access changes · 1.10.10
+
+- Game Zone خودکار طور پر ہر Owner-confirmed employee rank کو ملتا ہے، Owner's Assistant سے Warehouse Operator تک۔ Game Zone Player الگ non-employee profile ہے اور اسے صرف Game Zone ملتا ہے۔
+- مکمل business-record history صرف Owner، confirmed Main Branch Admin اور confirmed Deputy Admin دیکھ اور ڈاؤنلوڈ کر سکتے ہیں۔ Admin/Deputy read-only ہیں؛ ان کی فائلیں موبائل کے Downloads میں محفوظ ہوتی ہیں، ایپ کے Share Sheet سے نہیں بھیجی جاتیں۔
+- Senior Operations Executive صرف Cash Memo/Invoice اور Payment history دیکھ سکتا ہے؛ ترمیم، export، print یا proof-file download نہیں کر سکتا۔
+- باقی ranks کو customer، invoice، payment، expense، supplier یا stock-movement کی پرانی history نہیں دکھائی جاتی۔ منظور شدہ operational catalogue اور موجودہ stock اعداد صرف متعلقہ کام کے لیے رہتے ہیں۔
+- موبائل CSV فائل device کے cached snapshot سے بنتی ہے اور اس میں last-sync معلومات شامل ہوتی ہیں؛ مکمل ہونے کی تصدیق کے لیے اسے PRIME TRADE Official کے تازہ sync وقت سے ملائیں۔
