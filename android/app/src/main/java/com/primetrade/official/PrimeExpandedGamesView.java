@@ -1108,6 +1108,9 @@ final class PrimeExpandedGamesView extends LinearLayout {
             values[p/9][p%9]=solution[p/9][p%9];hints--;
             return new int[]{p/9,p%9};
         }
+        boolean hasUniqueSolutionForTest() {
+            return countSolutions(values, 2) == 1;
+        }
         private static int countSolutions(int[][] board,int limit) {
             int[][] copy=new int[9][9];for(int i=0;i<9;i++)copy[i]=board[i].clone();
             return solveCount(copy,limit);
