@@ -402,6 +402,13 @@ public class MainActivity extends FragmentActivity {
             case "game_sort":return "sort_puzzle";
             case "game_word":return "word_connect";
             case "game_chess":return "chess_360";
+            case "game_reflex":return "tap_rush_reflex";
+            case "game_merge":return "merge_2048";
+            case "game_memory":return "memory_match";
+            case "game_sudoku":return "sudoku";
+            case "game_tetris":return "tetris_pro";
+            case "game_connect":return "connect_four";
+            case "game_checkers":return "checkers_pro";
             default:return "";
         }
     }
@@ -413,6 +420,13 @@ public class MainActivity extends FragmentActivity {
             case "sort_puzzle":return "SORT PUZZLE";
             case "word_connect":return "WORD CONNECT";
             case "chess_360":return "CHESS 360";
+            case "tap_rush_reflex":return "TAP RUSH REFLEX";
+            case "merge_2048":return "2048 MERGE";
+            case "memory_match":return "MEMORY MATCH";
+            case "sudoku":return "SUDOKU PRO";
+            case "tetris_pro":return "TETRIS PRO";
+            case "connect_four":return "CONNECT FOUR";
+            case "checkers_pro":return "CHECKERS PRO";
             default:return "Game Zone";
         }
     }
