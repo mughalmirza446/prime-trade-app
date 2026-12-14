@@ -38,7 +38,7 @@ import java.util.List;
 /** Offline two-player chess with a rotatable perspective board. */
 public final class PrimeChessGameView extends LinearLayout {
     private static final int LIGHT_GOLD = 0xFFE6C47D;
-    private static final int CYAN = 0xFF62E7F0;
+    private static final int CYAN = 0xFF54D9C6;
     private static final String PREFS = "prime_chess_v1";
 
     static final class Move {
@@ -573,9 +573,9 @@ public final class PrimeChessGameView extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,7),
                 PrimeGameUi.dp(context,7),PrimeGameUi.dp(context,12));
-        setBackground(PrimeGameUi.gradient(context,0xFF070F20,0xFF172942,0x9961D8EA,19));
+        setBackground(PrimeGameUi.gradient(context,0xFF071925,0xFF153E48,0x99D8B879,20));
 
-        LinearLayout hero=PrimeGameUi.panel(context,0xFF203F5E,0xFF0A172B,0xAAE4C27C,18);
+        LinearLayout hero=PrimeGameUi.panel(context,0xFF1A4B53,0xFF092632,0xCCD9B879,19);
         hero.setOrientation(HORIZONTAL);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         TextView emblem=PrimeGameUi.text(context,"♔",40,0xFFFFD77C,true);
@@ -594,7 +594,7 @@ public final class PrimeChessGameView extends LinearLayout {
         hero.addView(copy,new LayoutParams(0,-2,1));
         addView(hero,new LayoutParams(-1,-2));
 
-        LinearLayout levelPanel=PrimeGameUi.panel(context,0xFF1B3853,0xFF0B1C30,0x9973D6E5,14);
+        LinearLayout levelPanel=PrimeGameUi.panel(context,0xFF17434B,0xFF0A2931,0x99D8B879,15);
         levelPanel.setOrientation(VERTICAL);
         levelPanel.setPadding(PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8),
                 PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8));
@@ -1079,11 +1079,11 @@ public final class PrimeChessGameView extends LinearLayout {
             float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
             phase=PrimeArcadeCanvas.phase();
             PrimeArcadeCanvas.backdrop(canvas, paint, w, h,
-                    0xFF203D5A, 0xFF071426, 0xFF42BDEB, 0xFFB58BFF, phase);
+                    0xFF17465A, 0xFF061C2B, 0xFF37CBB5, 0xFFE0B86F, phase);
 
             // Ambient arena lights and atmospheric depth.
-            PrimeArcadeCanvas.glow(canvas,paint,w*.18f,h*.24f,Math.min(w,h)*.19f,0xFF42BDEB,26);
-            PrimeArcadeCanvas.glow(canvas,paint,w*.82f,h*.72f,Math.min(w,h)*.22f,0xFFB58BFF,22);
+            PrimeArcadeCanvas.glow(canvas,paint,w*.18f,h*.24f,Math.min(w,h)*.19f,0xFF37CBB5,28);
+            PrimeArcadeCanvas.glow(canvas,paint,w*.82f,h*.72f,Math.min(w,h)*.22f,0xFFE0B86F,24);
             drawArenaFloor(canvas);
             buildTiles();
             tiles.sort(Comparator.comparingDouble(t->t.depth));
@@ -1106,7 +1106,7 @@ public final class PrimeChessGameView extends LinearLayout {
                     Math.min(Math.min(a.y,b.y),Math.min(c.y,d.y)),
                     Math.max(Math.max(a.x,b.x),Math.max(c.x,d.x)),
                     Math.max(Math.max(a.y,b.y),Math.max(c.y,d.y))),
-                    PrimeGameUi.dp(context,12),0xFF5BD9EA,0xFFE6BD75,phase);
+                    PrimeGameUi.dp(context,12),0xFF42C5B0,0xFFE6BD75,phase);
         }
 
         private void buildTiles(){
@@ -1125,7 +1125,7 @@ public final class PrimeChessGameView extends LinearLayout {
 
         private void drawTile(Canvas canvas,Tile t){
             boolean light=((t.row+t.col)&1)==0;
-            int base=light?0xFFB9C8CF:0xFF223951;
+            int base=light?0xFFF0E4C8:0xFF214753;
             boolean last=engine.lastMove()!=null&&(
                     (engine.lastMove().fromRow==t.row&&engine.lastMove().fromCol==t.col)
                     ||(engine.lastMove().toRow==t.row&&engine.lastMove().toCol==t.col));
@@ -1133,10 +1133,10 @@ public final class PrimeChessGameView extends LinearLayout {
             path.reset();path.moveTo(t.p1.x,t.p1.y);path.lineTo(t.p2.x,t.p2.y);
             path.lineTo(t.p3.x,t.p3.y);path.lineTo(t.p4.x,t.p4.y);path.close();
             paint.setColor(base);canvas.drawPath(path,paint);
-            if(last){paint.setColor(0x887BE9DA);canvas.drawPath(path,paint);}
+            if(last){paint.setColor(0x8879D7B6);canvas.drawPath(path,paint);}
             if(selected){
                 paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
-                        PrimeGameUi.dp(context,42),new int[]{0x99E9D27C,0x5579DBE7,0x0079DBE7},null,Shader.TileMode.CLAMP));
+                        PrimeGameUi.dp(context,42),new int[]{0x99E9D27C,0x5579D8C7,0x0079D8C7},null,Shader.TileMode.CLAMP));
                 canvas.drawPath(path,paint);paint.setShader(null);
             }
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,.7f));
