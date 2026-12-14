@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.10.12` (versionCode 78; debug build label: `1.10.12-test`)
+- Current source version: `1.10.13` (versionCode 79; debug build label: `1.10.13-test`)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -23,9 +23,11 @@
 - Payments اور Expenses، searchable saved records
 - Supplier accounts، purchase bills، supplier payments اور supplier ledger
 - Business Reports، date range، permission-aware CSV summary
-- Notifications/Sync status، failed queue actions، profile، security settings، safe diagnostics اور Prime Snake offline mini-game
+- Notifications/Sync status، failed queue actions، profile، security settings، safe diagnostics اور چھ گیمز والا Native Game Zone
 
-Prime Snake Dashboard کے **Play** button اور More menu دونوں سے کھلتا ہے۔ اس میں swipe steering، بڑا on-screen D-pad، centre pause key، Start/Pause/Restart، تین speed levels اور device-local best score ہے۔ Game مکمل offline ہے، کوئی ads/network call یا نئی Android permission استعمال نہیں کرتا۔
+**Native Game Zone میں چھ گیمز** شامل ہیں: Prime Snake (20 levels)، Block Puzzle (20 missions)، Sort Puzzle (20 levels)، Word Connect (20 levels)، Chess 360° (35 ranked levels، 360° rotating 3D board اور computer opponent)، اور Tap Rush Reflex (5 rounds، reaction-time average، false-start penalty اور local best score)۔
+
+Prime Snake Dashboard کے **Play** button اور More menu دونوں سے کھلتا ہے۔ اس میں swipe steering، بڑا on-screen D-pad، centre pause key، Start/Pause/Restart، تین speed levels اور device-local best score ہے۔ Snake مکمل offline ہے اور اپنی gameplay کے لیے ads/network call یا نئی Android permission استعمال نہیں کرتا۔ Game Zone کے scores/achievements کاروباری records سے الگ اور device-local رہتے ہیں۔
 
 Role-based navigation signed-in employee کی saved permissions کے مطابق business modules دکھاتی ہے۔ Official backend ہر online operation پر اپنی permission check بھی کرتا ہے؛ app-side menu filtering کو server security کا متبادل نہیں سمجھنا چاہیے۔
 
@@ -134,7 +136,7 @@ Customer, invoice, payment, product, stock or supplier records manually delete �
 - موبائل CSV فائل device کے cached snapshot سے بنتی ہے اور اس میں last-sync معلومات شامل ہوتی ہیں؛ مکمل ہونے کی تصدیق کے لیے اسے PRIME TRADE Official کے تازہ sync وقت سے ملائیں۔
 
 
-## Game Zone default sign-in access · 1.10.12
+## Game Zone default sign-in access · 1.10.13
 
 - ہر verified sign-in، بشمول Owner approval کے منتظر applicant، Native Android sign-in screen سے براہِ راست Game Zone کھول سکتا ہے۔
 - Owner Assistant، Main Branch Admin، Deputy Admin، Senior Operations Executive، Department Supervisor، Staff اور Warehouse Operator کو Game Zone کے لیے الگ Owner module approval درکار نہیں۔
