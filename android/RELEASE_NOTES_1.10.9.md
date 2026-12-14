@@ -1,14 +1,18 @@
 # PRIME TRADE Official Android 1.10.9
 
-## Rank Requests & Recommendations
-- Added the native Rank Requests & Recommendations page to Android navigation and the dashboard module grid.
-- Employee promotion requests, Main Branch Admin rank recommendations, and Owner Assistant appointment requests use the same authenticated PRIME TRADE Official API as the Web App.
-- Added a native Permission Change Request form for Main Admin, Deputy Admin and Owner's Assistant. It displays only eligible subordinate accounts, reads the saved rank/department, and filters modules through the native rank ceiling.
-- Recommendation and permission-change target lists are separate. Main Admin recommendation choices are restricted to Deputy Admin and Senior Operations Executive.
-- Requests never grant access on submission. The protected Owner makes the final decision in private Owner Control.
-- Game Zone remains isolated from all business rank and permission workflows.
+## Blueprint rank and access workflow
+- Adds the native Rank Requests & Recommendations page to the dashboard and module navigation.
+- Loads role-derived rank, score and allowed history from the authenticated Official API.
+- Employees can submit an Owner-reviewed request for a higher employee rank; a request by itself never changes rank or access.
+- Main Branch Admin can recommend eligible employees in the same branch for Deputy Admin or Senior Operations Executive.
+- Owner's Assistant can submit Deputy/Senior appointment requests and review a selected read-only notification feed; it cannot approve, reject or change business records.
+- Main Admin, Deputy Admin and Owner's Assistant can request scoped permission changes for eligible subordinate employees. Permission-only approvals keep the existing employee rank, branch, department and access expiry unchanged.
+- Each permission choice is limited by the target employee's current rank and Department ceiling. The Official server repeats identity, branch, role and Owner-confirmation checks.
+- Final rank and permission decisions are made only in the private Owner Control System after fresh step-up verification. Approval revokes existing Web and Android sessions; new access takes effect after the next sign-in.
+- Web and Android use the same authenticated Official API. Game Zone remains isolated from business ranks and request workflows.
 
-## Security & verification
-- Added Unit Tests proving that permission requests cannot exceed the target employee's existing rank or department ceiling.
-- CI must pass OSV, MobSF, Android Lint/Unit Tests, emulator security smoke tests, ClamAV malware scan, and signed APK integrity checks before release.
-- Version: 1.10.9 / Version Code 75.
+## Verification
+- Unit tests cover all eight employee ranks, the separate Game Zone profile, Reports gating, request visibility, department ceilings and the rule that rank/request visibility does not grant extra business modules.
+- The release is installable only after the current CI workflow passes emulator smoke tests, OSV dependency scan, MobSF, Android Lint/Unit Tests, ClamAV and APK integrity/security verification.
+
+**Version:** 1.10.9 · **Version Code:** 75.
