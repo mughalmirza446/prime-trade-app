@@ -89,7 +89,8 @@ final class PrimeExpandedGamesView extends LinearLayout {
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         level = clamp(preferences.getInt(gameCode + "_level", 1), 1, MAX_LEVEL);
         unlocked = clamp(preferences.getInt(gameCode + "_unlocked", level), 1, MAX_LEVEL);
-        level = Math.min(level, unlocked);
+        // Resume at the highest unlocked stage, even if the app closed just after a win.
+        level = Math.max(level, unlocked);
         best = Math.max(0, preferences.getInt(gameCode + "_best", 0));
         seed = System.currentTimeMillis() ^ (code.hashCode() * 7919L) ^ (level * 104729L);
         random = new Random(seed);
