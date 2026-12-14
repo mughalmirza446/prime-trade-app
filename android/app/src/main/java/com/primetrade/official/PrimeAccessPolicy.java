@@ -131,7 +131,7 @@ public final class PrimeAccessPolicy {
   String r=normalizedRole(role);
   if("owner".equals(r))return true;
   if("settings".equals(module))return "admin".equals(r);
-  // Game Zone is an automatic, separately confirmed module for every employee rank.
+  // Game Zone is a default sign-in feature for every employee rank; it does not need Owner approval.
   // Game Zone Player remains the only non-employee profile and receives no business modules.
   if("game".equals(module))return setOf(
     "owner_assistant","admin","deputy_admin","senior_operations_executive",
