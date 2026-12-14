@@ -448,19 +448,33 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void startGameZoneSession(){
+        startGameZoneSession(null);
+    }
+
+    private void startGameZoneSession(Runnable after){
         if(!AuthVault.hasCredentials(this)||!nativeMode||!internet()||locked)return;
-        if(!gameZoneSessionStarted){
-            gameZoneSessionStarted=true;
-            postGameZoneActivity("start",null,null,"Game Zone app opened / signed in",null);
-        }else{
-            postGameZoneActivity("heartbeat",null,null,"Game Zone foreground heartbeat",null);
-        }
+        boolean starting=!gameZoneSessionStarted;
+        gameZoneSessionStarted=true;
+        postGameZoneActivity(starting?"start":"heartbeat",null,null,
+                starting?"Game Zone app opened / signed in":"Game Zone foreground heartbeat",()->{
+            if(!gameZoneSessionStarted)return;
+            scheduleGameZoneHeartbeat();
+            if(after!=null)after.run();
+        });
+    }
+
+    private void scheduleGameZoneHeartbeat(){
         if(gameZoneHeartbeat!=null)presenceHandler.removeCallbacks(gameZoneHeartbeat);
         gameZoneHeartbeat=new Runnable(){
             @Override public void run(){
-                if(!nativeMode||!locationVerifiedThisLaunch||!AuthVault.hasCredentials(MainActivity.this))return;
-                postGameZoneActivity("heartbeat",null,null,"Game Zone session active",null);
-                presenceHandler.postDelayed(this,45000L);
+                if(!nativeMode||locked||!gameZoneSessionStarted||!AuthVault.hasCredentials(MainActivity.this)){
+                    stopGameZoneHeartbeat();
+                    return;
+                }
+                postGameZoneActivity("heartbeat",null,null,"Game Zone foreground heartbeat",()->{
+                    if(gameZoneSessionStarted&&!locked&&nativeMode)
+                        presenceHandler.postDelayed(this,45000L);
+                });
             }
         };
         presenceHandler.postDelayed(gameZoneHeartbeat,45000L);
@@ -473,30 +487,63 @@ public class MainActivity extends FragmentActivity {
 
     private void trackGameZoneSection(String section){
         if(!AuthVault.hasCredentials(this)||!nativeMode)return;
-        String next=gameCodeForSection(section);
         boolean gameArea="game".equals(section)||(section!=null&&section.startsWith("game_"));
-        if(!gameArea){next="";}
-        if(gameArea)startGameZoneSession();
-        if(next.equals(lastAuditedGameCode))return;
-        if(!lastAuditedGameCode.isEmpty()){
-            String oldCode=lastAuditedGameCode;
-            postGameZoneActivity("game_close",oldCode,gameTitleForCode(oldCode),"Closed "+gameTitleForCode(oldCode),null);
+        if(!gameArea){
+            if(gameZoneSessionStarted){
+                // The API's pause action closes the active game and the app session
+                // together. This stops Game Zone timing when an employee returns to business modules.
+                pauseGameZoneSession();
+            }else if(!lastAuditedGameCode.isEmpty()){
+                String oldCode=lastAuditedGameCode;
+                lastAuditedGameCode="";
+                postGameZoneActivity("game_close",oldCode,gameTitleForCode(oldCode),
+                        "Closed "+gameTitleForCode(oldCode),null);
+            }
+            return;
         }
+
+        String next=gameCodeForSection(section);
+        if(next.equals(lastAuditedGameCode)){
+            // A paused/offline session may resume on the same game screen.
+            if(!gameZoneSessionStarted){
+                startGameZoneSession(()->{
+                    if(!next.isEmpty()&&next.equals(lastAuditedGameCode))
+                        postGameZoneActivity("game_open",next,gameTitleForCode(next),
+                                "Opened "+gameTitleForCode(next),null);
+                });
+            }
+            return;
+        }
+
+        String previous=lastAuditedGameCode;
         lastAuditedGameCode=next;
-        if(!next.isEmpty()&&locationVerifiedThisLaunch){
-            String title=gameTitleForCode(next);
-            postGameZoneActivity("game_open",next,title,"Opened "+title,null);
+        if(!gameZoneSessionStarted){
+            startGameZoneSession(()->{
+                if(!next.isEmpty()&&next.equals(lastAuditedGameCode))
+                    postGameZoneActivity("game_open",next,gameTitleForCode(next),
+                            "Opened "+gameTitleForCode(next),null);
+            });
+            return;
+        }
+        if(!previous.isEmpty()){
+            postGameZoneActivity("game_close",previous,gameTitleForCode(previous),
+                    "Closed "+gameTitleForCode(previous),()->{
+                if(gameZoneSessionStarted&&!next.isEmpty()&&next.equals(lastAuditedGameCode))
+                    postGameZoneActivity("game_open",next,gameTitleForCode(next),
+                            "Opened "+gameTitleForCode(next),null);
+            });
+        }else if(!next.isEmpty()){
+            postGameZoneActivity("game_open",next,gameTitleForCode(next),
+                    "Opened "+gameTitleForCode(next),null);
         }
     }
 
     private void pauseGameZoneSession(){
         stopGameZoneHeartbeat();
         if(gameZoneSessionStarted&&AuthVault.hasCredentials(this)){
-            String previousGame=lastAuditedGameCode;
-            if(!previousGame.isEmpty()){
-                postGameZoneActivity("game_close",previousGame,gameTitleForCode(previousGame),"Game closed when app lock was engaged",null);
-            }
-            postGameZoneActivity("pause",null,null,"App locked / background re-verification started",()->{
+            // Server-side pause closes any active game, records its final bounded
+            // foreground time, and then closes the app session in one request.
+            postGameZoneActivity("pause",null,null,"Game Zone paused / left foreground",()->{
                 gameZoneSessionStarted=false;
                 gameZoneSessionId=null;
                 lastAuditedGameCode="";
@@ -984,9 +1031,7 @@ public class MainActivity extends FragmentActivity {
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
         stopNativePresenceHeartbeat();
-        startGameZoneSession();
-        if(nativeSection!=null&&("game".equals(nativeSection)||nativeSection.startsWith("game_")))
-            trackGameZoneSection(nativeSection);
+        trackGameZoneSection(nativeSection);
     }
 
     private void completeAuthentication(){
@@ -1083,7 +1128,7 @@ public class MainActivity extends FragmentActivity {
         if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||nativeWorkspace==null)return;
         if(nativeWorkspace.isGamingOnly()){
             stopNativePresenceHeartbeat();
-            startGameZoneSession();
+            trackGameZoneSection(nativeSection);
             return;
         }
         startNativePresenceHeartbeat();
@@ -1110,7 +1155,7 @@ public class MainActivity extends FragmentActivity {
         boolean gameOnly=nativeWorkspace!=null&&nativeWorkspace.isGamingOnly();
         if(gameOnly){
             stopNativePresenceHeartbeat();
-            startGameZoneSession();
+            if(!gameZoneSessionStarted)trackGameZoneSection(nativeSection);
         }else if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
         checkForAppUpdate(false);
         if(gameOnly)requestGameNotificationPermissionIfNeeded();
@@ -1966,8 +2011,9 @@ public class MainActivity extends FragmentActivity {
             }
         }
         if(nativeMode){
-            if(!locked&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly())startGameZoneSession();
-            else if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
+            if(!locked&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
+                trackGameZoneSection(nativeSection);
+            }else if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
             // Keep the active game view alive so its session resumes after an interstitial closes.
             if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
             checkForAppUpdate(false);
