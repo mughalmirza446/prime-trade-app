@@ -123,7 +123,7 @@ public final class PrimeAccessPolicy {
  }
 
  private static boolean isPlayableGameSection(String section){
-  return setOf("game","game_snake","game_block","game_sort","game_word","game_chess").contains(section);
+  return setOf("game","game_snake","game_block","game_sort","game_word","game_chess","game_reflex").contains(section);
  }
 
  private static boolean inRoleCeiling(String role,String module,String department){
@@ -265,7 +265,7 @@ public final class PrimeAccessPolicy {
    case "expenses":return "expenses";
    case "warehouse":case "suppliers":return "warehouse";
    case "reports":return "reports";
-   case "game":case "game_snake":case "game_block":case "game_sort":case "game_word":case "game_chess":return "game";
+   case "game":case "game_snake":case "game_block":case "game_sort":case "game_word":case "game_chess":case "game_reflex":return "game";
    default:return null;
   }
  }
