@@ -1011,7 +1011,7 @@ public class NativeWorkspaceView extends LinearLayout {
             Button playGame = smallButton("PLAY");
             playGame.setTextColor(0xFF173247);
             playGame.setBackground(gradient(0xFFF5D99B,0xFFD6AA61,12,0xFFFFE9B8));
-            playGame.setContentDescription("Open PRIME TRADE Game Zone with four offline games");
+            playGame.setContentDescription("Open PRIME TRADE Game Zone with six offline games");
             playGame.setOnClickListener(v -> render("game"));
             gameCard.addView(playGame, new LinearLayout.LayoutParams(dp(74), dp(40)));
             gameCard.setOnClickListener(v -> render("game"));
