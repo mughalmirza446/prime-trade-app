@@ -646,6 +646,27 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     public boolean isGamingOnly(){return PrimeAccessPolicy.isGameOnly(currentStaffProfile().optString("role",""));}
     private boolean isOwner(){return "owner".equalsIgnoreCase(currentStaffProfile().optString("role",""));}
+    private boolean canViewBusinessRecords(String type) {
+        JSONObject profile=currentStaffProfile();
+        return PrimeAccessPolicy.canViewBusinessRecords(profile.optString("role",""),
+                profile.optBoolean("permissions_owner_confirmed",false),type);
+    }
+    private boolean canDownloadBusinessRecords() {
+        JSONObject profile=currentStaffProfile();
+        return PrimeAccessPolicy.canDownloadBusinessRecords(profile.optString("role",""),
+                profile.optBoolean("permissions_owner_confirmed",false));
+    }
+    private boolean isBusinessRecordReadOnly() {
+        JSONObject profile=currentStaffProfile();
+        return PrimeAccessPolicy.isBusinessRecordReadOnly(profile.optString("role",""),
+                profile.optBoolean("permissions_owner_confirmed",false));
+    }
+    private boolean isConfirmedBranchAdmin() {
+        JSONObject profile=currentStaffProfile();
+        String role=profile.optString("role","");
+        return profile.optBoolean("permissions_owner_confirmed",false)
+                &&("admin".equals(role)||"deputy_admin".equals(role));
+    }}
     private java.util.Set<String> currentPermissionSet(){
         java.util.Set<String> permissions=new java.util.HashSet<>();
         JSONArray raw=currentStaffProfile().optJSONArray("permissions");
@@ -2387,9 +2408,16 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     private void renderCustomers() {
         heading("Customer book","Search customer contacts, open a customer profile and view the full account ledger when your role permits it.");
-        Button add=primaryButton("＋  Add customer");
-        add.setOnClickListener(v->addCustomer());
-        body.addView(add);
+        if(allowed("customers")&&!isBusinessRecordReadOnly()){
+            Button add=primaryButton("＋  Add customer");
+            add.setOnClickListener(v->addCustomer());
+            body.addView(add);
+        }
+        if(!canViewBusinessRecords("customers")){
+            cardTitle("Customer history · Restricted");
+            empty("Customer record history is limited to the Owner, Main Branch Admin and Deputy Admin. You may still create a customer when your Owner has enabled that action.");
+            return;
+        }
         cardTitle("Customer accounts");
         LinearLayout results=searchableResults("Search customer name, phone, email or address");
         JSONArray rows=sortedNewestFirst(store.rows("customers"),"customers");
@@ -2464,10 +2492,15 @@ public class NativeWorkspaceView extends LinearLayout {
         new AlertDialog.Builder(activity).setTitle(customer.optString("name","Customer details")).setView(scroll).setPositiveButton("Close",null).show();
     }
     private void renderInvoices() {
-        heading("Sales & cash memos","All active workspace users can review shared cash memos and invoice totals. Creating a new bill still requires Cash Memos permission.");
-        if(allowed("cash_memos")){
+        heading("Sales & cash memos","Cash memo history is limited by rank. Read-only users may review permitted history but cannot change business records.");
+        if(allowed("cash_memos")&&!isBusinessRecordReadOnly()){
             Button add=primaryButton("＋  Create new cash memo");add.setOnClickListener(v->addInvoice());
             body.addView(add);
+        }
+        if(!canViewBusinessRecords("invoices")){
+            cardTitle("Cash memo history · Restricted");
+            empty("Your rank may create cash memos when the Owner enables that permission, but shared invoice history is not available to this account.");
+            return;
         }
         LinearLayout filterBox=formBox();
         Spinner state=new Spinner(activity);
@@ -2504,7 +2537,9 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     private void renderProducts() {
         heading("Menu Editor","Manage the approved item catalogue, SKUs and barcodes.");
-        Button add=primaryButton("＋  Add product");add.setOnClickListener(v->addProduct());body.addView(add);
+        if(!isBusinessRecordReadOnly()){
+            Button add=primaryButton("＋  Add product");add.setOnClickListener(v->addProduct());body.addView(add);
+        }
         cardTitle("Menu Editor catalogue");
         LinearLayout results=searchableResults("Search product, SKU or barcode");
         JSONArray rows=store.rows("products");
@@ -2520,8 +2555,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderWarehouse() {
-        heading("Warehouse management","Record Stock IN / OUT offline. Server stock checks still apply when syncing.");
-        Button add=primaryButton("＋  Record stock movement");add.setOnClickListener(v->addStock());body.addView(add);
+        heading("Warehouse management","Stock operations are available only within your Owner-approved role permissions.");
+        if(!isBusinessRecordReadOnly()){
+            Button add=primaryButton("＋  Record stock movement");add.setOnClickListener(v->addStock());body.addView(add);
+        }
         cardTitle("Current products");
         LinearLayout productResults=searchableResults("Search warehouse product or SKU");
         JSONArray rows=store.rows("products");
@@ -2536,7 +2573,14 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     private void renderList(String type,String title,String first,String second,Runnable add) {
         heading(title,"Search each record, filter by date and sync status, then open a record to review its saved details.");
-        Button button=primaryButton("＋  Add new");button.setOnClickListener(v->add.run());body.addView(button);
+        if(!isBusinessRecordReadOnly()&&allowed(type)){
+            Button button=primaryButton("＋  Add new");button.setOnClickListener(v->add.run());body.addView(button);
+        }
+        if(!canViewBusinessRecords(type)){
+            cardTitle(title+" history · Restricted");
+            empty("This account may use only the actions enabled by the Owner. Saved "+title.toLowerCase()+" history is limited to the Owner, Main Branch Admin and Deputy Admin.");
+            return;
+        }
         LinearLayout filterBox=formBox();
         Spinner state=new Spinner(activity);
         String[] states={"All records","Waiting to sync","Needs attention","Synced / confirmed"};
@@ -2648,6 +2692,11 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderReports() {
+        if(!canDownloadBusinessRecords()){
+            heading("Business reports · Restricted","Business record reports are reserved for the Owner, Main Branch Admin and Deputy Admin.");
+            empty("This rank does not have permission to view or download the business record history.");
+            return;
+        }
         if(reportFrom.isEmpty())reportFrom=monthStartDate();
         if(reportTo.isEmpty())reportTo=today();
         heading("Business reports","Filter sales, receipts and expenses by business date. Receivables and stock are current snapshots.");
@@ -2702,9 +2751,11 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Stock at current purchase cost",(allowed("products")||allowed("warehouse"))?money(stockValue):"Restricted"},
                 {"Low-stock products",(allowed("products")||allowed("warehouse"))?String.valueOf(lowStock):"Restricted"}
         });
-        Button export=primaryButton("⇩  Export report summary (CSV)");
-        export.setOnClickListener(v->exportReportSummaryCsv());
-        body.addView(export);
+        if(canDownloadBusinessRecords()){
+            Button export=primaryButton("⇩  Download report summary (CSV)");
+            export.setOnClickListener(v->exportReportSummaryCsv());
+            body.addView(export);
+        }
         TextView note=new TextView(activity);
         note.setText("Period cash movement (receipts less recorded expenses): "+
                 (allowed("payments")&&allowed("expenses")?money(collected-expenseTotal):"Restricted")+
