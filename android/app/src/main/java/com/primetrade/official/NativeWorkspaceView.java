@@ -497,11 +497,42 @@ public class NativeWorkspaceView extends LinearLayout {
             body.removeAllViews();
             heading("Game Zone access paused","The Owner has paused Game Zone for this account. Business modules remain controlled separately.");
             empty(reason==null||reason.trim().isEmpty()
-                    ?"Contact your PRIME TRADE Owner to request access restoration."
-                    :reason.trim()+"\n\nContact your PRIME TRADE Owner to request access restoration.");
-            Button signOut=primaryButton("Sign out");
+                    ?"Contact your PRIME TRADE Owner to request restoration. Temporary pauses expire automatically; you can check access again below."
+                    :reason.trim()+"\n\nTemporary pauses expire automatically. Check access again after the pause ends, or contact your PRIME TRADE Owner.");
+            Button checkAccess=primaryButton("↻  Check Game Zone access");
+            checkAccess.setOnClickListener(v->{
+                checkAccess.setEnabled(false);
+                remoteAction.request("/api/staff/profile","GET",null,(data,error)->{
+                    if(error!=null||data==null){
+                        checkAccess.setEnabled(true);
+                        Toast.makeText(activity,error==null?"Could not check Game Zone access. Connect and retry.":error,Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    JSONObject profile=data.optJSONObject("profile");
+                    boolean allowed=data.optBoolean("game_access",profile!=null&&profile.optBoolean("game_access",false));
+                    boolean blocked=data.optBoolean("game_access_blocked",profile!=null&&profile.optBoolean("game_access_blocked",false));
+                    if(allowed&&!blocked&&profile!=null){
+                        store.saveCache("staff_profile",data);
+                        Toast.makeText(activity,"Game Zone access is active again.",Toast.LENGTH_SHORT).show();
+                        render("game");
+                    }else{
+                        String detail=data.optString("game_access_reason",
+                                profile==null?"The Owner has not restored Game Zone access yet."
+                                :profile.optString("game_access_reason","The Owner has not restored Game Zone access yet."));
+                        String until=data.optString("game_access_blocked_until",
+                                profile==null?"":profile.optString("game_access_blocked_until",""));
+                        if(!until.isEmpty())detail+="\nTemporary pause ends: "+until;
+                        checkAccess.setEnabled(true);
+                        showGameZoneBlocked(detail);
+                    }
+                });
+            });
+            body.addView(checkAccess,new LinearLayout.LayoutParams(-1,dp(48)));
+            LinearLayout.LayoutParams signOutLp=new LinearLayout.LayoutParams(-1,dp(48));
+            signOutLp.topMargin=dp(9);
+            Button signOut=secondaryButton("Sign out");
             signOut.setOnClickListener(v->signOutAction.run());
-            body.addView(signOut,new LinearLayout.LayoutParams(-1,dp(48)));
+            body.addView(signOut,signOutLp);
         }catch(RuntimeException error){
             android.util.Log.e("PRIME TRADE","Could not show Game Zone access block message.",error);
         }
