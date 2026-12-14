@@ -2938,6 +2938,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addSupplier(){
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("warehouse")){Toast.makeText(activity,"Warehouse permission is required.",Toast.LENGTH_LONG).show();return;}
         LinearLayout form=formBox();
         EditText name=field(form,"Supplier / company name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -2960,6 +2964,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addSupplierPurchase(){
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("warehouse")){Toast.makeText(activity,"Warehouse permission is required.",Toast.LENGTH_LONG).show();return;}
         if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to record a purchase. No offline purchase was created.",Toast.LENGTH_LONG).show();return;}
         JSONArray currentSuppliers=supplierRows(),cachedProducts=store.rows("products");
@@ -3076,6 +3084,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addSupplierPayment(){
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!supplierFinanceAccess()){Toast.makeText(activity,"Warehouse and Payments access are required.",Toast.LENGTH_LONG).show();return;}
         if(!androidOnline()){Toast.makeText(activity,"Connect to the internet to record a supplier payment. No offline payment was created.",Toast.LENGTH_LONG).show();return;}
         JSONArray current=supplierRows(),bills=supplierBills();
@@ -5052,6 +5064,10 @@ public class NativeWorkspaceView extends LinearLayout {
         }
     }
     private void addCustomer() {
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("customers")){Toast.makeText(activity,"Your Owner has not enabled Customers access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         cardTitleForForm(box,"CUSTOMER DETAILS");
@@ -5230,6 +5246,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addProduct() {
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("products")){Toast.makeText(activity,"Menu Editor access has not been enabled for this account.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText name=field(box,"Product name *",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -5253,6 +5273,10 @@ public class NativeWorkspaceView extends LinearLayout {
         });
     }
     private void addExpense() {
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("expenses")){Toast.makeText(activity,"Your Owner has not enabled Expenses access.",Toast.LENGTH_LONG).show();return;}
         LinearLayout box=formBox();
         EditText title=field(box,"Expense title *",InputType.TYPE_CLASS_TEXT);
@@ -5306,6 +5330,10 @@ public class NativeWorkspaceView extends LinearLayout {
         return reserved;
     }
     private void addPayment() {
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("payments")){Toast.makeText(activity,"Your Owner has not enabled Payments access.",Toast.LENGTH_LONG).show();return;}
         JSONArray savedInvoices=sortedNewestFirst(store.rows("invoices"),"invoices");
         List<JSONObject> unpaid=new ArrayList<>();
@@ -5577,6 +5605,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addInvoice() {
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!androidOnline()){buildInvoiceForm();return;}
         remoteAction.request("/api/workspace-settings","GET",null,(data,error)->{
             if(data!=null){
@@ -5593,6 +5625,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void buildInvoiceForm() {
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("cash_memos")){Toast.makeText(activity,"Your Owner has not enabled Cash Memos access.",Toast.LENGTH_LONG).show();return;}
         JSONArray cachedProducts=store.rows("products");
         List<JSONObject> products=new ArrayList<>();
@@ -5734,6 +5770,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void addStock() {
+        if(isBusinessRecordReadOnly()){
+            Toast.makeText(activity,"This rank is read-only for business records.",Toast.LENGTH_LONG).show();
+            return;
+        }
         if(!allowed("warehouse")){Toast.makeText(activity,"Your Owner has not enabled Warehouse access.",Toast.LENGTH_LONG).show();return;}
         JSONArray products=store.rows("products");List<JSONObject> available=new ArrayList<>();List<String> labels=new ArrayList<>();
         for(int i=0;i<products.length();i++){JSONObject p=products.optJSONObject(i);if(p!=null){available.add(p);labels.add(p.optString("name")+" · "+number(availableStock(p)));}}
