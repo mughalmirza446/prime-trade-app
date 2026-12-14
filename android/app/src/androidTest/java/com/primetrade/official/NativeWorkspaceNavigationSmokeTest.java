@@ -155,6 +155,17 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     assertNotNull("Tap Rush must expose its native reaction board",
                             findByDescription(workspace,
                                     "Tap Rush Reflex five-round reaction training game. Wait for green, then tap the large target."));
+                    View reflexTarget = findByDescription(workspace,
+                            "Tap Rush Reflex. START TEST. TAP TO BEGIN");
+                    assertNotNull("Tap Rush must expose its start target", reflexTarget);
+                    reflexTarget.performClick();
+                    assertNotNull("Tap Rush must enter the wait-for-green state",
+                            findByDescription(workspace,
+                                    "Tap Rush Reflex. WAIT FOR GREEN. DO NOT TAP YET"));
+                    reflexTarget.performClick();
+                    assertNotNull("An early tap must be recorded as a false start with a penalty",
+                            findByDescription(workspace,
+                                    "Tap Rush Reflex. FALSE START. +1,500 ms PENALTY"));
 
                     // Chess must expose a perspective board and its 360-degree camera control.
                     workspace.render("game_chess");
