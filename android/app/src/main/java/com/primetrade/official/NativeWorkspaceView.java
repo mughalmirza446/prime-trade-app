@@ -2833,28 +2833,34 @@ public class NativeWorkspaceView extends LinearLayout {
         JSONArray suppliers=sortedSupplierRows(supplierRows());
         JSONArray bills=supplierBills();
         boolean finance=supplierFinanceAccess();
-        heading("Supplier management","Native supplier accounts, purchase bills and payables. New operations are verified by PRIME TRADE Official when online.");
-        LinearLayout actionRow=new LinearLayout(activity);
-        Button add=primaryButton("＋  Add supplier");
-        Button purchase=actionButton("＋  Purchase bill");
-        LinearLayout.LayoutParams half=new LinearLayout.LayoutParams(0,dp(46),1);
-        actionRow.addView(add,half);
-        LinearLayout.LayoutParams half2=new LinearLayout.LayoutParams(0,dp(46),1);half2.leftMargin=dp(8);
-        actionRow.addView(purchase,half2);
-        body.addView(actionRow);
-        add.setOnClickListener(v->addSupplier());
-        purchase.setOnClickListener(v->addSupplierPurchase());
-        if(finance){
+        heading("Supplier management","Supplier history is limited to the Owner, Main Branch Admin and Deputy Admin. Other roles may use only the Owner-approved operational actions.");
+        boolean canViewSupplierHistory=canViewBusinessRecords("suppliers");
+        boolean canManageSuppliers=allowed("warehouse")&&!isBusinessRecordReadOnly();
+        if(canManageSuppliers){
+            Button add=primaryButton("＋  Add supplier");
+            add.setOnClickListener(v->addSupplier());
+            body.addView(add);
+            if(canViewSupplierHistory&&suppliers.length()>0){
+                Button purchase=actionButton("＋  Purchase bill");
+                LinearLayout.LayoutParams purchaseLp=new LinearLayout.LayoutParams(-1,dp(44));
+                purchaseLp.topMargin=dp(7);body.addView(purchase,purchaseLp);
+                purchase.setOnClickListener(v->addSupplierPurchase());
+            }
+        }
+        if(finance&&!isBusinessRecordReadOnly()){
             Button pay=actionButton("◷  Record supplier payment");
             LinearLayout.LayoutParams payLp=new LinearLayout.LayoutParams(-1,dp(44));payLp.topMargin=dp(8);body.addView(pay,payLp);
             pay.setOnClickListener(v->addSupplierPayment());
-        }else{
-            empty("Supplier financial balances and payments require both Warehouse and Payments permission.");
         }
         TextView syncNote=new TextView(activity);
-        syncNote.setText("Supplier data is cached for offline viewing. Creating suppliers, purchase bills or payments needs an internet connection and is saved directly through Official server validation.");
+        syncNote.setText("Supplier operations require internet and Official server validation. Read-only ranks cannot create or change supplier records.");
         syncNote.setTextColor(MUTED);syncNote.setTextSize(10);syncNote.setLineSpacing(dp(2),1f);
         LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);noteLp.topMargin=dp(10);noteLp.bottomMargin=dp(4);body.addView(syncNote,noteLp);
+        if(!canViewSupplierHistory){
+            cardTitle("Supplier history · Restricted");
+            empty("Supplier account, bill and payable history is limited to the Owner, Main Branch Admin and Deputy Admin.");
+            return;
+        }
         cardTitle("Supplier accounts · "+suppliers.length());
         LinearLayout supplierResults=searchableResults("Search supplier name, phone or email");
         for(int i=0;i<suppliers.length();i++){
@@ -3631,7 +3637,56 @@ public class NativeWorkspaceView extends LinearLayout {
         }
     }
 
+    /** Save a report to Downloads without launching an Android share sheet. */
+    private String saveFileToDownloads(File source,String displayName,String mimeType) throws Exception {
+        if(source==null||!source.isFile()||source.length()<=0)throw new IllegalStateException("The report file is empty.");
+        String safeName=(displayName==null?"prime_trade_export":displayName).replaceAll("[^A-Za-z0-9._-]","_");
+        if(Build.VERSION.SDK_INT>=29){
+            android.content.ContentResolver resolver=activity.getContentResolver();
+            android.content.ContentValues values=new android.content.ContentValues();
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,safeName);
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,mimeType);
+            values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS+"/PRIME TRADE");
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
+            Uri destination=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+            if(destination==null)throw new IllegalStateException("Android could not create a file in Downloads.");
+            try{
+                try(java.io.InputStream input=new java.io.FileInputStream(source);
+                    java.io.OutputStream output=resolver.openOutputStream(destination,"w")){
+                    if(output==null)throw new IllegalStateException("Android could not open the Downloads file.");
+                    byte[] buffer=new byte[8192];int count;
+                    while((count=input.read(buffer))!=-1)output.write(buffer,0,count);
+                    output.flush();
+                }
+                android.content.ContentValues ready=new android.content.ContentValues();
+                ready.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+                resolver.update(destination,ready,null,null);
+                return "Downloads/PRIME TRADE/"+safeName;
+            }catch(Exception error){
+                resolver.delete(destination,null,null);
+                throw error;
+            }
+        }
+        File external=activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+        if(external==null)throw new IllegalStateException("External app storage is not available on this device.");
+        File directory=new File(external,"PRIME TRADE");
+        if(!directory.exists()&&!directory.mkdirs())throw new IllegalStateException("Could not create the PRIME TRADE download folder.");
+        File destination=new File(directory,safeName);
+        try(java.io.InputStream input=new java.io.FileInputStream(source);
+            java.io.OutputStream output=new java.io.FileOutputStream(destination)){
+            byte[] buffer=new byte[8192];int count;
+            while((count=input.read(buffer))!=-1)output.write(buffer,0,count);
+            output.flush();
+        }
+        return destination.getAbsolutePath();
+    }
+
     private void exportReportSummaryCsv() {
+        if(!canDownloadBusinessRecords()){
+            Toast.makeText(activity,"Only the Owner, Main Branch Admin and Deputy Admin may download business reports.",Toast.LENGTH_LONG).show();
+            return;
+        }
         int pending=store.pendingCount();
         String snapshotState=pending>0
                 ?"Includes "+pending+" local record(s) awaiting Official confirmation"
@@ -3684,13 +3739,9 @@ public class NativeWorkspaceView extends LinearLayout {
                 output.write(csv.toString().getBytes(StandardCharsets.UTF_8));
                 output.flush();
             }
-            Uri contentUri=FileProvider.getUriForFile(activity,activity.getPackageName()+".fileprovider",report);
-            Intent send=new Intent(Intent.ACTION_SEND);
-            send.setType("text/csv");
-            send.putExtra(Intent.EXTRA_SUBJECT,"PRIME TRADE report summary");
-            send.putExtra(Intent.EXTRA_STREAM,contentUri);
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            activity.startActivity(Intent.createChooser(send,"Export PRIME TRADE report"));
+            String savedPath=saveFileToDownloads(report,report.getName(),"text/csv");
+            report.delete();
+            Toast.makeText(activity,"Report downloaded: "+savedPath,Toast.LENGTH_LONG).show();
         }catch(Exception error){
             Toast.makeText(activity,"Report export failed: "+(error.getMessage()==null?"Try again.":error.getMessage()),Toast.LENGTH_LONG).show();
         }
