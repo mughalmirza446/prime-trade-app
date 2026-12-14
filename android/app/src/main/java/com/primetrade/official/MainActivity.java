@@ -504,13 +504,15 @@ public class MainActivity extends FragmentActivity {
 
         String next=gameCodeForSection(section);
         if(next.equals(lastAuditedGameCode)){
-            // A paused/offline session may resume on the same game screen.
+            // A paused/offline/interstitial session may resume on the same game screen.
             if(!gameZoneSessionStarted){
                 startGameZoneSession(()->{
                     if(!next.isEmpty()&&next.equals(lastAuditedGameCode))
                         postGameZoneActivity("game_open",next,gameTitleForCode(next),
                                 "Opened "+gameTitleForCode(next),null);
                 });
+            }else if(gameZoneHeartbeat==null&&!locked){
+                startGameZoneSession();
             }
             return;
         }
