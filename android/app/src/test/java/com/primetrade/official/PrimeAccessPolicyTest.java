@@ -75,14 +75,18 @@ public final class PrimeAccessPolicyTest {
   for(String role:Arrays.asList("owner_assistant","admin","deputy_admin","senior_operations_executive","department_supervisor","staff","warehouse")){
    assertTrue(role+" gets Game Zone without Owner module approval",PrimeAccessPolicy.hasModule(role,false,set(),"game"));
    assertTrue(role+" can open Game Zone without Owner module approval",PrimeAccessPolicy.canOpenSection(role,false,set(),"game"));
+   assertTrue(role+" can open Tap Rush without Owner module approval",PrimeAccessPolicy.canOpenSection(role,false,set(),"game_reflex"));
+   assertEquals("game",PrimeAccessPolicy.moduleForSection("game_reflex"));
    assertFalse(role+" cannot open customer records before Owner approval",PrimeAccessPolicy.hasModule(role,false,set(),"customers"));
   }
   assertTrue("A newly verified applicant gets only Game Zone",PrimeAccessPolicy.hasModule("applicant",false,set(),"game"));
   assertTrue("A newly verified applicant can open Game Zone",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"game"));
+  assertTrue("A newly verified applicant can open Tap Rush",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"game_reflex"));
   assertFalse("An applicant cannot open the business dashboard",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"dashboard"));
   assertFalse("An applicant cannot view invoices",PrimeAccessPolicy.canViewBusinessRecords("applicant",false,"invoices"));
   assertTrue("Owner always has Game Zone",PrimeAccessPolicy.hasModule("owner",false,set(),"game"));
   assertTrue("Game Zone Player has only Game Zone",PrimeAccessPolicy.hasModule("game_only",false,set(),"game"));
+  assertTrue("Game Zone Player can open Tap Rush",PrimeAccessPolicy.canOpenSection("game_only",true,set("game"),"game_reflex"));
   assertTrue("Main Branch Admin keeps only the native app/update Settings route",PrimeAccessPolicy.canOpenSection("admin",true,set(),"settings"));
   assertFalse("Deputy Admin cannot open security settings",PrimeAccessPolicy.canOpenSection("deputy_admin",true,set(),"settings"));
  }
