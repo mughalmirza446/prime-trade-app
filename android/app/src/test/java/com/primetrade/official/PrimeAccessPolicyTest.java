@@ -139,6 +139,23 @@ public final class PrimeAccessPolicyTest {
   assertTrue(PrimeAccessPolicy.canOpenSection("owner",true,none,"notifications"));
  }
 
+
+ @Test public void rankRequestsFollowTheBlueprintAndReportsGate(){
+  Set<String> reports=set("reports","dashboard","customers","cash_memos","payments");
+  Set<String> noReports=set("dashboard","customers");
+  assertTrue("Owner may review the full rank queue",PrimeAccessPolicy.canOpenSection("owner",true,set(),"rank-requests"));
+  assertTrue("Owner Assistant can review and request appointments with Reports",PrimeAccessPolicy.canOpenSection("owner_assistant",true,reports,"rank-requests"));
+  assertFalse("Owner Assistant cannot open the queue without Reports",PrimeAccessPolicy.canOpenSection("owner_assistant",true,noReports,"rank-requests"));
+  assertTrue("Main Admin can recommend Deputy/Senior with Reports",PrimeAccessPolicy.canOpenSection("admin",true,reports,"rank-requests"));
+  assertFalse("Main Admin cannot open the rank queue without Reports",PrimeAccessPolicy.canOpenSection("admin",true,noReports,"rank-requests"));
+  assertTrue("Deputy can submit a limited self-request with Reports",PrimeAccessPolicy.canOpenSection("deputy_admin",true,reports,"rank-requests"));
+  assertFalse("Deputy cannot access the queue without Reports",PrimeAccessPolicy.canOpenSection("deputy_admin",true,noReports,"rank-requests"));
+  for(String role:Arrays.asList("senior_operations_executive","department_supervisor","staff","warehouse")){
+   assertTrue(role+" can request their next promotion after Owner confirmation",PrimeAccessPolicy.canOpenSection(role,true,set(),"rank-requests"));
+   assertFalse(role+" cannot use rank requests before Owner confirmation",PrimeAccessPolicy.canOpenSection(role,false,set(),"rank-requests"));
+  }
+  assertFalse("Game Zone never sees business rank requests",PrimeAccessPolicy.canOpenSection("game_only",true,set("game"),"rank-requests"));
+ }
  @Test public void unknownRolesFailClosed(){
   assertEquals("PENDING",PrimeAccessPolicy.rankCodeForRole("unexpected"));
   assertEquals(-1,PrimeAccessPolicy.rankLevelForRole("unexpected"));
