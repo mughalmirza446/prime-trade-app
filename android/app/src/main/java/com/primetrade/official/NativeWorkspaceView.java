@@ -666,7 +666,7 @@ public class NativeWorkspaceView extends LinearLayout {
         String role=profile.optString("role","");
         return profile.optBoolean("permissions_owner_confirmed",false)
                 &&("admin".equals(role)||"deputy_admin".equals(role));
-    }}
+    }
     private java.util.Set<String> currentPermissionSet(){
         java.util.Set<String> permissions=new java.util.HashSet<>();
         JSONArray raw=currentStaffProfile().optJSONArray("permissions");
