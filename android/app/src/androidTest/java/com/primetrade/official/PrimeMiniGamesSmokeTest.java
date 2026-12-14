@@ -17,7 +17,7 @@ import static org.junit.Assert.assertTrue;
 @RunWith(AndroidJUnit4.class)
 public final class PrimeMiniGamesSmokeTest {
     @Test
-    public void allThreeNewNativeGamesRenderOnDevice() {
+    public void allNewNativeGameBoardsRenderOnDevice() {
         android.content.Context context =
                 InstrumentationRegistry.getInstrumentation().getTargetContext();
         AuthVault.clear(context);
@@ -47,6 +47,24 @@ public final class PrimeMiniGamesSmokeTest {
                 View wheel = findByDescription(words,
                         "Letter buttons. Tap letters one by one, then press Submit Word. Or swipe across letters to submit a word.");
                 assertNotNull("Word Connect letter wheel should render", wheel);
+
+                String[] codes = {"merge", "memory", "sudoku", "tetris", "connect", "checkers"};
+                String[] boardDescriptions = {
+                        "2048 board. Swipe in any direction or use arrow controls to combine matching number tiles.",
+                        "Memory Match card grid. Tap cards to reveal and match pairs.",
+                        "Sudoku 9 by 9 grid. Select a cell, then use the number pad.",
+                        "Tetris 10 by 20 falling block arena. Use move, rotate and drop controls.",
+                        "Connect Four 7 by 6 board. Tap a column to drop your counter.",
+                        "Checkers 8 by 8 board. Select a piece and tap a legal destination."
+                };
+                for (int i = 0; i < codes.length; i++) {
+                    PrimeExpandedGamesView expanded = new PrimeExpandedGamesView(activity, codes[i]);
+                    activity.setContentView(expanded);
+                    View board = findByDescription(expanded, boardDescriptions[i]);
+                    assertNotNull(codes[i] + " gameplay board should render", board);
+                    assertTrue(codes[i] + " gameplay board should have a touch area",
+                            board.getLayoutParams().height > 0);
+                }
             });
             scenario.onActivity(activity -> activity.setContentView(new View(activity)));
         }
