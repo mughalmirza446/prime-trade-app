@@ -595,6 +595,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_sort": renderSortPuzzle(); break;
                 case "game_word": renderWordConnect(); break;
                 case "game_chess": renderChess(); break;
+                case "game_reflex": renderTapRushReflex(); break;
                 default: renderDashboard();
             }
         } catch(RuntimeException error) {
@@ -1001,7 +1002,7 @@ public class NativeWorkspaceView extends LinearLayout {
             gameTitle.setTextSize(12);
             gameTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             TextView gameDescription = new TextView(activity);
-            gameDescription.setText("5 premium games · Personal records · Works offline");
+            gameDescription.setText("6 premium games · Personal records · Works offline");
             gameDescription.setTextColor(0xFFDCE9ED);
             gameDescription.setTextSize(9);
             gameCopy.addView(gameTitle);
@@ -1630,6 +1631,14 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(card, cardLp);
     }
 
+    private void renderTapRushReflex() {
+        heading("TAP RUSH REFLEX", "Five-round reaction training · Offline · Your best score stays on this device.");
+        PrimeTapRushReflexGameView game = new PrimeTapRushReflexGameView(activity);
+        LinearLayout.LayoutParams gameLp = new LinearLayout.LayoutParams(-1, -2);
+        gameLp.topMargin = dp(4);
+        body.addView(game, gameLp);
+    }
+
     private void renderGameZone() {
         heading("PRIME TRADE · GAME ZONE", "Premium offline mini-games with independent scores and records.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
@@ -1650,6 +1659,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("SORT PUZZLE", "20 levels · Glass tubes · Hints & 3-star goals", "LOGIC 03", "game_sort", 0xFFB18AFF);
         addGameCard("WORD CONNECT", "20 levels · Tap or swipe letters · Word challenges", "WORD LAB 04", "game_word", 0xFFFFA76B);
         addGameCard("CHESS 360°", "Two players · Rotating perspective board · Offline match", "GRAND ARENA 05", "game_chess", 0xFFFFD477);
+        addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 06", "game_reflex", 0xFF42D9B7);
 
         cardTitle("PLAYER CENTER");
         addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
