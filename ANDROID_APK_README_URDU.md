@@ -5,8 +5,8 @@
 ## 1. Current build information
 
 - Application ID: `com.primetrade.official`
-- Debug test application ID: `com.primetrade.official.v161`
-- Current source version: `1.10.11` (versionCode 77; debug build label: `1.10.11-test`)
+- Debug test application ID: `com.primetrade.official.v162`
+- Current source version: `1.10.12` (versionCode 78; debug build label: `1.10.12-test`)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -127,14 +127,14 @@ Customer, invoice, payment, product, stock or supplier records manually delete �
 
 ## Rank-based access changes · 1.10.10
 
-- Game Zone خودکار طور پر ہر Owner-confirmed employee rank کو ملتا ہے، Owner's Assistant سے Warehouse Operator تک۔ Game Zone Player الگ non-employee profile ہے اور اسے صرف Game Zone ملتا ہے۔
+- Game Zone ہر verified sign-in اور تمام employee ranks کو فوراً ملتا ہے، Owner's Assistant سے Warehouse Operator تک؛ اس کے لیے الگ Owner module approval نہیں چاہیے۔ Game Zone Player الگ non-employee profile ہے اور اسے صرف Game Zone ملتا ہے۔
 - مکمل business-record history صرف Owner، confirmed Main Branch Admin اور confirmed Deputy Admin دیکھ اور ڈاؤنلوڈ کر سکتے ہیں۔ Admin/Deputy read-only ہیں؛ ان کی فائلیں موبائل کے Downloads میں محفوظ ہوتی ہیں، ایپ کے Share Sheet سے نہیں بھیجی جاتیں۔
 - Senior Operations Executive صرف Cash Memo/Invoice اور Payment history دیکھ سکتا ہے؛ ترمیم، export، print یا proof-file download نہیں کر سکتا۔
 - باقی ranks کو customer، invoice، payment، expense، supplier یا stock-movement کی پرانی history نہیں دکھائی جاتی۔ منظور شدہ operational catalogue اور موجودہ stock اعداد صرف متعلقہ کام کے لیے رہتے ہیں۔
 - موبائل CSV فائل device کے cached snapshot سے بنتی ہے اور اس میں last-sync معلومات شامل ہوتی ہیں؛ مکمل ہونے کی تصدیق کے لیے اسے PRIME TRADE Official کے تازہ sync وقت سے ملائیں۔
 
 
-## Game Zone default sign-in access · 1.10.11
+## Game Zone default sign-in access · 1.10.12
 
 - ہر verified sign-in، بشمول Owner approval کے منتظر applicant، Native Android sign-in screen سے براہِ راست Game Zone کھول سکتا ہے۔
 - Owner Assistant، Main Branch Admin، Deputy Admin، Senior Operations Executive، Department Supervisor، Staff اور Warehouse Operator کو Game Zone کے لیے الگ Owner module approval درکار نہیں۔
