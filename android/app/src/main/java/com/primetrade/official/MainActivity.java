@@ -2271,8 +2271,9 @@ public class MainActivity extends FragmentActivity {
                 if(cookie==null||cookie.length()<8||cookie.length()>4096||cookie.contains("\r")||cookie.contains("\n"))
                     throw new IllegalStateException("The signed-in Official session is missing or invalid.");
                 AuthVault.save(MainActivity.this,sessionKey,cookie);
-                locationVerifiedThisLaunch=true; // native email sign-in already captured its disclosed one-shot GPS point.
-                securePrefs.edit().putBoolean("pt_location_verified_this_launch",true).apply();
+                // Game Zone Player is timestamp-only and never needs a GPS verification point.
+                locationVerifiedThisLaunch=!gameOnly;
+                securePrefs.edit().putBoolean("pt_location_verified_this_launch",!gameOnly).apply();
                 nativeAttendanceSessionStarted=false;
                 JSONObject profileCache=new JSONObject();
                 profileCache.put("profile",data.optJSONObject("profile"));
