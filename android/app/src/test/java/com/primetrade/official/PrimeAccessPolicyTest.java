@@ -171,6 +171,19 @@ public final class PrimeAccessPolicyTest {
   assertTrue("Finance Supervisor can request expense access",PrimeAccessPolicy.hasModule("department_supervisor",true,selected,"expenses","finance"));
   assertFalse("Unconfirmed profile never receives module access from a request",PrimeAccessPolicy.hasModule("staff",false,selected,"customers"));
  }
+
+ @Test public void rankRequestsDoNotGrantExtraBusinessModules(){
+  Set<String> reportOnly=set("reports");
+  assertTrue(PrimeAccessPolicy.canOpenSection("admin",true,reportOnly,"rank-requests"));
+  assertFalse("Opening Rank Requests must not grant cash memo access",PrimeAccessPolicy.hasModule("admin",true,reportOnly,"cash_memos"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("owner_assistant",true,reportOnly,"rank-requests"));
+  assertFalse("Assistant request visibility remains read-only",PrimeAccessPolicy.hasModule("owner_assistant",true,reportOnly,"expenses"));
+  for(String role:Arrays.asList("senior_operations_executive","department_supervisor","staff","warehouse")){
+   assertTrue(role,PrimeAccessPolicy.canOpenSection(role,true,set(),"rank-requests"));
+   assertFalse(role+" does not gain payment access from rank visibility",PrimeAccessPolicy.hasModule(role,true,set(),"payments"));
+  }
+  assertFalse("Game Zone is separate from the employee Rank Requests area",PrimeAccessPolicy.canOpenSection("game_only",true,set("game"),"rank-requests"));
+ }
  @Test public void unknownRolesFailClosed(){
   assertEquals("PENDING",PrimeAccessPolicy.rankCodeForRole("unexpected"));
   assertEquals(-1,PrimeAccessPolicy.rankLevelForRole("unexpected"));
