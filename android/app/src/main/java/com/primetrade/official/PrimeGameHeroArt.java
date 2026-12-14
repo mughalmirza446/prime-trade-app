@@ -62,6 +62,12 @@ final class PrimeGameHeroArt extends View {
         else if ("sort".equals(style)) drawSortEmblem(canvas, w, h);
         else if ("snake".equals(style)) drawSnakeEmblem(canvas, w, h);
         else if ("chess".equals(style)) drawChessEmblem(canvas, w, h);
+        else if ("merge".equals(style)) drawMergeEmblem(canvas, w, h);
+        else if ("memory".equals(style)) drawMemoryEmblem(canvas, w, h);
+        else if ("sudoku".equals(style)) drawSudokuEmblem(canvas, w, h);
+        else if ("tetris".equals(style)) drawTetrisEmblem(canvas, w, h);
+        else if ("connect".equals(style)) drawConnectEmblem(canvas, w, h);
+        else if ("checkers".equals(style)) drawCheckersEmblem(canvas, w, h);
         else drawWordEmblem(canvas, w, h);
 
         float phase = PrimeArcadeCanvas.phase();
@@ -130,6 +136,143 @@ final class PrimeGameHeroArt extends View {
         paint.setColor(0xFFBCEFFF);
         canvas.drawCircle(w * .77f, h * .30f, PrimeGameUi.dp(getContext(), 2), paint);
         canvas.drawCircle(w * .23f, h * .58f, PrimeGameUi.dp(getContext(), 1.5f), paint);
+    }
+
+    private void drawGlossTile(Canvas canvas, float cx, float cy, float size, int colour, String label) {
+        rect.set(cx-size*.5f,cy-size*.5f,cx+size*.5f,cy+size*.5f);
+        paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,
+                new int[]{PrimeGameUi.blend(colour,Color.WHITE,.43f),colour,
+                        PrimeGameUi.blend(colour,0xFF07192A,.42f)},null,Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),7),PrimeGameUi.dp(getContext(),7),paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1));
+        paint.setColor(0xBBFFFFFF);
+        canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),7),PrimeGameUi.dp(getContext(),7),paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD));
+        paint.setTextSize(size*.37f);
+        canvas.drawText(label,cx,cy+size*.13f,paint);
+        paint.setColor(0x77FFFFFF);
+        canvas.drawRoundRect(rect.left+size*.12f,rect.top+size*.09f,
+                rect.right-size*.12f,rect.top+size*.17f,size*.04f,size*.04f,paint);
+    }
+
+    private void drawMergeEmblem(Canvas canvas,float w,float h) {
+        float unit=Math.min(w,h);
+        PrimeArcadeCanvas.orbit(canvas,paint,w*.5f,h*.5f,unit*.36f,accent,secondary,.18f);
+        drawGlossTile(canvas,w*.36f,h*.43f,unit*.33f,0xFF3BB8E8,"2");
+        drawGlossTile(canvas,w*.62f,h*.34f,unit*.36f,0xFFFFC85D,"4");
+        drawGlossTile(canvas,w*.55f,h*.69f,unit*.39f,0xFF9C82F5,"8");
+    }
+
+    private void drawMemoryEmblem(Canvas canvas,float w,float h) {
+        float cardW=w*.40f,cardH=h*.56f,cx=w*.5f,cy=h*.5f;
+        for(int i=0;i<3;i++){
+            canvas.save();canvas.rotate((i-1)*13f,cx,cy);
+            rect.set(cx-cardW*.5f+(i-1)*w*.055f,cy-cardH*.5f,
+                    cx+cardW*.5f+(i-1)*w*.055f,cy+cardH*.5f);
+            paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,
+                    new int[]{i==2?0xFFFFE6A0:0xFF8DD7ED,i==2?accent:0xFF1E6385,0xFF0B2841},
+                    null,Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),8),PrimeGameUi.dp(getContext(),8),paint);
+            paint.setShader(null);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1.3f));
+            paint.setColor(0xCCFFFFFF);canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),8),PrimeGameUi.dp(getContext(),8),paint);
+            paint.setStyle(Paint.Style.FILL);canvas.restore();
+        }
+        PrimeArcadeCanvas.glow(canvas,paint,cx,cy,unitSafe(w,h)*.28f,PrimeGameUi.GOLD,90);
+        paint.setColor(0xFFFFF4D2);paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(android.graphics.Typeface.create("serif",android.graphics.Typeface.BOLD));
+        paint.setTextSize(h*.43f);canvas.drawText("✦",cx,cy+h*.14f,paint);
+    }
+
+    private float unitSafe(float w,float h){return Math.min(w,h);}
+
+    private void drawSudokuEmblem(Canvas canvas,float w,float h) {
+        float side=Math.min(w,h)*.69f,left=(w-side)*.5f,top=(h-side)*.5f,cell=side/3f;
+        rect.set(left-PrimeGameUi.dp(getContext(),2),top-PrimeGameUi.dp(getContext(),2),
+                left+side+PrimeGameUi.dp(getContext(),2),top+side+PrimeGameUi.dp(getContext(),2));
+        paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,
+                new int[]{0xFFFFF2CF,accent,secondary},null,Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),8),PrimeGameUi.dp(getContext(),8),paint);
+        paint.setShader(null);
+        paint.setColor(0xFF12344D);canvas.drawRect(left,top,left+side,top+side,paint);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1.5f));paint.setColor(0xFFD6F0FB);
+        paint.setStyle(Paint.Style.STROKE);
+        for(int i=0;i<=3;i++){
+            float pos=i*cell;
+            canvas.drawLine(left+pos,top,left+pos,top+side,paint);
+            canvas.drawLine(left,top+pos,left+side,top+pos,paint);
+        }
+        paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD));
+        paint.setTextSize(cell*.55f);paint.setColor(0xFFFFD477);
+        canvas.drawText("1",left+cell*.5f,top+cell*.69f,paint);
+        canvas.drawText("5",left+cell*1.5f,top+cell*1.69f,paint);
+        canvas.drawText("9",left+cell*2.5f,top+cell*2.69f,paint);
+    }
+
+    private void drawTetrisEmblem(Canvas canvas,float w,float h) {
+        float unit=Math.min(w,h)*.21f;
+        canvas.save();canvas.rotate(-12,w*.5f,h*.5f);
+        rect.set(w*.18f,h*.28f,w*.18f+unit,w*.28f+unit);
+        PrimeArcadeCanvas.crystal(canvas,paint,rect,accent,.16f);
+        rect.set(w*.40f,h*.28f,w*.40f+unit,w*.28f+unit);
+        PrimeArcadeCanvas.crystal(canvas,paint,rect,secondary,.34f);
+        rect.set(w*.62f,h*.28f,w*.62f+unit,w*.28f+unit);
+        PrimeArcadeCanvas.crystal(canvas,paint,rect,PrimeGameUi.GOLD,.2f);
+        rect.set(w*.40f,h*.52f,w*.40f+unit,w*.52f+unit);
+        PrimeArcadeCanvas.crystal(canvas,paint,rect,PrimeGameUi.GREEN,.12f);
+        rect.set(w*.62f,h*.52f,w*.62f+unit,w*.52f+unit);
+        PrimeArcadeCanvas.crystal(canvas,paint,rect,0xFFFF8E9A,.2f);
+        canvas.restore();
+    }
+
+    private void drawConnectEmblem(Canvas canvas,float w,float h) {
+        float side=Math.min(w,h)*.64f,left=(w-side)*.5f,top=(h-side)*.5f;
+        rect.set(left,top,left+side,top+side*.86f);
+        paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,
+                new int[]{0xFF3A80B9,0xFF123E75,0xFF092A52},null,Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),9),PrimeGameUi.dp(getContext(),9),paint);
+        paint.setShader(null);
+        float cell=side/4f;
+        int[][] counters={{1,0,0,2},{2,1,0,0},{1,2,0,0}};
+        for(int r=0;r<3;r++)for(int c=0;c<4;c++){
+            float x=left+(c+.5f)*cell,y=top+(r+.5f)*cell;
+            paint.setColor(0xFF0A2540);canvas.drawCircle(x,y,cell*.34f,paint);
+            if(counters[r][c]!=0){
+                int a=counters[r][c]==1?0xFFFF9BA8:0xFFFFDE82;
+                int b=counters[r][c]==1?0xFFB52B50:0xFFC48A26;
+                paint.setShader(new android.graphics.RadialGradient(x-cell*.12f,y-cell*.15f,cell*.42f,
+                        new int[]{0xFFFFFFFF,a,b},null,Shader.TileMode.CLAMP));
+                canvas.drawCircle(x,y,cell*.32f,paint);paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1));
+                paint.setColor(0xAAFFFFFF);canvas.drawCircle(x,y,cell*.32f,paint);paint.setStyle(Paint.Style.FILL);
+            }
+        }
+    }
+
+    private void drawCheckersEmblem(Canvas canvas,float w,float h) {
+        float side=Math.min(w,h)*.68f,left=(w-side)*.5f,top=(h-side)*.5f,cell=side/4f;
+        canvas.save();canvas.rotate(-10,w*.5f,h*.5f);
+        for(int r=0;r<4;r++)for(int c=0;c<4;c++){
+            paint.setColor((r+c)%2==0?0xFFEAD9B6:0xFF285C60);
+            canvas.drawRect(left+c*cell,top+r*cell,left+(c+1)*cell,top+(r+1)*cell,paint);
+        }
+        float[][] pieces={{.5f,.5f},{2.5f,1.5f},{1.5f,2.5f}};
+        for(int i=0;i<pieces.length;i++){
+            float x=left+pieces[i][0]*cell,y=top+pieces[i][1]*cell,radius=cell*.35f;
+            int hi=i==1?0xFFFFE6A0:0xFFFF9FA9;
+            int lo=i==1?0xFF9A621B:0xFF9E1F43;
+            paint.setShader(new android.graphics.RadialGradient(x-radius*.24f,y-radius*.3f,radius*1.7f,
+                    new int[]{0xFFFFFFFF,hi,lo},null,Shader.TileMode.CLAMP));
+            canvas.drawCircle(x,y,radius,paint);paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1));
+            paint.setColor(0xBBFFFFFF);canvas.drawCircle(x,y,radius,paint);paint.setStyle(Paint.Style.FILL);
+        }
+        canvas.restore();
     }
 
     private void drawWordEmblem(Canvas canvas, float w, float h) {
