@@ -193,6 +193,15 @@ public final class PrimeAccessPolicy {
   if("settings".equals(section))return "admin".equals(r);
   if(!confirmed)return false;
   if("profile".equals(section))return true;
+  if("rank-requests".equals(section)){
+   if("owner".equals(r))return true;
+   if("owner_assistant".equals(r)||"admin".equals(r)||"deputy_admin".equals(r))
+    return hasModule(r,true,permissions,"reports",department);
+   return "senior_operations_executive".equals(r)
+      ||"department_supervisor".equals(r)
+      ||"staff".equals(r)
+      ||"warehouse".equals(r);
+  }
   if("notifications".equals(section))return canSeeBusinessNotifications(r,true,permissions,department);
   if("game_files".equals(section)||"game_settings".equals(section)||"game_notifications".equals(section))return false;
   String module=moduleForSection(section);
