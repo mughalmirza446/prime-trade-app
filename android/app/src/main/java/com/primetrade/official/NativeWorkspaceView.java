@@ -1888,7 +1888,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderChess() {
-        heading("Chess Pro · Two Players", "An offline chess match with a fixed 3D-perspective board, polished pieces, legal moves and full chess rules.");
+        heading("Chess Pro · Two Players", "A straight 90-degree top-down chess table with raised, sculpted 3D pieces, legal moves and full chess rules.");
         try {
             body.addView(new PrimeChessGameView(activity), new LinearLayout.LayoutParams(-1, -2));
             addGameAdsPrivacyOption();

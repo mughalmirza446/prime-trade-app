@@ -170,11 +170,11 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             findByDescription(workspace,
                                     "Tap Rush Reflex. FALSE START. +1,500 ms PENALTY"));
 
-                    // Chess now keeps its premium fixed 3D perspective. Camera orbit and 360-degree rotation are intentionally removed.
+                    // Chess is viewed straight down at 90 degrees: no diagonal table tilt or camera orbit.
                     workspace.render("game_chess");
-                    assertNotNull("Chess must expose the fixed perspective board",
+                    assertNotNull("Chess must expose the straight 90-degree top-down board",
                             findByDescription(workspace,
-                                    "PRIME TRADE fixed 3D-perspective chess board. Tap a piece and then a highlighted square to move. Drag a piece onto a legal square or pinch to resize the board."));
+                                    "PRIME TRADE 90-degree top-down chessboard with raised 3D pieces. Tap a piece and then a highlighted square to move. Drag a piece onto a legal square or pinch to resize the board."));
                     assertNotNull("Chess must expose a normal board flip control",
                             findByDescription(workspace, "⇄  FLIP BOARD"));
                     assertEquals("360-degree camera slider must be absent", null,

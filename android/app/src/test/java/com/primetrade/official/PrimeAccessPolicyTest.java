@@ -75,13 +75,24 @@ public final class PrimeAccessPolicyTest {
   for(String role:Arrays.asList("owner_assistant","admin","deputy_admin","senior_operations_executive","department_supervisor","staff","warehouse")){
    assertTrue(role+" gets Game Zone without Owner module approval",PrimeAccessPolicy.hasModule(role,false,set(),"game"));
    assertTrue(role+" can open Game Zone without Owner module approval",PrimeAccessPolicy.canOpenSection(role,false,set(),"game"));
-   assertTrue(role+" can open Tap Rush without Owner module approval",PrimeAccessPolicy.canOpenSection(role,false,set(),"game_reflex"));
+   String[] allGamePages={"game_snake","game_block","game_sort","game_word","game_chess",
+    "game_reflex","game_merge","game_memory","game_sudoku","game_tetris","game_connect",
+    "game_checkers","game_tictactoe","game_mines","game_lights"};
+   for(String gamePage:allGamePages){
+    assertTrue(role+" can open "+gamePage+" without Owner business-module approval",
+      PrimeAccessPolicy.canOpenSection(role,false,set(),gamePage));
+   }
    assertEquals("game",PrimeAccessPolicy.moduleForSection("game_reflex"));
    assertFalse(role+" cannot open customer records before Owner approval",PrimeAccessPolicy.hasModule(role,false,set(),"customers"));
   }
   assertTrue("A newly verified applicant gets only Game Zone",PrimeAccessPolicy.hasModule("applicant",false,set(),"game"));
   assertTrue("A newly verified applicant can open Game Zone",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"game"));
-  assertTrue("A newly verified applicant can open Tap Rush",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"game_reflex"));
+  for(String gamePage:Arrays.asList("game_snake","game_block","game_sort","game_word","game_chess",
+    "game_reflex","game_merge","game_memory","game_sudoku","game_tetris","game_connect",
+    "game_checkers","game_tictactoe","game_mines","game_lights")){
+   assertTrue("A newly verified applicant can open "+gamePage,
+     PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),gamePage));
+  }
   assertFalse("An applicant cannot open the business dashboard",PrimeAccessPolicy.canOpenSection("applicant",false,set("game"),"dashboard"));
   assertFalse("An applicant cannot view invoices",PrimeAccessPolicy.canViewBusinessRecords("applicant",false,"invoices"));
   assertTrue("Owner always has Game Zone",PrimeAccessPolicy.hasModule("owner",false,set(),"game"));
@@ -132,7 +143,9 @@ public final class PrimeAccessPolicyTest {
 
  @Test public void gameOnlySeesGamePagesAndNotTheEmployeeWorkspace(){
   Set<String> p=set("game");
-  for(String section:Arrays.asList("game","game_snake","game_settings","game_files","game_notifications")){
+  for(String section:Arrays.asList("game","game_snake","game_block","game_sort","game_word","game_chess",
+    "game_reflex","game_merge","game_memory","game_sudoku","game_tetris","game_connect",
+    "game_checkers","game_tictactoe","game_mines","game_lights","game_settings","game_files","game_notifications")){
    assertTrue(section,PrimeAccessPolicy.canOpenSection("game_only",true,p,section));
   }
   for(String section:Arrays.asList("dashboard","customers","products","invoices","payments","expenses","warehouse","suppliers","reports","profile","settings","notifications")){

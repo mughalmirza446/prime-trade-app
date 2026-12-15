@@ -555,7 +555,7 @@ public final class PrimeChessGameView extends LinearLayout {
     private int highestUnlockedLevel=1;
     private int selectedRow=-1,selectedCol=-1;
     private char promotionChoice='Q';
-    private static final float BOARD_YAW=35f;
+    private static final float BOARD_YAW=0f;
     private TextView rankText,modeButton;
     private Spinner levelSpinner;
     private ExecutorService aiExecutor;
@@ -632,7 +632,7 @@ public final class PrimeChessGameView extends LinearLayout {
         LayoutParams statusLp=new LayoutParams(-1,-2);statusLp.topMargin=PrimeGameUi.dp(context,7);addView(statusText,statusLp);
 
         boardView=new BoardView(context);
-        boardView.setContentDescription("PRIME TRADE fixed 3D-perspective chess board. Tap a piece and then a highlighted square to move. Drag a piece onto a legal square or pinch to resize the board.");
+        boardView.setContentDescription("PRIME TRADE 90-degree top-down chessboard with raised 3D pieces. Tap a piece and then a highlighted square to move. Drag a piece onto a legal square or pinch to resize the board.");
         LayoutParams boardLp=new LayoutParams(-1,PrimeGameUi.dp(context,430));
         boardLp.topMargin=PrimeGameUi.dp(context,5);addView(boardView,boardLp);
 
@@ -642,7 +642,7 @@ public final class PrimeChessGameView extends LinearLayout {
         zoomControl=new SeekBar(context);
         zoomControl.setMax(100);
         zoomControl.setProgress(50);
-        zoomControl.setContentDescription("Zoom the 3D chess board in or out");
+        zoomControl.setContentDescription("Zoom the straight 90-degree top-down chessboard in or out");
         zoomControl.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
         zoomControl.setThumbTintList(android.content.res.ColorStateList.valueOf(LIGHT_GOLD));
         zoomControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -988,7 +988,7 @@ public final class PrimeChessGameView extends LinearLayout {
         private final PointF[][] centers=new PointF[8][8];
         private final float[][] depths=new float[8][8];
         private final ArrayList<Tile> tiles=new ArrayList<>();
-        private float pitch=37f,zoom=1f,phase;
+        private float pitch=90f,zoom=1f,phase;
         private float downX,downY;
         private boolean flipped;
         private int downRow=-1,downCol=-1;
@@ -1343,7 +1343,7 @@ public final class PrimeChessGameView extends LinearLayout {
             paint.setColor(0xFFE6D39F);paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             paint.setTextSize(PrimeGameUi.dp(context,8));
-            canvas.drawText("FIXED 3D BOARD  ·  TAP OR DRAG PIECES  ·  PINCH TO ZOOM",
+            canvas.drawText("90° TOP-DOWN TABLE  ·  RAISED 3D PIECES  ·  TAP OR DRAG",
                     getWidth()*.5f,PrimeGameUi.dp(context,21),paint);
         }
 

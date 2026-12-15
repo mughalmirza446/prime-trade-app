@@ -123,7 +123,11 @@ public final class PrimeAccessPolicy {
  }
 
  private static boolean isPlayableGameSection(String section){
-  return setOf("game","game_snake","game_block","game_sort","game_word","game_chess","game_reflex").contains(section);
+  // All playable Game Zone routes share the game_/game namespace. Keeping this
+  // single rule prevents new native titles from being hidden by an outdated list.
+  // It grants no business modules: customer, finance, inventory and admin routes
+  // remain governed by their own independent permissions below.
+  return isGameSection(section);
  }
 
  private static boolean inRoleCeiling(String role,String module,String department){
