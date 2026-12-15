@@ -205,7 +205,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
         board = new ArenaBoard(context, this::onBoardTap);
         board.setVisibility(GONE);
-        addView(board, new LayoutParams(-1, responsiveBoardHeightDp()));
+        addView(board, new LayoutParams(-1, responsiveBoardHeightPx()));
 
         turnInfo = text("", 11, 0xFF21465F, true);
         turnInfo.setGravity(Gravity.CENTER);
@@ -415,7 +415,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         matchPanel.setVisibility(VISIBLE);
         board.setVisibility(active || completed ? VISIBLE : GONE);
         android.view.ViewGroup.LayoutParams boardLp = board.getLayoutParams();
-        boardLp.height = responsiveBoardHeightDp();
+        boardLp.height = responsiveBoardHeightPx();
         board.setLayoutParams(boardLp);
         chatPanel.setVisibility(active || completed ? VISIBLE : GONE);
         chatInput.setEnabled(active);
@@ -588,10 +588,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         }
     }
 
-    private int responsiveBoardHeightDp() {
+    private int responsiveBoardHeightPx() {
         float density = getResources().getDisplayMetrics().density;
         int screenWidthDp = Math.round(getResources().getDisplayMetrics().widthPixels / density);
-        return Math.max(320, Math.min(620, screenWidthDp - 10));
+        return dp(Math.max(320, Math.min(620, screenWidthDp - 10)));
     }
 
     private void acceptChatMessages(JSONArray items) {
