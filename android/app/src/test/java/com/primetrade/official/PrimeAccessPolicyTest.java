@@ -141,6 +141,20 @@ public final class PrimeAccessPolicyTest {
   assertFalse(PrimeAccessPolicy.canOpenSection("staff",true,selected,"settings"));
  }
 
+ @Test public void deputyAdminSeesEveryOwnerApprovedBusinessModuleButNotOwnerSettings(){
+  Set<String> permissions=set("dashboard","customers","cash_memos","products","warehouse",
+    "payments","expenses","reports","game");
+  for(String section:Arrays.asList("dashboard","customers","invoices","products","warehouse",
+    "payments","expenses","reports","game","game_chess")){
+   assertTrue("Deputy Admin can open Owner-approved module "+section,
+     PrimeAccessPolicy.canOpenSection("deputy_admin",true,permissions,section));
+  }
+  assertFalse("Deputy Admin cannot open Main Branch Admin / Owner settings",
+    PrimeAccessPolicy.canOpenSection("deputy_admin",true,permissions,"settings"));
+  assertFalse("A stale unconfirmed cache must never expose business modules",
+    PrimeAccessPolicy.canOpenSection("deputy_admin",false,permissions,"dashboard"));
+ }
+
  @Test public void gameOnlySeesGamePagesAndNotTheEmployeeWorkspace(){
   Set<String> p=set("game");
   for(String section:Arrays.asList("game","game_snake","game_block","game_sort","game_word","game_chess",
