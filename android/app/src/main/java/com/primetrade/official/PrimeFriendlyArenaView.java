@@ -212,6 +212,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         resignButton.setVisibility(GONE);
         addView(resignButton, new LayoutParams(-1, dp(42)));
         chatPanel = panel(context);
+        chatPanel.setContentDescription("Private two-player match text chat. Only invited players can view and send messages.");
         chatPanel.setOrientation(VERTICAL);
         chatPanel.setPadding(dp(12), dp(11), dp(12), dp(11));
         chatStatus = text("PRIVATE ROOM · TWO INVITED PLAYERS ONLY", 8, 0xFF51A98D, true);
@@ -235,6 +236,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         chatComposer.setGravity(Gravity.CENTER_VERTICAL);
         chatInput = new EditText(context);
         chatInput.setSingleLine(true);
+        chatInput.setContentDescription("Write a private message to your match opponent.");
         chatInput.setTextSize(12);
         chatInput.setMaxLines(1);
         chatInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
@@ -246,6 +248,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         chatInput.setBackground(rounded(0xFFF4F8FB, 10, 0xFFD1E1E9));
         chatComposer.addView(chatInput, new LinearLayout.LayoutParams(0, dp(44), 1f));
         chatSendButton = button(context, "SEND", true);
+        chatSendButton.setContentDescription("Send a private message to the opponent in this match.");
         LinearLayout.LayoutParams chatSendLp = new LinearLayout.LayoutParams(dp(82), dp(44));
         chatSendLp.leftMargin = dp(7);
         chatComposer.addView(chatSendButton, chatSendLp);
@@ -784,7 +787,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             this.tap = tap;
             density = getResources().getDisplayMetrics().density;
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
-            setContentDescription("PRIME TRADE private friendly multiplayer board.");
+            setContentDescription("Full-size PRIME TRADE head-to-head chess and board-game arena. The board scales to the phone screen width.");
         }
 
         void setMatch(JSONObject value) { match = value; invalidate(); }
