@@ -136,6 +136,9 @@ public class NativeWorkspaceView extends LinearLayout {
     private String invoiceFilterState="All statuses";
     private boolean profileRefreshRequested=false;
     private boolean dashboardProfileRefreshRequested=false;
+    private boolean authorizationProfileRefreshInFlight=false;
+    private long lastAuthorizationProfileRefreshAt=0L;
+    private final java.util.ArrayList<Runnable> authorizationRefreshCallbacks=new java.util.ArrayList<>();
 
     private static final class InvoiceLineInput {
         final LinearLayout card;
@@ -786,6 +789,134 @@ public class NativeWorkspaceView extends LinearLayout {
         JSONObject cached=store.readCache("staff_profile");
         JSONObject profile=cached==null?null:cached.optJSONObject("profile");
         return profile==null?new JSONObject():profile;
+    }
+
+    private String authorizationFingerprint(JSONObject profile) {
+        if(profile==null)return "";
+        JSONArray permissions=profile.optJSONArray("permissions");
+        return profile.optString("user_id","")+"|"+profile.optString("email","")+"|"
+                +profile.optString("role","")+"|"+profile.optBoolean("permissions_owner_confirmed",false)+"|"
+                +profile.optString("department","")+"|"+profile.optString("branch_id","")+"|"
+                +(permissions==null?"[]":permissions.toString());
+    }
+
+    private boolean isRestrictedCachedProfile(JSONObject profile) {
+        if(profile==null)return true;
+        String role=profile.optString("role","").trim().toLowerCase(Locale.ROOT);
+        return PrimeAccessPolicy.isGameOnly(role)||"applicant".equals(role)
+                ||(!"owner".equals(role)&&!profile.optBoolean("permissions_owner_confirmed",false));
+    }
+
+    private boolean hasConfirmedBusinessAccess(JSONObject profile) {
+        if(profile==null)return false;
+        String role=profile.optString("role","").trim().toLowerCase(Locale.ROOT);
+        if("owner".equals(role))return true;
+        if("game_only".equals(role)||"applicant".equals(role)
+                ||!profile.optBoolean("permissions_owner_confirmed",false))return false;
+        JSONArray permissions=profile.optJSONArray("permissions");
+        if(permissions==null)return false;
+        String[] businessModules={"dashboard","customers","cash_memos","products",
+                "warehouse","payments","expenses","reports"};
+        for(int i=0;i<permissions.length();i++){
+            String value=permissions.optString(i,"");
+            for(String module:businessModules)if(module.equals(value))return true;
+        }
+        return false;
+    }
+
+    private String firstAllowedWorkspaceSection() {
+        String[] candidates={"dashboard","customers","invoices","payments","expenses",
+                "reports","products","warehouse","suppliers","profile","game"};
+        for(String candidate:candidates)if(canOpenSection(candidate))return candidate;
+        return "game";
+    }
+
+    private void completeAuthorizationRefreshCallbacks() {
+        if(authorizationRefreshCallbacks.isEmpty())return;
+        java.util.ArrayList<Runnable> callbacks=
+                new java.util.ArrayList<>(authorizationRefreshCallbacks);
+        authorizationRefreshCallbacks.clear();
+        activity.runOnUiThread(()->{
+            for(Runnable callback:callbacks){
+                try{callback.run();}
+                catch(RuntimeException error){
+                    android.util.Log.e("PRIME TRADE","Authorization refresh callback failed.",error);
+                }
+            }
+        });
+    }
+
+    /**
+     * Re-read Owner-approved access from the Official server. The cached profile is
+     * never treated as the source of truth after sign-in, app resume, or an access
+     * change. This also lets a Game Zone-only cached screen recover automatically
+     * when the Owner later approves an employee rank.
+     */
+    public void refreshAuthorizationProfile(boolean navigateToGrantedWorkspace) {
+        refreshAuthorizationProfile(navigateToGrantedWorkspace,null);
+    }
+
+    public void refreshAuthorizationProfile(boolean navigateToGrantedWorkspace,Runnable completion) {
+        if(completion!=null)authorizationRefreshCallbacks.add(completion);
+        if(remoteAction==null||!androidOnline()){
+            completeAuthorizationRefreshCallbacks();
+            return;
+        }
+        if(authorizationProfileRefreshInFlight)return;
+        long now=System.currentTimeMillis();
+        if(now-lastAuthorizationProfileRefreshAt<5000L){
+            completeAuthorizationRefreshCallbacks();
+            return;
+        }
+
+        JSONObject previous=currentStaffProfile();
+        String previousUserId=previous.optString("user_id","").trim();
+        String previousEmail=previous.optString("email","").trim();
+        String previousFingerprint=authorizationFingerprint(previous);
+        boolean previousRestricted=isRestrictedCachedProfile(previous);
+        authorizationProfileRefreshInFlight=true;
+        lastAuthorizationProfileRefreshAt=now;
+
+        remoteAction.request("/api/staff/profile","GET",null,(fresh,error)->activity.runOnUiThread(()->{
+            authorizationProfileRefreshInFlight=false;
+            JSONObject incoming=fresh==null?null:fresh.optJSONObject("profile");
+            if(incoming==null){
+                if(error!=null&&!error.trim().isEmpty())
+                    android.util.Log.w("PRIME TRADE","Owner-approved access refresh failed: "+error);
+                completeAuthorizationRefreshCallbacks();
+                return;
+            }
+
+            String incomingUserId=incoming.optString("user_id","").trim();
+            String incomingEmail=incoming.optString("email","").trim();
+            if(!previousUserId.isEmpty()&&!incomingUserId.isEmpty()
+                    &&!previousUserId.equals(incomingUserId)){
+                android.util.Log.e("PRIME TRADE","Rejected a profile refresh for a different account ID.");
+                completeAuthorizationRefreshCallbacks();
+                return;
+            }
+            if(!previousEmail.isEmpty()&&!incomingEmail.isEmpty()
+                    &&!previousEmail.equalsIgnoreCase(incomingEmail)){
+                android.util.Log.e("PRIME TRADE","Rejected a profile refresh for a different account email.");
+                completeAuthorizationRefreshCallbacks();
+                return;
+            }
+
+            saveProfileCache(fresh);
+            boolean businessAccess=hasConfirmedBusinessAccess(incoming);
+            boolean changed=!previousFingerprint.equals(authorizationFingerprint(incoming));
+            if(navigateToGrantedWorkspace&&previousRestricted&&businessAccess){
+                Toast.makeText(activity,
+                        "Owner-approved access synced · "+PrimeAccessPolicy.rankLabelForRole(incoming.optString("role","")),
+                        Toast.LENGTH_LONG).show();
+                render(firstAllowedWorkspaceSection());
+            }else if(changed){
+                String next=canOpenSection(section)?section
+                        :(businessAccess?firstAllowedWorkspaceSection():"game");
+                render(next);
+            }
+            completeAuthorizationRefreshCallbacks();
+        }));
     }
 
     /** Rank badge: a visual label only; all access decisions still use PrimeAccessPolicy. */
@@ -1499,14 +1630,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
         if(!profileRefreshRequested&&androidOnline()&&remoteAction!=null){
             profileRefreshRequested=true;
-            remoteAction.request("/api/staff/profile","GET",null,(fresh,error)->{
-                if(fresh!=null){
-                    saveProfileCache(fresh);
-                    if("profile".equals(section))render("profile");
-                }else if(error!=null&&!error.isEmpty()){
-                    Toast.makeText(activity,"Profile refresh: "+error,Toast.LENGTH_LONG).show();
-                }
-            });
+            refreshAuthorizationProfile(false);
         }
     }
 
