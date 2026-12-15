@@ -26,6 +26,7 @@ android {
         minSdk = 24
         targetSdk = 36
         // Updates open the verified official release page; Android retains final install confirmation.
+        // Native Online Arena board layout heights are converted to px after dp-based sizing.
         versionCode = 89
         versionName = "1.10.23"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
