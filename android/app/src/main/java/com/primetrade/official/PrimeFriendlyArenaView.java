@@ -23,6 +23,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -41,33 +42,47 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private static final String[] GAME_LABELS = {"Chess Pro", "Checkers Pro", "Connect Four", "Tic-Tac-Toe Arena"};
     private final NativeWorkspaceView.RemoteAction remote;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final TextView status, roomTitle, roomCode, turnInfo, opponentInfo;
-    private final EditText joinCode;
+    private final TextView status, roomTitle, roomCode, turnInfo, opponentInfo, chatStatus;
+    private final EditText joinCode, chatInput;
     private final Spinner gamePicker;
-    private final Button createButton, joinButton, refreshButton, resignButton, cancelButton, shareButton;
+    private final Button createButton, joinButton, refreshButton, resignButton, cancelButton, shareButton, chatSendButton;
     private final ArenaBoard board;
+    private final LinearLayout heroPanel, pickerPanel, matchPanel, chatPanel, chatMessages;
+    private final ScrollView chatScroll;
     private JSONObject match;
     private boolean requestBusy;
     private boolean pollBusy;
+    private boolean chatBusy;
     private boolean destroyed;
     private int selectedRow = -1, selectedCol = -1;
+    private int lastChatMessageId = 0;
+    private long pollIntervalMs = 900L;
+    private long lastLatencyMs = -1L;
+    private String chatMatchId = "";
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (destroyed || match == null || requestBusy || pollBusy) return;
             String state = match.optString("status", "");
             if (!"waiting".equals(state) && !"active".equals(state)) return;
             pollBusy = true;
-            remote.request(API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", "")),
-                    "GET", null, (data, error) -> {
-                        pollBusy = false;
-                        if (destroyed) return;
-                        if (error == null && data != null && data.optJSONObject("match") != null) {
-                            acceptMatch(data.optJSONObject("match"));
-                        } else if (error != null) {
-                            status.setText("Connection retry · " + shortText(error, 110));
-                        }
-                        schedulePoll();
-                    });
+            long startedAt = android.os.SystemClock.elapsedRealtime();
+            String url = API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", ""))
+                    + "&after_chat_id=" + lastChatMessageId;
+            remote.request(url, "GET", null, (data, error) -> {
+                pollBusy = false;
+                if (destroyed) return;
+                if (error == null && data != null && data.optJSONObject("match") != null) {
+                    lastLatencyMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - startedAt);
+                    pollIntervalMs = 900L;
+                    acceptChatMessages(data.optJSONArray("chat_messages"));
+                    acceptMatch(data.optJSONObject("match"));
+                } else if (error != null) {
+                    pollIntervalMs = Math.min(8000L, Math.max(1200L, pollIntervalMs * 2L));
+                    turnInfo.setText("Reconnecting · " + shortText(error, 90));
+                    chatStatus.setText("RECONNECTING · MESSAGES WILL RETRY");
+                }
+                schedulePoll();
+            });
         }
     };
 
@@ -76,29 +91,29 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         if (remote == null) throw new IllegalArgumentException("The secure PRIME TRADE API connection is unavailable.");
         this.remote = remote;
         setOrientation(VERTICAL);
-        setPadding(dp(8), dp(4), dp(8), dp(14));
+        setPadding(dp(3), dp(4), dp(3), dp(14));
         setBackgroundColor(Color.TRANSPARENT);
 
-        LinearLayout hero = new LinearLayout(context);
-        hero.setOrientation(VERTICAL);
-        hero.setPadding(dp(17), dp(16), dp(17), dp(15));
-        hero.setBackground(gradient(0xFF081A2C, 0xFF155D60, 0xFF3A9C9B, 18));
+        heroPanel = new LinearLayout(context);
+        heroPanel.setOrientation(VERTICAL);
+        heroPanel.setPadding(dp(17), dp(16), dp(17), dp(15));
+        heroPanel.setBackground(gradient(0xFF081A2C, 0xFF155D60, 0xFF3A9C9B, 18));
         TextView kicker = text("PRIME TRADE  /  LIVE PLAY", 9, 0xFF8EEBDD, true);
         kicker.setLetterSpacing(.12f);
-        hero.addView(kicker);
+        heroPanel.addView(kicker);
         TextView title = text("FRIENDLY ARENA", 23, Color.WHITE, true);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
         titleLp.topMargin = dp(4);
-        hero.addView(title, titleLp);
+        heroPanel.addView(title, titleLp);
         TextView subtitle = text("PRIVATE ROOMS · LIVE TURNS · VERIFIED RESULTS", 8, 0xFFD3E8F1, true);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
         subLp.topMargin = dp(6);
-        hero.addView(subtitle, subLp);
+        heroPanel.addView(subtitle, subLp);
         LayoutParams heroLp = new LayoutParams(-1, -2);
         heroLp.bottomMargin = dp(12);
-        addView(hero, heroLp);
+        addView(heroPanel, heroLp);
 
-        LinearLayout pickerPanel = panel(context);
+        pickerPanel = panel(context);
         pickerPanel.setOrientation(VERTICAL);
         pickerPanel.addView(text("SELECT A LIVE HEAD-TO-HEAD GAME", 9, 0xFF577286, true));
         gamePicker = new Spinner(context);
@@ -149,7 +164,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         panelLp.bottomMargin = dp(11);
         addView(pickerPanel, panelLp);
 
-        LinearLayout matchPanel = panel(context);
+        matchPanel = panel(context);
         matchPanel.setOrientation(VERTICAL);
         roomTitle = text("NO ACTIVE ROOM", 11, 0xFF527084, true);
         matchPanel.addView(roomTitle);
@@ -183,7 +198,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
         board = new ArenaBoard(context, this::onBoardTap);
         board.setVisibility(GONE);
-        addView(board, new LayoutParams(-1, dp(340)));
+        addView(board, new LayoutParams(-1, responsiveBoardHeightDp()));
 
         turnInfo = text("", 11, 0xFF21465F, true);
         turnInfo.setGravity(Gravity.CENTER);
@@ -194,6 +209,55 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         resignButton = button(context, "RESIGN MATCH", false);
         resignButton.setVisibility(GONE);
         addView(resignButton, new LayoutParams(-1, dp(42)));
+        chatPanel = panel(context);
+        chatPanel.setOrientation(VERTICAL);
+        chatPanel.setPadding(dp(12), dp(11), dp(12), dp(11));
+        chatStatus = text("PRIVATE ROOM · TWO INVITED PLAYERS ONLY", 8, 0xFF51A98D, true);
+        chatPanel.addView(chatStatus);
+        chatScroll = new ScrollView(context);
+        chatScroll.setFillViewport(false);
+        chatScroll.setVerticalScrollBarEnabled(true);
+        chatMessages = new LinearLayout(context);
+        chatMessages.setOrientation(VERTICAL);
+        chatMessages.setPadding(0, dp(7), 0, dp(7));
+        TextView emptyChat = text("Your private match chat will appear here.", 10, 0xFF7891A3, false);
+        emptyChat.setGravity(Gravity.CENTER);
+        chatMessages.addView(emptyChat, new LinearLayout.LayoutParams(-1, dp(50)));
+        chatScroll.addView(chatMessages, new ScrollView.LayoutParams(-1, -2));
+        LayoutParams chatScrollLp = new LayoutParams(-1, dp(160));
+        chatScrollLp.topMargin = dp(5);
+        chatPanel.addView(chatScroll, chatScrollLp);
+
+        LinearLayout chatComposer = new LinearLayout(context);
+        chatComposer.setOrientation(HORIZONTAL);
+        chatComposer.setGravity(Gravity.CENTER_VERTICAL);
+        chatInput = new EditText(context);
+        chatInput.setSingleLine(true);
+        chatInput.setTextSize(12);
+        chatInput.setMaxLines(1);
+        chatInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
+        chatInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        chatInput.setHint("Message your opponent…");
+        chatInput.setTextColor(0xFF15364A);
+        chatInput.setHintTextColor(0xFF8197A8);
+        chatInput.setPadding(dp(11), 0, dp(11), 0);
+        chatInput.setBackground(rounded(0xFFF4F8FB, 10, 0xFFD1E1E9));
+        chatComposer.addView(chatInput, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        chatSendButton = button(context, "SEND", true);
+        LinearLayout.LayoutParams chatSendLp = new LinearLayout.LayoutParams(dp(82), dp(44));
+        chatSendLp.leftMargin = dp(7);
+        chatComposer.addView(chatSendButton, chatSendLp);
+        LayoutParams composerLp = new LayoutParams(-1, -2);
+        composerLp.topMargin = dp(8);
+        chatPanel.addView(chatComposer, composerLp);
+        TextView chatFoot = text("Messages are stored securely and visible only to this room's two players.", 8, 0xFF7891A3, false);
+        LayoutParams chatFootLp = new LayoutParams(-1, -2);
+        chatFootLp.topMargin = dp(6);
+        chatPanel.addView(chatFoot, chatFootLp);
+        chatPanel.setVisibility(GONE);
+        LayoutParams chatPanelLp = new LayoutParams(-1, -2);
+        chatPanelLp.topMargin = dp(8);
+        addView(chatPanel, chatPanelLp);
 
         Button back = button(context, "←  BACK TO GAME ZONE", false);
         LayoutParams backLp = new LayoutParams(-1, dp(44));
@@ -210,10 +274,22 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         cancelButton.setOnClickListener(v -> cancelRoom());
         refreshButton.setOnClickListener(v -> refreshMatch());
         resignButton.setOnClickListener(v -> resign());
+        chatSendButton.setOnClickListener(v -> sendChat());
+        chatInput.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+                    || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == android.view.KeyEvent.ACTION_DOWN)) {
+                sendChat();
+                return true;
+            }
+            return false;
+        });
 
         cancelButton.setEnabled(false);
         shareButton.setEnabled(false);
         refreshButton.setEnabled(false);
+        chatSendButton.setEnabled(false);
+        chatInput.setEnabled(false);
         fetchProfile();
     }
 
@@ -307,11 +383,31 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     private void acceptMatch(JSONObject value) {
         if (value == null) return;
+        String incomingId = value.optString("match_id", "");
+        if (match != null && incomingId.equals(match.optString("match_id", ""))
+                && value.optInt("version", 0) < match.optInt("version", 0)) return;
+        if (!incomingId.equals(chatMatchId)) {
+            chatMatchId = incomingId;
+            lastChatMessageId = 0;
+            chatMessages.removeAllViews();
+        }
         match = value;
         selectedRow = selectedCol = -1;
         board.clearSelection();
         board.setMatch(match);
-        board.setVisibility(VISIBLE);
+        boolean waiting = "waiting".equals(match.optString("status", ""));
+        boolean active = "active".equals(match.optString("status", ""));
+        boolean completed = "completed".equals(match.optString("status", ""));
+        heroPanel.setVisibility(active || completed ? GONE : VISIBLE);
+        pickerPanel.setVisibility(active || completed ? GONE : VISIBLE);
+        matchPanel.setVisibility(VISIBLE);
+        board.setVisibility(active || completed ? VISIBLE : GONE);
+        android.view.ViewGroup.LayoutParams boardLp = board.getLayoutParams();
+        boardLp.height = responsiveBoardHeightDp();
+        board.setLayoutParams(boardLp);
+        chatPanel.setVisibility(active || completed ? VISIBLE : GONE);
+        chatInput.setEnabled(active);
+        chatSendButton.setEnabled(active);
         String code = match.optString("room_code", "------");
         roomTitle.setText(match.optString("game_code", "GAME").toUpperCase(Locale.ROOT)
                 + "  ·  " + match.optString("status", "").toUpperCase(Locale.ROOT));
@@ -327,11 +423,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         else if ("completed".equals(match.optString("status"))) statusText = match.optString("result", "MATCH COMPLETE");
         else if ("active".equals(match.optString("status"))) statusText = myTurn() ? "YOUR TURN · Make a move on the board." : "OPPONENT'S TURN · Waiting for the other player.";
         else statusText = "ROOM " + match.optString("status", "").toUpperCase(Locale.ROOT);
-        turnInfo.setText(statusText);
+        String latency = lastLatencyMs < 0 ? "LINK READY" : "LIVE LINK · " + lastLatencyMs + " ms";
+        turnInfo.setText(statusText + "   ·   " + latency);
         turnInfo.setVisibility(VISIBLE);
         status.setText(statusText);
-        boolean waiting = "waiting".equals(match.optString("status"));
-        boolean active = "active".equals(match.optString("status"));
+        chatStatus.setText(active ? "PRIVATE CHAT · LIVE · 500 CHARACTERS MAX"
+                : completed ? "MATCH CLOSED · CHAT READ ONLY" : "WAITING FOR SECOND PLAYER");
         boolean occupied = waiting || active;
         gamePicker.setEnabled(!occupied);
         createButton.setEnabled(!occupied);
@@ -344,6 +441,8 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         resignButton.setVisibility(active ? VISIBLE : GONE);
         resignButton.setEnabled(active && myTurn());
         board.setEnabled(active && myTurn());
+        chatInput.setEnabled(active);
+        chatSendButton.setEnabled(active);
         schedulePoll();
     }
 
@@ -351,7 +450,8 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         handler.removeCallbacks(poll);
         if (destroyed || match == null) return;
         String state = match.optString("status", "");
-        if ("waiting".equals(state) || "active".equals(state)) handler.postDelayed(poll, 2300L);
+        if ("waiting".equals(state)) handler.postDelayed(poll, Math.max(1200L, pollIntervalMs));
+        else if ("active".equals(state)) handler.postDelayed(poll, pollIntervalMs);
     }
 
     private void stopPolling() { handler.removeCallbacks(poll); }
@@ -359,14 +459,16 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private void refreshMatch() {
         if (match == null || requestBusy || pollBusy) return;
         requestBusy = true;
-        remote.request(API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", "")),
-                "GET", null, (data, error) -> {
+        String url = API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", ""))
+                + "&after_chat_id=" + lastChatMessageId;
+        remote.request(url, "GET", null, (data, error) -> {
                     requestBusy = false;
                     if (destroyed) return;
                     if (error != null || data == null || data.optJSONObject("match") == null) {
                         status.setText("Sync could not complete · " + shortText(error, 100));
                         return;
                     }
+                    acceptChatMessages(data.optJSONArray("chat_messages"));
                     acceptMatch(data.optJSONObject("match"));
                 });
     }
@@ -410,12 +512,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     }
 
     private void sendMove(JSONObject fields) {
-        if (match == null || requestBusy || pollBusy || !"active".equals(match.optString("status")) || !myTurn()) return;
+        if (match == null || requestBusy || !"active".equals(match.optString("status")) || !myTurn()) return;
         sendAction("move", fields);
     }
 
     private void onBoardTap(int row, int col) {
-        if (match == null || !"active".equals(match.optString("status")) || !myTurn() || requestBusy || pollBusy) return;
+        if (match == null || !"active".equals(match.optString("status")) || !myTurn() || requestBusy) return;
         String game = match.optString("game_code", "");
         JSONObject fields = new JSONObject();
         try {
@@ -469,6 +571,99 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         } catch (Exception ignored) {
             status.setText("That move could not be prepared. Select your piece and destination again.");
         }
+    }
+
+    private int responsiveBoardHeightDp() {
+        float density = getResources().getDisplayMetrics().density;
+        int screenWidthDp = Math.round(getResources().getDisplayMetrics().widthPixels / density);
+        return Math.max(320, Math.min(620, screenWidthDp - 10));
+    }
+
+    private void acceptChatMessages(JSONArray items) {
+        if (match == null || items == null) return;
+        String activeId = match.optString("match_id", "");
+        if (!activeId.equals(chatMatchId)) {
+            chatMatchId = activeId;
+            lastChatMessageId = 0;
+            chatMessages.removeAllViews();
+        }
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null) continue;
+            int id = item.optInt("id", 0);
+            if (id <= lastChatMessageId) continue;
+            appendChatBubble(item);
+            lastChatMessageId = Math.max(lastChatMessageId, id);
+        }
+        while (chatMessages.getChildCount() > 40) chatMessages.removeViewAt(0);
+        chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private void appendChatBubble(JSONObject item) {
+        String senderId = item.optString("user_id", "");
+        boolean mine = !senderId.isEmpty() && senderId.equals(myUserId());
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(mine ? Gravity.END : Gravity.START);
+        LinearLayout bubble = new LinearLayout(activity);
+        bubble.setOrientation(VERTICAL);
+        bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
+        bubble.setBackground(rounded(mine ? 0xFF164E4C : 0xFF173651, 12,
+                mine ? 0xFF49BCA3 : 0xFF3A7899));
+        TextView meta = text((mine ? "YOU" : item.optString("display_name", "OPPONENT"))
+                + "  ·  " + chatTime(item.optString("created_at", "")),
+                7, mine ? 0xFF8CE2CF : 0xFF94CFEC, true);
+        TextView message = text(item.optString("message", ""), 11, Color.WHITE, false);
+        message.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams messageLp = new LinearLayout.LayoutParams(-1, -2);
+        messageLp.topMargin = dp(3);
+        bubble.addView(meta);
+        bubble.addView(message, messageLp);
+        row.addView(bubble, new LayoutParams(-2, -2));
+        LayoutParams rowLp = new LayoutParams(-1, -2);
+        rowLp.bottomMargin = dp(5);
+        chatMessages.addView(row, rowLp);
+    }
+
+    private String chatTime(String value) {
+        try {
+            java.text.SimpleDateFormat input = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            java.util.Date date = input.parse(value);
+            if (date == null) return "";
+            return new java.text.SimpleDateFormat("hh:mm a", Locale.US).format(date);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private void sendChat() {
+        if (match == null || chatBusy || !"active".equals(match.optString("status"))) return;
+        String message = chatInput.getText().toString().trim();
+        if (message.isEmpty()) return;
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("action", "chat");
+            payload.put("match_id", match.optString("match_id", ""));
+            payload.put("message", message);
+        } catch (Exception ignored) {}
+        chatBusy = true;
+        chatSendButton.setEnabled(false);
+        chatStatus.setText("SENDING SECURELY…");
+        remote.request(API, "POST", payload, (data, error) -> {
+            chatBusy = false;
+            if (destroyed) return;
+            chatSendButton.setEnabled("active".equals(match == null ? "" : match.optString("status", "")));
+            if (error != null || data == null || data.optJSONObject("message") == null) {
+                chatStatus.setText(error == null ? "MESSAGE NOT SENT · RETRY" : shortText(error, 100));
+                return;
+            }
+            JSONObject saved = data.optJSONObject("message");
+            JSONArray one = new JSONArray();
+            one.put(saved);
+            acceptChatMessages(one);
+            chatInput.setText("");
+            chatStatus.setText("MESSAGE SENT · PRIVATE TO THIS MATCH");
+        });
     }
 
     private boolean ownsPiece(String game, char piece) {
@@ -626,7 +821,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             if (w <= 0 || h <= 0 || match == null) return;
             String game = match.optString("game_code", "");
             canvas.drawRoundRect(0, 0, w, h, d(18), d(18), fill(0xFF0A2034));
-            side = Math.min(w - d(20), h - d(20));
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                    new int[]{0xFFE4C58A, 0xFF9A7044, 0xFF432B20}, null, Shader.TileMode.CLAMP));
+            rect.set(d(2), d(2), w - d(2), h - d(2));
+            canvas.drawRoundRect(rect, d(16), d(16), paint);
+            paint.setShader(null);
+            side = Math.min(w - d(12), h - d(12));
             left = (w - side) / 2f;
             top = (h - side) / 2f;
             cell = side / ("tictactoe".equals(game) ? 3f : "connect".equals(game) ? 7f : 8f);
@@ -662,6 +862,20 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         }
 
         private void drawChessPiece(Canvas canvas, char piece, float cx, float baseline, float box) {
+            float radius = box * .36f;
+            float cy = baseline - box * .28f;
+            paint.setShader(new RadialGradient(cx - radius * .32f, cy - radius * .45f, radius * 1.8f,
+                    Character.isUpperCase(piece)
+                            ? new int[]{0xFFFFFFFF, 0xFFF1E0BE, 0xFF9C7549}
+                            : new int[]{0xFF8797AB, 0xFF34465E, 0xFF071321},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawOval(cx - radius, cy - radius * .40f, cx + radius, cy + radius * .55f, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(1.4f));
+            paint.setColor(Character.isUpperCase(piece) ? 0xFFE9D2A5 : 0xFF7C93AA);
+            canvas.drawOval(cx - radius, cy - radius * .40f, cx + radius, cy + radius * .55f, paint);
+            paint.setStyle(Paint.Style.FILL);
             String glyph;
             switch (Character.toLowerCase(piece)) {
                 case 'k': glyph = Character.isUpperCase(piece) ? "♔" : "♚"; break;
