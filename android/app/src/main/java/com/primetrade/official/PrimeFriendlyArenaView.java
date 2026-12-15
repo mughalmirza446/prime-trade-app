@@ -49,6 +49,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private final ArenaBoard board;
     private final LinearLayout heroPanel, pickerPanel, matchPanel, chatPanel, chatMessages;
     private final ScrollView chatScroll;
+    private final java.util.ArrayList<JSONObject> chatHistory = new java.util.ArrayList<>();
     private JSONObject match;
     private boolean requestBusy;
     private boolean pollBusy;
@@ -395,6 +396,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             chatMatchId = incomingId;
             lastChatMessageId = 0;
             chatHistoryLoaded = false;
+            chatHistory.clear();
             chatMessages.removeAllViews();
         }
         match = value;
@@ -593,17 +595,26 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             chatMatchId = activeId;
             lastChatMessageId = 0;
             chatHistoryLoaded = false;
+            chatHistory.clear();
             chatMessages.removeAllViews();
         }
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
             int id = item.optInt("id", 0);
-            if (id <= lastChatMessageId) continue;
-            appendChatBubble(item);
+            if (id <= 0) continue;
+            boolean exists = false;
+            for (JSONObject previous : chatHistory) {
+                if (previous.optInt("id", 0) == id) { exists = true; break; }
+            }
+            if (!exists) chatHistory.add(item);
             lastChatMessageId = Math.max(lastChatMessageId, id);
         }
-        while (chatMessages.getChildCount() > 40) chatMessages.removeViewAt(0);
+        chatHistory.sort((left, right) -> Integer.compare(
+                left.optInt("id", 0), right.optInt("id", 0)));
+        while (chatHistory.size() > 40) chatHistory.remove(0);
+        chatMessages.removeAllViews();
+        for (JSONObject item : chatHistory) appendChatBubble(item);
         chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
