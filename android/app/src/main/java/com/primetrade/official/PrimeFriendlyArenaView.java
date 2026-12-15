@@ -622,10 +622,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private void appendChatBubble(JSONObject item) {
         String senderId = item.optString("user_id", "");
         boolean mine = !senderId.isEmpty() && senderId.equals(myUserId());
-        LinearLayout row = new LinearLayout(activity);
+        LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(HORIZONTAL);
         row.setGravity(mine ? Gravity.END : Gravity.START);
-        LinearLayout bubble = new LinearLayout(activity);
+        LinearLayout bubble = new LinearLayout(getContext());
         bubble.setOrientation(VERTICAL);
         bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
         bubble.setBackground(rounded(mine ? 0xFF164E4C : 0xFF173651, 12,
