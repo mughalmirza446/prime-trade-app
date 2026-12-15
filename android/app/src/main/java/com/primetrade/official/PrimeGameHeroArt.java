@@ -68,6 +68,9 @@ final class PrimeGameHeroArt extends View {
         else if ("tetris".equals(style)) drawTetrisEmblem(canvas, w, h);
         else if ("connect".equals(style)) drawConnectEmblem(canvas, w, h);
         else if ("checkers".equals(style)) drawCheckersEmblem(canvas, w, h);
+        else if ("tictactoe".equals(style)) drawTicTacToeEmblem(canvas, w, h);
+        else if ("mines".equals(style)) drawMinesEmblem(canvas, w, h);
+        else if ("lights".equals(style)) drawLightsEmblem(canvas, w, h);
         else drawWordEmblem(canvas, w, h);
 
         float phase = PrimeArcadeCanvas.phase();
@@ -375,6 +378,67 @@ final class PrimeGameHeroArt extends View {
         canvas.drawRoundRect(cx - w * .12f, h * .29f,
                 cx + w * .12f, h * .34f, PrimeGameUi.dp(getContext(), 3),
                 PrimeGameUi.dp(getContext(), 3), paint);
+    }
+
+
+    private void drawTicTacToeEmblem(Canvas canvas,float w,float h) {
+        float side=Math.min(w,h)*.66f,left=(w-side)*.5f,top=(h-side)*.5f,cell=side/3f;
+        rect.set(left,top,left+side,top+side);
+        paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,
+                new int[]{0xFF2B6682,0xFF0A2A48},null,Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),9),PrimeGameUi.dp(getContext(),9),paint);
+        paint.setShader(null);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),2.1f));
+        paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(0xFFB8E9F2);
+        for(int i=1;i<3;i++){
+            canvas.drawLine(left+i*cell,top+cell*.13f,left+i*cell,top+side-cell*.13f,paint);
+            canvas.drawLine(left+cell*.13f,top+i*cell,left+side-cell*.13f,top+i*cell,paint);
+        }
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),3.3f));
+        paint.setColor(accent);
+        canvas.drawLine(left+cell*.23f,top+cell*.23f,left+cell*.77f,top+cell*.77f,paint);
+        canvas.drawLine(left+cell*.77f,top+cell*.23f,left+cell*.23f,top+cell*.77f,paint);
+        paint.setColor(secondary);paint.setStyle(Paint.Style.STROKE);
+        canvas.drawCircle(left+cell*2.5f,top+cell*.5f,cell*.27f,paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawMinesEmblem(Canvas canvas,float w,float h) {
+        float cx=w*.5f,cy=h*.52f,r=Math.min(w,h)*.22f;
+        PrimeArcadeCanvas.glow(canvas,paint,cx,cy,r*1.75f,accent,85);
+        paint.setColor(0xFFFFD477);paint.setStrokeWidth(PrimeGameUi.dp(getContext(),3));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        for(int i=0;i<8;i++){
+            double a=Math.PI*i/4d;
+            canvas.drawLine(cx+(float)Math.cos(a)*r*.82f,cy+(float)Math.sin(a)*r*.82f,
+                    cx+(float)Math.cos(a)*r*1.28f,cy+(float)Math.sin(a)*r*1.28f,paint);
+        }
+        paint.setShader(new android.graphics.RadialGradient(cx-r*.25f,cy-r*.30f,r*1.4f,
+                new int[]{0xFFFFFFFF,accent,0xFF6F2934},null,Shader.TileMode.CLAMP));
+        canvas.drawCircle(cx,cy,r,paint);paint.setShader(null);
+        paint.setColor(0xFF172B42);
+        canvas.drawCircle(cx-r*.30f,cy-r*.15f,r*.10f,paint);
+        canvas.drawCircle(cx+r*.30f,cy-r*.15f,r*.10f,paint);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),2));
+        canvas.drawLine(cx-r*.25f,cy+r*.30f,cx+r*.25f,cy+r*.30f,paint);
+    }
+
+    private void drawLightsEmblem(Canvas canvas,float w,float h) {
+        float side=Math.min(w,h)*.68f,gap=PrimeGameUi.dp(getContext(),3);
+        float cell=(side-gap*4)/5f,left=(w-side)*.5f,top=(h-side)*.5f;
+        for(int r=0;r<5;r++)for(int col=0;col<5;col++){
+            float x=left+col*(cell+gap),y=top+r*(cell+gap);
+            rect.set(x,y,x+cell,y+cell);
+            boolean on=((r*7+col*3)%5==0)||((r+col)%4==0);
+            paint.setShader(on?new android.graphics.RadialGradient(x+cell*.3f,y+cell*.25f,cell,
+                    new int[]{0xFFFFFFFF,accent,0xFF6B4E2B},null,Shader.TileMode.CLAMP)
+                    :new LinearGradient(x,y,x+cell,y+cell,new int[]{0xFF315C78,0xFF0A223A},null,Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),3),PrimeGameUi.dp(getContext(),3),paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(getContext(),.8f));
+            paint.setColor(0x88FFFFFF);canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),3),PrimeGameUi.dp(getContext(),3),paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
     }
 
 }

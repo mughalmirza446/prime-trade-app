@@ -401,7 +401,10 @@ public class MainActivity extends FragmentActivity {
             case "game_block":return "block_puzzle";
             case "game_sort":return "sort_puzzle";
             case "game_word":return "word_connect";
-            case "game_chess":return "chess_360";
+            case "game_chess":return "chess_pro";
+            case "game_tictactoe":return "tictactoe";
+            case "game_mines":return "minesweeper";
+            case "game_lights":return "lights_out";
             case "game_reflex":return "tap_rush_reflex";
             case "game_merge":return "merge_2048";
             case "game_memory":return "memory_match";
@@ -419,7 +422,10 @@ public class MainActivity extends FragmentActivity {
             case "block_puzzle":return "BLOCK PUZZLE";
             case "sort_puzzle":return "SORT PUZZLE";
             case "word_connect":return "WORD CONNECT";
-            case "chess_360":return "CHESS 360";
+            case "chess_pro":return "CHESS PRO";
+            case "tictactoe":return "TIC-TAC-TOE ARENA";
+            case "minesweeper":return "MINESWEEPER PRO";
+            case "lights_out":return "LIGHTS OUT";
             case "tap_rush_reflex":return "TAP RUSH REFLEX";
             case "merge_2048":return "2048 MERGE";
             case "memory_match":return "MEMORY MATCH";

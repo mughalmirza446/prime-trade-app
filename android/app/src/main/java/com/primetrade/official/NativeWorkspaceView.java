@@ -602,6 +602,9 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_tetris": renderExpandedGame("tetris"); break;
                 case "game_connect": renderExpandedGame("connect"); break;
                 case "game_checkers": renderExpandedGame("checkers"); break;
+                case "game_tictactoe": renderNativeNewGame("tictactoe"); break;
+                case "game_mines": renderNativeNewGame("mines"); break;
+                case "game_lights": renderNativeNewGame("lights"); break;
                 default: renderDashboard();
             }
         } catch(RuntimeException error) {
@@ -1588,7 +1591,10 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setFocusable(true);
         card.setClickable(true);
 
-        String artStyle = destination.endsWith("merge") ? "merge"
+        String artStyle = destination.endsWith("tictactoe") ? "tictactoe"
+                : destination.endsWith("mines") ? "mines"
+                : destination.endsWith("lights") ? "lights"
+                : destination.endsWith("merge") ? "merge"
                 : destination.endsWith("memory") ? "memory"
                 : destination.endsWith("sudoku") ? "sudoku"
                 : destination.endsWith("tetris") ? "tetris"
@@ -1652,13 +1658,13 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderGameZone() {
-        heading("PRIME TRADE · GAME ZONE", "Premium offline mini-games with independent scores and records.");
+        heading("PRIME TRADE · GAME ZONE", "15 playable offline games · independent scores, campaign levels and device-local records.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
         LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(148));
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("12 PREMIUM NATIVE GAMES  ·  NO BUSINESS DATA REQUIRED  ·  WORKS OFFLINE");
+        intro.setText("15 PREMIUM NATIVE GAMES  ·  NO BUSINESS DATA REQUIRED  ·  WORKS OFFLINE");
         intro.setTextColor(0xFF597286);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -1678,6 +1684,9 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("CONNECT FOUR", "100 AI campaign levels · Challenge mode or two players", "STRATEGY 10", "game_connect", 0xFFFF8E9A);
         addGameCard("CHECKERS PRO", "100 strategy levels · Mandatory captures · Kings & multi-jumps", "TACTICS LAB 11", "game_checkers", 0xFF43D4A5);
         addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 12", "game_reflex", 0xFF42D9B7);
+        addGameCard("TIC-TAC-TOE ARENA", "20 levels · Smart AI · Local two-player mode", "TACTICAL ARENA 13", "game_tictactoe", 0xFF64D9E8);
+        addGameCard("MINESWEEPER PRO", "60 levels · Safe first tap · Flags · Growing minefields", "MINE LAB 14", "game_mines", 0xFFFFA76B);
+        addGameCard("LIGHTS OUT", "60 solvable levels · Logic grid · Progressive difficulty", "LIGHT LAB 15", "game_lights", 0xFFFFD477);
 
         cardTitle("PLAYER CENTER");
         addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
@@ -1862,14 +1871,30 @@ public class NativeWorkspaceView extends LinearLayout {
         }
     }
 
+    private void renderNativeNewGame(String code) {
+        String title = "tictactoe".equals(code) ? "Tic-Tac-Toe Arena · 20 Levels"
+                : "mines".equals(code) ? "Minesweeper Pro · 60 Levels" : "Lights Out · 60 Levels";
+        String detail = "tictactoe".equals(code) ? "A playable three-in-a-row strategy game with a progressive PRIME TRADE AI and local two-player mode."
+                : "mines".equals(code) ? "A playable minefield puzzle with a guaranteed safe first reveal, flags and progressive difficulty."
+                : "A playable 5×5 light puzzle. Every generated level is solvable and campaign progress is saved locally.";
+        heading(title, detail + " Progress is saved on this device and stays separate from business records.");
+        try {
+            body.addView(new PrimeNewGamesView(activity, code), new LinearLayout.LayoutParams(-1, -2));
+            addGameAdsPrivacyOption();
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Native mini-game could not be opened: " + code, error);
+            showGameOpenError(title);
+        }
+    }
+
     private void renderChess() {
-        heading("Chess 360° · Two Players", "An offline two-player chess match with a rotating 3D-perspective board, legal moves and full chess rules.");
+        heading("Chess Pro · Two Players", "An offline chess match with a fixed 3D-perspective board, polished pieces, legal moves and full chess rules.");
         try {
             body.addView(new PrimeChessGameView(activity), new LinearLayout.LayoutParams(-1, -2));
             addGameAdsPrivacyOption();
         } catch (RuntimeException error) {
-            android.util.Log.e("PRIME TRADE", "Chess 360 could not be opened.", error);
-            showGameOpenError("Chess 360");
+            android.util.Log.e("PRIME TRADE", "Chess Pro could not be opened.", error);
+            showGameOpenError("Chess Pro");
         }
     }
 

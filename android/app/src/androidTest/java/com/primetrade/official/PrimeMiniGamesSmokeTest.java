@@ -65,6 +65,21 @@ public final class PrimeMiniGamesSmokeTest {
                     assertTrue(codes[i] + " gameplay board should have a touch area",
                             board.getLayoutParams().height > 0);
                 }
+
+                String[] newCodes = {"tictactoe", "mines", "lights"};
+                String[] newBoardDescriptions = {
+                        "TIC-TAC-TOE ARENA playable touch board",
+                        "MINESWEEPER PRO playable touch board",
+                        "LIGHTS OUT playable touch board"
+                };
+                for (int i = 0; i < newCodes.length; i++) {
+                    PrimeNewGamesView game = new PrimeNewGamesView(activity, newCodes[i]);
+                    activity.setContentView(game);
+                    View gameBoard = findByDescription(game, newBoardDescriptions[i]);
+                    assertNotNull(newCodes[i] + " game board must render with real gameplay", gameBoard);
+                    assertTrue(newCodes[i] + " board must have a visible touch area",
+                            gameBoard.getLayoutParams().height > 0);
+                }
             });
             scenario.onActivity(activity -> activity.setContentView(new View(activity)));
         }

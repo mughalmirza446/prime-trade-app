@@ -546,9 +546,8 @@ public final class PrimeChessGameView extends LinearLayout {
     private final Engine engine=new Engine();
     private final BoardView boardView;
     private final TextView statusText,turnText,moveText,whiteCapturedText,blackCapturedText;
-    private final SeekBar rotationControl, zoomControl;
+    private final SeekBar zoomControl;
     private final PrimeGameViewport.Tracker viewportTracker;
-    private boolean autoFlip;
     private boolean computerMode=true;
     private boolean computerThinking=false;
     private boolean suppressLevelSelection=false;
@@ -556,10 +555,9 @@ public final class PrimeChessGameView extends LinearLayout {
     private int highestUnlockedLevel=1;
     private int selectedRow=-1,selectedCol=-1;
     private char promotionChoice='Q';
-    private float yaw=35f;
+    private static final float BOARD_YAW=35f;
     private TextView rankText,modeButton;
     private Spinner levelSpinner;
-    private ValueAnimator cameraAnimator;
     private ExecutorService aiExecutor;
     private Future<?> aiFuture;
     private long computerGeneration=0L;
@@ -585,7 +583,7 @@ public final class PrimeChessGameView extends LinearLayout {
         copy.setOrientation(VERTICAL);
         TextView kicker=PrimeGameUi.text(context,"PRIME ARCADE  /  05 · GRAND ARENA",8,0xFF9BEAF2,true);
         kicker.setLetterSpacing(.12f);
-        TextView title=PrimeGameUi.text(context,"3D ROTATING CHESS",20,Color.WHITE,true);
+        TextView title=PrimeGameUi.text(context,"3D CHESS PRO",20,Color.WHITE,true);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
         TextView subtitle=PrimeGameUi.text(context,"Computer opponent · 35 numbered difficulty levels",9,0xFFD9E8F4,false);
         copy.addView(kicker);
@@ -634,29 +632,11 @@ public final class PrimeChessGameView extends LinearLayout {
         LayoutParams statusLp=new LayoutParams(-1,-2);statusLp.topMargin=PrimeGameUi.dp(context,7);addView(statusText,statusLp);
 
         boardView=new BoardView(context);
-        boardView.setContentDescription("PRIME TRADE perspective chess board. Two players take turns. Tap a piece and then a highlighted square to move. Drag across the board to rotate the camera through 360 degrees.");
+        boardView.setContentDescription("PRIME TRADE fixed 3D-perspective chess board. Tap a piece and then a highlighted square to move. Drag a piece onto a legal square or pinch to resize the board.");
         LayoutParams boardLp=new LayoutParams(-1,PrimeGameUi.dp(context,430));
         boardLp.topMargin=PrimeGameUi.dp(context,5);addView(boardView,boardLp);
 
-        TextView cameraLabel=PrimeGameUi.text(context,"CAMERA ORBIT  ·  360°",9,0xFFAED6E5,true);
-        cameraLabel.setGravity(Gravity.CENTER);
-        LayoutParams cameraLabelLp=new LayoutParams(-1,PrimeGameUi.dp(context,20));
-        cameraLabelLp.topMargin=PrimeGameUi.dp(context,3);addView(cameraLabel,cameraLabelLp);
-        rotationControl=new SeekBar(context);
-        rotationControl.setMax(360);
-        rotationControl.setProgress(Math.round(yaw));
-        rotationControl.setContentDescription("Rotate the chessboard camera from zero to 360 degrees");
-        rotationControl.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
-        rotationControl.setThumbTintList(android.content.res.ColorStateList.valueOf(LIGHT_GOLD));
-        rotationControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            @Override public void onProgressChanged(SeekBar seekBar,int progress,boolean fromUser){
-                if(fromUser){yaw=progress;boardView.invalidate();}
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar){}
-            @Override public void onStopTrackingTouch(SeekBar seekBar){}
-        });
-        addView(rotationControl,new LayoutParams(-1,PrimeGameUi.dp(context,34)));
-        TextView zoomLabel=PrimeGameUi.text(context,"CAMERA ZOOM  ·  PINCH OR SLIDE",8,0xFFAED6E5,true);
+        TextView zoomLabel=PrimeGameUi.text(context,"BOARD SIZE  ·  PINCH OR SLIDE",8,0xFFAED6E5,true);
         zoomLabel.setGravity(Gravity.CENTER);
         addView(zoomLabel,new LayoutParams(-1,PrimeGameUi.dp(context,18)));
         zoomControl=new SeekBar(context);
@@ -684,21 +664,14 @@ public final class PrimeChessGameView extends LinearLayout {
             updateUi(undone?"LAST TURN RESTORED":"NO MOVE TO UNDO");
             boardView.invalidate();
         });
-        TextView flip=PrimeGameUi.button(context,"⇄  FLIP SEATS",0xFF2D6480,Color.WHITE,()->{
-            animateCameraRotation(180f);
-            updateUi("BOARD VIEW ROTATING · NORMAL SPEED");
+        TextView flip=PrimeGameUi.button(context,"⇄  FLIP BOARD",0xFF2D6480,Color.WHITE,()->{
+            boardView.toggleBoardOrientation();
+            selectedRow=selectedCol=-1;
+            updateUi("BOARD ORIENTATION FLIPPED · FIXED 3D VIEW");
         });
         TextView restart=PrimeGameUi.button(context,"⟲  NEW MATCH",0xFFFFD477,0xFF4A3411,()->confirmRestart());
         addControl(controls,undo);addControl(controls,flip);addControl(controls,restart);
         LayoutParams controlsLp=new LayoutParams(-1,-2);controlsLp.topMargin=PrimeGameUi.dp(context,8);addView(controls,controlsLp);
-
-        TextView auto=PrimeGameUi.button(context,"AUTO ROTATE AFTER EACH TURN: OFF",
-                0xFF29435F,0xFFEAF7FF,null);
-        auto.setOnClickListener(v->{
-            autoFlip=!autoFlip;
-            auto.setText("AUTO ROTATE AFTER EACH TURN: "+(autoFlip?"ON":"OFF"));
-        });
-        addView(auto,new LayoutParams(-1,PrimeGameUi.dp(context,38)));
 
         moveText=PrimeGameUi.text(context,"MOVE HISTORY  ·  NO MOVES YET",9,0xFFD1E2ED,false);
         moveText.setPadding(PrimeGameUi.dp(context,10),PrimeGameUi.dp(context,8),
@@ -801,21 +774,6 @@ public final class PrimeChessGameView extends LinearLayout {
         updateUi(message==null?"NEW MATCH · WHITE TO MOVE":message);
     }
 
-    private void animateCameraRotation(float degrees){
-        if(cameraAnimator!=null)cameraAnimator.cancel();
-        float start=yaw;
-        cameraAnimator=ValueAnimator.ofFloat(start,start+degrees);
-        cameraAnimator.setDuration(620L);
-        cameraAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f));
-        cameraAnimator.addUpdateListener(animator->{
-            float value=((Number)animator.getAnimatedValue()).floatValue();
-            yaw=((value%360f)+360f)%360f;
-            rotationControl.setProgress(Math.round(yaw));
-            boardView.invalidate();
-        });
-        cameraAnimator.start();
-    }
-
     private void finishMatch(){
         computerThinking=false;
         String result=engine.result();
@@ -850,7 +808,6 @@ public final class PrimeChessGameView extends LinearLayout {
             finishMatch();
             return;
         }
-        if(autoFlip)animateCameraRotation(180f);
         if(computerMode&&!engine.isWhiteToMove()){
             startComputerMove();
             return;
@@ -878,7 +835,6 @@ public final class PrimeChessGameView extends LinearLayout {
                     return;
                 }
                 engine.makeMove(reply);
-                if(autoFlip)animateCameraRotation(180f);
                 boardView.invalidate();
                 if(engine.isFinished())finishMatch();
                 else updateUi("COMPUTER PLAYED "+reply.coordinate()+" · YOUR TURN");
@@ -888,7 +844,6 @@ public final class PrimeChessGameView extends LinearLayout {
 
     @Override protected void onDetachedFromWindow(){
         cancelComputerMove();
-        if(cameraAnimator!=null){cameraAnimator.cancel();cameraAnimator=null;}
         if(aiExecutor!=null){aiExecutor.shutdownNow();aiExecutor=null;}
         super.onDetachedFromWindow();
     }
@@ -1034,7 +989,8 @@ public final class PrimeChessGameView extends LinearLayout {
         private final float[][] depths=new float[8][8];
         private final ArrayList<Tile> tiles=new ArrayList<>();
         private float pitch=37f,zoom=1f,phase;
-        private float downX,downY,lastX,lastY,downYaw,downPitch;
+        private float downX,downY;
+        private boolean flipped;
         private int downRow=-1,downCol=-1;
         private boolean moved;
         private ValueAnimator ambient;
@@ -1061,8 +1017,10 @@ public final class PrimeChessGameView extends LinearLayout {
             super.onDetachedFromWindow();
         }
 
+        void toggleBoardOrientation(){flipped=!flipped;invalidate();}
+
         private Point3 project(float x,float y,float z){
-            double a=Math.toRadians(yaw),p=Math.toRadians(pitch);
+            double a=Math.toRadians(BOARD_YAW),p=Math.toRadians(pitch);
             float xr=(float)(x*Math.cos(a)-z*Math.sin(a));
             float zr=(float)(x*Math.sin(a)+z*Math.cos(a));
             float yr=(float)(y*Math.cos(p)-zr*Math.sin(p));
@@ -1112,7 +1070,9 @@ public final class PrimeChessGameView extends LinearLayout {
         private void buildTiles(){
             tiles.clear();
             for(int r=0;r<8;r++)for(int c=0;c<8;c++){
-                float x=c-4f,z=r-4f;
+                int viewRow=flipped?7-r:r;
+                int viewCol=flipped?7-c:c;
+                float x=viewCol-4f,z=viewRow-4f;
                 Point3 p1=project(x,0,z),p2=project(x+1,0,z),
                         p3=project(x+1,0,z+1),p4=project(x,0,z+1);
                 float dep=(p1.depth+p2.depth+p3.depth+p4.depth)*.25f;
@@ -1158,14 +1118,16 @@ public final class PrimeChessGameView extends LinearLayout {
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,1.6f));
                 paint.setColor(0xD9F8D98F);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
             }
-            if(t.row==7){
-                Point3 label=project(t.col-3.5f,0.015f,4.02f);
+            int viewRow=flipped?7-t.row:t.row;
+            int viewCol=flipped?7-t.col:t.col;
+            if(viewRow==7){
+                Point3 label=project(viewCol-3.5f,0.015f,4.02f);
                 paint.setColor(0xB8F3D79D);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                 paint.setTextSize(PrimeGameUi.dp(context,7));paint.setTextAlign(Paint.Align.CENTER);
                 canvas.drawText(String.valueOf((char)('a'+t.col)),label.x,label.y,paint);
             }
-            if(t.col==0){
-                Point3 label=project(-4.02f,0.015f,t.row-3.5f);
+            if(viewCol==0){
+                Point3 label=project(-4.02f,0.015f,viewRow-3.5f);
                 paint.setColor(0xB8F3D79D);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                 paint.setTextSize(PrimeGameUi.dp(context,7));paint.setTextAlign(Paint.Align.CENTER);
                 canvas.drawText(String.valueOf(8-t.row),label.x,label.y,paint);
@@ -1381,7 +1343,7 @@ public final class PrimeChessGameView extends LinearLayout {
             paint.setColor(0xFFE6D39F);paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             paint.setTextSize(PrimeGameUi.dp(context,8));
-            canvas.drawText("DRAG TO ORBIT  ·  TAP A PIECE  ·  ROTATE 360°",
+            canvas.drawText("FIXED 3D BOARD  ·  TAP OR DRAG PIECES  ·  PINCH TO ZOOM",
                     getWidth()*.5f,PrimeGameUi.dp(context,21),paint);
         }
 
@@ -1402,9 +1364,7 @@ public final class PrimeChessGameView extends LinearLayout {
             if(action==MotionEvent.ACTION_POINTER_DOWN){moved=true;return true;}
             if(event.getPointerCount()>1)return true;
             if(action==MotionEvent.ACTION_DOWN){
-                if(cameraAnimator!=null)cameraAnimator.cancel();
-                downX=lastX=event.getX();downY=lastY=event.getY();
-                downYaw=yaw;downPitch=pitch;moved=false;
+                downX=event.getX();downY=event.getY();moved=false;
                 int[] sq=hitSquare(downX,downY);
                 downRow=sq==null?-1:sq[0];downCol=sq==null?-1:sq[1];
                 ViewParent parent=getParent();if(parent!=null)parent.requestDisallowInterceptTouchEvent(true);
@@ -1414,13 +1374,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 float dx=event.getX()-downX,dy=event.getY()-downY;
                 float slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 if(Math.abs(dx)>slop||Math.abs(dy)>slop)moved=true;
-                if(moved){
-                    yaw=(downYaw+dx*.24f)%360f;if(yaw<0)yaw+=360f;
-                    pitch=Math.max(18f,Math.min(59f,downPitch-dy*.16f));
-                    rotationControl.setProgress(Math.round(yaw));
-                    invalidate();
-                }
-                lastX=event.getX();lastY=event.getY();return true;
+                return true;
             }
             if(action==MotionEvent.ACTION_UP){
                 ViewParent parent=getParent();if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);
@@ -1430,15 +1384,13 @@ public final class PrimeChessGameView extends LinearLayout {
                     if(end!=null&&isHumanTurn()&&engine.pieceAt(downRow,downCol)!=0
                             &&Character.isUpperCase(engine.pieceAt(downRow,downCol))==engine.isWhiteToMove()
                             &&engine.move(downRow,downCol,end[0],end[1])){
-                        afterHumanMove();
-                        invalidate();
-                        return true;
+                        afterHumanMove();invalidate();return true;
                     }
                 }else if(!moved){
                     int[] sq=hitSquare(event.getX(),event.getY());
                     if(sq!=null)onSquareTap(sq[0],sq[1]);
                 }
-                invalidate();return true;
+                invalidate();performClick();return true;
             }
             if(action==MotionEvent.ACTION_CANCEL){
                 ViewParent parent=getParent();if(parent!=null)parent.requestDisallowInterceptTouchEvent(false);

@@ -138,7 +138,10 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     assertNotNull("Game Zone must show Block Puzzle", findText(workspace, "BLOCK PUZZLE"));
                     assertNotNull("Game Zone must show Sort Puzzle", findText(workspace, "SORT PUZZLE"));
                     assertNotNull("Game Zone must show Word Connect", findText(workspace, "WORD CONNECT"));
-                    assertNotNull("Game Zone must show Chess 360", findText(workspace, "CHESS 360°"));
+                    assertNotNull("Game Zone must show Chess Pro", findText(workspace, "CHESS PRO"));
+                    assertNotNull("Game Zone must show Tic-Tac-Toe Arena", findText(workspace, "TIC-TAC-TOE ARENA"));
+                    assertNotNull("Game Zone must show Minesweeper Pro", findText(workspace, "MINESWEEPER PRO"));
+                    assertNotNull("Game Zone must show Lights Out", findText(workspace, "LIGHTS OUT"));
                     assertNotNull("Game Zone must show Tap Rush Reflex", findText(workspace, "TAP RUSH REFLEX"));
 
                     Field appBarField = NativeWorkspaceView.class.getDeclaredField("appBar");
@@ -167,14 +170,27 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             findByDescription(workspace,
                                     "Tap Rush Reflex. FALSE START. +1,500 ms PENALTY"));
 
-                    // Chess must expose a perspective board and its 360-degree camera control.
+                    // Chess now keeps its premium fixed 3D perspective. Camera orbit and 360-degree rotation are intentionally removed.
                     workspace.render("game_chess");
-                    assertNotNull("Chess must expose the rotatable perspective board",
+                    assertNotNull("Chess must expose the fixed perspective board",
                             findByDescription(workspace,
-                                    "PRIME TRADE perspective chess board. Two players take turns. Tap a piece and then a highlighted square to move. Drag across the board to rotate the camera through 360 degrees."));
-                    assertNotNull("Chess must expose the 360 degree camera slider",
-                            findByDescription(workspace,
-                                    "Rotate the chessboard camera from zero to 360 degrees"));
+                                    "PRIME TRADE fixed 3D-perspective chess board. Tap a piece and then a highlighted square to move. Drag a piece onto a legal square or pinch to resize the board."));
+                    assertNotNull("Chess must expose a normal board flip control",
+                            findByDescription(workspace, "⇄  FLIP BOARD"));
+                    assertEquals("360-degree camera slider must be absent", null,
+                            findByDescription(workspace, "Rotate the chessboard camera from zero to 360 degrees"));
+
+                    String[] nativeNewGameSections = {"game_tictactoe", "game_mines", "game_lights"};
+                    String[] nativeNewGameBoards = {
+                            "TIC-TAC-TOE ARENA playable touch board",
+                            "MINESWEEPER PRO playable touch board",
+                            "LIGHTS OUT playable touch board"
+                    };
+                    for (int i = 0; i < nativeNewGameSections.length; i++) {
+                        workspace.render(nativeNewGameSections[i]);
+                        assertNotNull(nativeNewGameSections[i] + " must open a populated playable board",
+                                findByDescription(workspace, nativeNewGameBoards[i]));
+                    }
 
                     // Block Puzzle must expose the advanced controls on a real attached device.
                     workspace.render("game_block");
