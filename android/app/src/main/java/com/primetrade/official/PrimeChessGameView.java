@@ -1125,22 +1125,39 @@ public final class PrimeChessGameView extends LinearLayout {
 
         private void drawTile(Canvas canvas,Tile t){
             boolean light=((t.row+t.col)&1)==0;
-            int base=light?0xFFF0E4C8:0xFF214753;
+            int base=light?0xFFFFF0D2:0xFF16413E;
             boolean last=engine.lastMove()!=null&&(
                     (engine.lastMove().fromRow==t.row&&engine.lastMove().fromCol==t.col)
                     ||(engine.lastMove().toRow==t.row&&engine.lastMove().toCol==t.col));
             boolean selected=t.row==selectedRow&&t.col==selectedCol;
             path.reset();path.moveTo(t.p1.x,t.p1.y);path.lineTo(t.p2.x,t.p2.y);
             path.lineTo(t.p3.x,t.p3.y);path.lineTo(t.p4.x,t.p4.y);path.close();
-            paint.setColor(base);canvas.drawPath(path,paint);
-            if(last){paint.setColor(0x8879D7B6);canvas.drawPath(path,paint);}
+            int[] tileColours=light
+                    ?new int[]{0xFFFFF7E7,0xFFE9D8B7,0xFFC5A77A}
+                    :new int[]{0xFF4D8078,0xFF24564F,0xFF0D302F};
+            paint.setShader(new LinearGradient(t.p1.x,t.p1.y,t.p3.x,t.p3.y,
+                    tileColours,new float[]{0f,.58f,1f},Shader.TileMode.CLAMP));
+            canvas.drawPath(path,paint);
+            paint.setShader(null);
+            // Fine bevel and a second inner edge make every square read as a solid inlaid tile.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(PrimeGameUi.dp(context,1.05f));
+            paint.setColor(light?0x99FFFFFF:0x665FE0C5);
+            canvas.drawPath(path,paint);
+            paint.setStrokeWidth(PrimeGameUi.dp(context,.65f));
+            paint.setColor(light?0x665C4229:0x775CBAA7);
+            canvas.drawPath(path,paint);
+            paint.setStyle(Paint.Style.FILL);
+            if(last){paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
+                    PrimeGameUi.dp(context,52),new int[]{0xA8F7D98A,0x4479D8C7,0x0079D8C7},
+                    null,Shader.TileMode.CLAMP));canvas.drawPath(path,paint);paint.setShader(null);}
             if(selected){
                 paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
-                        PrimeGameUi.dp(context,42),new int[]{0x99E9D27C,0x5579D8C7,0x0079D8C7},null,Shader.TileMode.CLAMP));
+                        PrimeGameUi.dp(context,48),new int[]{0xA8FFF0B3,0x6679D8C7,0x0079D8C7},null,Shader.TileMode.CLAMP));
                 canvas.drawPath(path,paint);paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,1.6f));
+                paint.setColor(0xD9F8D98F);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
             }
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,.7f));
-            paint.setColor(0x4556A5BF);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
             if(t.row==7){
                 Point3 label=project(t.col-3.5f,0.015f,4.02f);
                 paint.setColor(0xB8F3D79D);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -1185,23 +1202,37 @@ public final class PrimeChessGameView extends LinearLayout {
             float cell=(float)Math.hypot(px.x-p0.x,px.y-p0.y);
             float h=cell*.82f,w=cell*.70f;
             boolean white=Character.isUpperCase(piece);
-            int metal=white?0xFFFFF1D9:0xFF59616B;
-            int mid=white?0xFFD5BD91:0xFF202A36;
-            int dark=white?0xFF806344:0xFF080E17;
-            int engraving=white?0xFF735431:0xFFF2DDAE;
+            int metal=white?0xFFFFF8E8:0xFFD9E7EE;
+            int mid=white?0xFFE4CDA2:0xFF405568;
+            int dark=white?0xFF8A6239:0xFF07121F;
+            int engraving=white?0xFF795128:0xFFE7C47B;
             float baseY=center.y+cell*.08f;
             float foot=baseY-cell*.035f;
             float shoulder=baseY-h*.46f;
-            PrimeArcadeCanvas.glow(canvas,paint,center.x,baseY-h*.18f,cell*.44f,
-                    white?0xFFFFD77A:0xFF3EDBE9,selectedRow==row&&selectedCol==col?56:20);
+            // Soft contact shadow and reflected table light ground each piece on its square.
+            paint.setShader(new RadialGradient(center.x,baseY+cell*.055f,cell*.62f,
+                    new int[]{0x99020A12,0x55020A12,0x00020A12},
+                    new float[]{0f,.56f,1f},Shader.TileMode.CLAMP));
+            rect.set(center.x-w*.78f,baseY-cell*.02f,center.x+w*.78f,baseY+cell*.23f);
+            canvas.drawOval(rect,paint);paint.setShader(null);
+            PrimeArcadeCanvas.glow(canvas,paint,center.x,baseY-h*.18f,cell*.48f,
+                    white?0xFFFFD77A:0xFF56CFE0,selectedRow==row&&selectedCol==col?70:26);
             paint.setShader(new LinearGradient(center.x-w*.55f,baseY,center.x+w*.55f,baseY+cell*.17f,
                     new int[]{metal,mid,dark},null,Shader.TileMode.CLAMP));
-            rect.set(center.x-w*.54f,baseY-cell*.09f,center.x+w*.54f,baseY+cell*.10f);
+            rect.set(center.x-w*.59f,baseY-cell*.10f,center.x+w*.59f,baseY+cell*.115f);
             canvas.drawOval(rect,paint);
             paint.setShader(null);
+            // Three narrow turned-metal rings give the pedestal a machined, premium profile.
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1,cell*.025f));
-            paint.setColor(white?0xFFFFE5B2:0xFFE0B96F);
+            paint.setStrokeWidth(Math.max(1,cell*.033f));
+            paint.setColor(white?0xFFFFE9B5:0xFFE7C77F);
+            canvas.drawOval(rect,paint);
+            rect.set(center.x-w*.48f,baseY-cell*.13f,center.x+w*.48f,baseY+cell*.055f);
+            paint.setStrokeWidth(Math.max(1,cell*.018f));
+            paint.setColor(white?0x99FFFFFF:0x99A9D8E3);
+            canvas.drawOval(rect,paint);
+            rect.set(center.x-w*.40f,baseY-cell*.045f,center.x+w*.40f,baseY+cell*.07f);
+            paint.setColor(white?0x88794E2A:0xAAE7C77F);
             canvas.drawOval(rect,paint);
             paint.setStyle(Paint.Style.FILL);
             char kind=Character.toLowerCase(piece);
@@ -1330,9 +1361,16 @@ public final class PrimeChessGameView extends LinearLayout {
                     canvas.drawCircle(center.x,baseY-h*.92f,cell*.028f,paint);
                 }
             }
+            // A narrow travelling reflection makes the ivory and graphite pieces look lacquered.
+            rect.set(center.x-w*.27f,baseY-h*.78f,center.x+w*.02f,baseY-h*.20f);
+            paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,
+                    new int[]{white?0xBFFFFFFF:0xAAE8F7FF,
+                            white?0x33FFFFFF:0x3397D7EA,0x00FFFFFF},
+                    new float[]{0f,.42f,1f},Shader.TileMode.CLAMP));
+            canvas.drawOval(rect,paint);
             paint.setShader(null);
-            paint.setColor(white?0x66FFFFFF:0x66E5C47F);
-            canvas.drawOval(center.x-w*.27f,baseY-cell*.055f,center.x-w*.03f,baseY-cell*.02f,paint);
+            paint.setColor(white?0x66FFFFFF:0x88F4E1B0);
+            canvas.drawOval(center.x-w*.32f,baseY-cell*.07f,center.x-w*.02f,baseY-cell*.018f,paint);
         }
 
         private void drawHud(Canvas canvas){
