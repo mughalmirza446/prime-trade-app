@@ -47,7 +47,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private final Spinner gamePicker;
     private final Button createButton, joinButton, refreshButton, resignButton, cancelButton, shareButton, chatSendButton;
     private final ArenaBoard board;
-    private final LinearLayout heroPanel, pickerPanel, matchPanel, chatPanel, chatMessages;
+    private final LinearLayout heroPanel, pickerPanel, matchPanel, roomActions, chatPanel, chatMessages;
     private final ScrollView chatScroll;
     private final java.util.ArrayList<JSONObject> chatHistory = new java.util.ArrayList<>();
     private JSONObject match;
@@ -179,7 +179,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         opponentInfo = text("Create a room and share its code with another PRIME TRADE player.", 10, 0xFF698091, false);
         opponentInfo.setGravity(Gravity.CENTER);
         matchPanel.addView(opponentInfo);
-        LinearLayout roomActions = new LinearLayout(context);
+        roomActions = new LinearLayout(context);
         roomActions.setOrientation(HORIZONTAL);
         roomActions.setGravity(Gravity.CENTER);
         shareButton = button(context, "COPY CODE", false);
@@ -420,7 +420,8 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         roomTitle.setText(match.optString("game_code", "GAME").toUpperCase(Locale.ROOT)
                 + "  ·  " + match.optString("status", "").toUpperCase(Locale.ROOT));
         roomCode.setText(code);
-        roomCode.setVisibility(VISIBLE);
+        roomCode.setVisibility(waiting ? VISIBLE : GONE);
+        roomActions.setVisibility(waiting ? VISIBLE : GONE);
         JSONObject host = match.optJSONObject("host");
         JSONObject guest = match.optJSONObject("guest");
         String hostName = host == null ? "Player 1" : host.optString("display_name", "Player 1");
