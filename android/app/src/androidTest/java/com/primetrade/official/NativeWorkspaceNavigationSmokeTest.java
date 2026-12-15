@@ -138,6 +138,20 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             containsText(workspace, "ONLINE FRIENDLY ARENA"));
                     assertFalse("Online Friendly Arena must not show a render-failure panel",
                             containsText(workspace, "This section could not be opened"));
+                    View fullBoard = findByDescription(workspace,
+                            "Full-size PRIME TRADE head-to-head chess and board-game arena. The board scales to the phone screen width.");
+                    assertNotNull("Online Friendly Arena must provide its full-size scalable board", fullBoard);
+                    int minimumBoardHeight = Math.round(320
+                            * activity.getResources().getDisplayMetrics().density);
+                    assertTrue("Online board must not fall back to the old 340dp fixed mini-board",
+                            fullBoard.getLayoutParams().height >= minimumBoardHeight);
+                    assertNotNull("Online Arena must provide private two-player chat",
+                            findByDescription(workspace,
+                                    "Private two-player match text chat. Only invited players can view and send messages."));
+                    assertNotNull("Private chat must provide a message composer",
+                            findByDescription(workspace, "Write a private message to your match opponent."));
+                    assertNotNull("Private chat must provide a secure Send action",
+                            findByDescription(workspace, "Send a private message to the opponent in this match."));
                     workspace.render("game");
                     assertNotNull("Game Zone must show Snake", findText(workspace, "PRIME SNAKE"));
                     assertNotNull("Game Zone must show Block Puzzle", findText(workspace, "BLOCK PUZZLE"));
