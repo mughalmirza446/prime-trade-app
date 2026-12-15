@@ -714,8 +714,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         }
 
         private void drawConnect(Canvas canvas) {
-            float gap = d(4), gridW = cell * 7f, gridH = Math.min(h - d(20), gridW * .88f);
-            float x0 = (w - gridW) / 2f, y0 = (h - gridH) / 2f;
+            float width = getWidth(), height = getHeight();
+            float gap = d(4), gridW = cell * 7f, gridH = Math.min(height - d(20), gridW * .88f);
+            float x0 = (width - gridW) / 2f, y0 = (height - gridH) / 2f;
             paint.setShader(new LinearGradient(x0, y0, x0 + gridW, y0 + gridH,
                     new int[]{0xFF327EB7, 0xFF0C3C71, 0xFF08284E}, null, Shader.TileMode.CLAMP));
             rect.set(x0, y0, x0 + gridW, y0 + gridH);
