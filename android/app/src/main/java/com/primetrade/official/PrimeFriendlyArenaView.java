@@ -53,6 +53,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private boolean requestBusy;
     private boolean pollBusy;
     private boolean chatBusy;
+    private boolean chatHistoryLoaded;
     private boolean destroyed;
     private int selectedRow = -1, selectedCol = -1;
     private int lastChatMessageId = 0;
@@ -67,7 +68,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             pollBusy = true;
             long startedAt = android.os.SystemClock.elapsedRealtime();
             String url = API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", ""))
-                    + "&after_chat_id=" + lastChatMessageId;
+                    + "&after_chat_id=" + (chatHistoryLoaded ? lastChatMessageId : 0);
             remote.request(url, "GET", null, (data, error) -> {
                 pollBusy = false;
                 if (destroyed) return;
@@ -75,6 +76,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     lastLatencyMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - startedAt);
                     pollIntervalMs = 900L;
                     acceptChatMessages(data.optJSONArray("chat_messages"));
+                    chatHistoryLoaded = true;
                     acceptMatch(data.optJSONObject("match"));
                 } else if (error != null) {
                     pollIntervalMs = Math.min(8000L, Math.max(1200L, pollIntervalMs * 2L));
@@ -389,6 +391,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         if (!incomingId.equals(chatMatchId)) {
             chatMatchId = incomingId;
             lastChatMessageId = 0;
+            chatHistoryLoaded = false;
             chatMessages.removeAllViews();
         }
         match = value;
@@ -460,7 +463,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         if (match == null || requestBusy || pollBusy) return;
         requestBusy = true;
         String url = API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", ""))
-                + "&after_chat_id=" + lastChatMessageId;
+                + "&after_chat_id=" + (chatHistoryLoaded ? lastChatMessageId : 0);
         remote.request(url, "GET", null, (data, error) -> {
                     requestBusy = false;
                     if (destroyed) return;
@@ -469,6 +472,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                         return;
                     }
                     acceptChatMessages(data.optJSONArray("chat_messages"));
+                    chatHistoryLoaded = true;
                     acceptMatch(data.optJSONObject("match"));
                 });
     }
@@ -585,6 +589,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         if (!activeId.equals(chatMatchId)) {
             chatMatchId = activeId;
             lastChatMessageId = 0;
+            chatHistoryLoaded = false;
             chatMessages.removeAllViews();
         }
         for (int i = 0; i < items.length(); i++) {
