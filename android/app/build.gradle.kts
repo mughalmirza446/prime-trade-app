@@ -26,8 +26,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Updates open the verified official release page; Android retains final install confirmation.
-        versionCode = 85
-        versionName = "1.10.19"
+        versionCode = 86
+        versionName = "1.10.20"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")

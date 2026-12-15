@@ -133,6 +133,11 @@ public final class NativeWorkspaceNavigationSmokeTest {
                     workspaceRef[0] = workspace;
 
                     revealWorkspaceForInstrumentation(activity, workspace);
+                    workspace.render("game_online");
+                    assertTrue("Native Game Zone must expose the Online Friendly Arena",
+                            containsText(workspace, "ONLINE FRIENDLY ARENA"));
+                    assertFalse("Online Friendly Arena must not show a render-failure panel",
+                            containsText(workspace, "This section could not be opened"));
                     workspace.render("game");
                     assertNotNull("Game Zone must show Snake", findText(workspace, "PRIME SNAKE"));
                     assertNotNull("Game Zone must show Block Puzzle", findText(workspace, "BLOCK PUZZLE"));

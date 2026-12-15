@@ -588,6 +588,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "notifications": renderNotifications(); break;
                 case "game": renderGameZone(); break;
                 case "game_notifications": renderGameNotifications(); break;
+                case "game_online": renderGameOnline(); break;
                 case "game_files": renderGameFiles(); break;
                 case "game_settings": renderGameSettings(); break;
                 case "game_snake": renderPrimeSnake(); break;
@@ -1690,6 +1691,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
         cardTitle("PLAYER CENTER");
         addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
+        addGameUtilityCard("Online Friendly Arena","Play live chess, checkers, Connect Four and Tic-Tac-Toe with another approved PRIME TRADE player.","game_online","game");
         addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
         addGameUtilityCard("Game App Settings","Game controls, app lock and app updates only.","game_settings","settings");
 
@@ -1715,7 +1717,7 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout card=new LinearLayout(activity);card.setOrientation(HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(13),dp(10),dp(13),dp(10));card.setMinimumHeight(dp(68));
         card.setBackground(gradient(0xFF173C57,0xFF0D2A45,15,0xFF4D9FBE));card.setElevation(dp(2));
-        TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"⚙");
+        TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"game".equals(icon)?"♟":"⚙");
         emblem.setTextSize(23);emblem.setGravity(Gravity.CENTER);card.addView(emblem,new LinearLayout.LayoutParams(dp(42),dp(42)));
         LinearLayout copy=new LinearLayout(activity);copy.setOrientation(VERTICAL);copy.setPadding(dp(10),0,dp(4),0);
         TextView name=new TextView(activity);name.setText(title);name.setTextColor(Color.WHITE);name.setTextSize(12);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
@@ -1726,6 +1728,17 @@ public class NativeWorkspaceView extends LinearLayout {
         card.addView(arrow,new LinearLayout.LayoutParams(dp(22),-2));card.setContentDescription(title+". "+description+". Open.");
         card.setOnClickListener(v->render(destination));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
     }
+    private void renderGameOnline(){
+        heading("ONLINE FRIENDLY ARENA","Create a private room or join another approved PRIME TRADE player. Server-validated turns are synchronised across devices.");
+        try {
+            PrimeFriendlyArenaView arena = new PrimeFriendlyArenaView(activity, remoteAction, () -> render("game"));
+            body.addView(arena, new LinearLayout.LayoutParams(-1, -2));
+        } catch (RuntimeException error) {
+            android.util.Log.e("PRIME TRADE", "Online Friendly Arena could not be opened.", error);
+            showGameOpenError("Online Friendly Arena");
+        }
+    }
+
     private void renderGameNotifications(){
         heading("Game Activity & Updates","Game achievements and app-version notices only. No business alerts are shown here.");
         cardTitle("Official app updates");

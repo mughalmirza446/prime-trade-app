@@ -1,0 +1,780 @@
+package com.primetrade.official;
+
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Locale;
+
+/**
+ * Native Android entry to the same private, server-validated friendly-match service
+ * used by PRIME TRADE Web Game Zone. The server remains authoritative for all moves.
+ */
+final class PrimeFriendlyArenaView extends LinearLayout {
+    private static final String API = "/api/game-zone-matches";
+    private static final String[] GAME_CODES = {"chess", "checkers", "connect", "tictactoe"};
+    private static final String[] GAME_LABELS = {"Chess Pro", "Checkers Pro", "Connect Four", "Tic-Tac-Toe Arena"};
+    private final NativeWorkspaceView.RemoteAction remote;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final TextView status, roomTitle, roomCode, turnInfo, opponentInfo;
+    private final EditText joinCode;
+    private final Spinner gamePicker;
+    private final Button createButton, joinButton, refreshButton, resignButton, cancelButton, shareButton;
+    private final ArenaBoard board;
+    private JSONObject match;
+    private boolean requestBusy;
+    private boolean pollBusy;
+    private boolean destroyed;
+    private int selectedRow = -1, selectedCol = -1;
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            if (destroyed || match == null || requestBusy || pollBusy) return;
+            String state = match.optString("status", "");
+            if (!"waiting".equals(state) && !"active".equals(state)) return;
+            pollBusy = true;
+            remote.request(API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", "")),
+                    "GET", null, (data, error) -> {
+                        pollBusy = false;
+                        if (destroyed) return;
+                        if (error == null && data != null && data.optJSONObject("match") != null) {
+                            acceptMatch(data.optJSONObject("match"));
+                        } else if (error != null) {
+                            status.setText("Connection retry · " + shortText(error, 110));
+                        }
+                        schedulePoll();
+                    });
+        }
+    };
+
+    PrimeFriendlyArenaView(Context context, NativeWorkspaceView.RemoteAction remote, Runnable backAction) {
+        super(context);
+        if (remote == null) throw new IllegalArgumentException("The secure PRIME TRADE API connection is unavailable.");
+        this.remote = remote;
+        setOrientation(VERTICAL);
+        setPadding(dp(8), dp(4), dp(8), dp(14));
+        setBackgroundColor(Color.TRANSPARENT);
+
+        LinearLayout hero = new LinearLayout(context);
+        hero.setOrientation(VERTICAL);
+        hero.setPadding(dp(17), dp(16), dp(17), dp(15));
+        hero.setBackground(gradient(0xFF081A2C, 0xFF155D60, 0xFF3A9C9B, 18));
+        TextView kicker = text("PRIME TRADE  /  LIVE PLAY", 9, 0xFF8EEBDD, true);
+        kicker.setLetterSpacing(.12f);
+        hero.addView(kicker);
+        TextView title = text("FRIENDLY ARENA", 23, Color.WHITE, true);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.topMargin = dp(4);
+        hero.addView(title, titleLp);
+        TextView subtitle = text("PRIVATE ROOMS · LIVE TURNS · VERIFIED RESULTS", 8, 0xFFD3E8F1, true);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+        subLp.topMargin = dp(6);
+        hero.addView(subtitle, subLp);
+        LayoutParams heroLp = new LayoutParams(-1, -2);
+        heroLp.bottomMargin = dp(12);
+        addView(hero, heroLp);
+
+        LinearLayout pickerPanel = panel(context);
+        pickerPanel.setOrientation(VERTICAL);
+        pickerPanel.addView(text("SELECT A LIVE HEAD-TO-HEAD GAME", 9, 0xFF577286, true));
+        gamePicker = new Spinner(context);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(context, android.R.layout.simple_spinner_item, GAME_LABELS);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        gamePicker.setAdapter(adapter);
+        LayoutParams pickerLp = new LayoutParams(-1, dp(48));
+        pickerLp.topMargin = dp(5);
+        pickerPanel.addView(gamePicker, pickerLp);
+
+        LinearLayout buttons = new LinearLayout(context);
+        buttons.setOrientation(HORIZONTAL);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        createButton = button(context, "CREATE ROOM", true);
+        joinButton = button(context, "JOIN ROOM", false);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        half.rightMargin = dp(5);
+        buttons.addView(createButton, half);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        half2.leftMargin = dp(5);
+        buttons.addView(joinButton, half2);
+        LayoutParams buttonsLp = new LayoutParams(-1, -2);
+        buttonsLp.topMargin = dp(9);
+        pickerPanel.addView(buttons, buttonsLp);
+
+        joinCode = new EditText(context);
+        joinCode.setSingleLine(true);
+        joinCode.setTextSize(14);
+        joinCode.setLetterSpacing(.18f);
+        joinCode.setHint("ENTER SIX-CHARACTER ROOM CODE");
+        joinCode.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        joinCode.setTextColor(0xFF142E43);
+        joinCode.setHintTextColor(0xFF8DA0AE);
+        joinCode.setPadding(dp(12), 0, dp(12), 0);
+        joinCode.setBackground(rounded(0xFFF4F8FB, 10, 0xFFD3E0E8));
+        LayoutParams codeLp = new LayoutParams(-1, dp(48));
+        codeLp.topMargin = dp(8);
+        pickerPanel.addView(joinCode, codeLp);
+
+        status = text("Sign in with an approved PRIME TRADE account to start a private match.", 11, 0xFF456175, false);
+        status.setPadding(dp(10), dp(10), dp(10), dp(10));
+        status.setBackground(rounded(0xFFEAF3F7, 10, 0xFFD8E6ED));
+        LayoutParams statusLp = new LayoutParams(-1, -2);
+        statusLp.topMargin = dp(9);
+        pickerPanel.addView(status, statusLp);
+        LayoutParams panelLp = new LayoutParams(-1, -2);
+        panelLp.bottomMargin = dp(11);
+        addView(pickerPanel, panelLp);
+
+        LinearLayout matchPanel = panel(context);
+        matchPanel.setOrientation(VERTICAL);
+        roomTitle = text("NO ACTIVE ROOM", 11, 0xFF527084, true);
+        matchPanel.addView(roomTitle);
+        roomCode = text("------", 22, 0xFF183A55, true);
+        roomCode.setLetterSpacing(.14f);
+        roomCode.setGravity(Gravity.CENTER);
+        roomCode.setPadding(0, dp(5), 0, dp(5));
+        matchPanel.addView(roomCode);
+        opponentInfo = text("Create a room and share its code with another PRIME TRADE player.", 10, 0xFF698091, false);
+        opponentInfo.setGravity(Gravity.CENTER);
+        matchPanel.addView(opponentInfo);
+        LinearLayout roomActions = new LinearLayout(context);
+        roomActions.setOrientation(HORIZONTAL);
+        roomActions.setGravity(Gravity.CENTER);
+        shareButton = button(context, "COPY CODE", false);
+        cancelButton = button(context, "CANCEL", false);
+        refreshButton = button(context, "SYNC", false);
+        roomActions.addView(shareButton, new LinearLayout.LayoutParams(0, dp(40), 1));
+        LinearLayout.LayoutParams roomBtnLp = new LinearLayout.LayoutParams(0, dp(40), 1);
+        roomBtnLp.leftMargin = dp(5);
+        roomActions.addView(cancelButton, roomBtnLp);
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(0, dp(40), 1);
+        refreshLp.leftMargin = dp(5);
+        roomActions.addView(refreshButton, refreshLp);
+        LayoutParams roomActionsLp = new LayoutParams(-1, -2);
+        roomActionsLp.topMargin = dp(7);
+        matchPanel.addView(roomActions, roomActionsLp);
+        LayoutParams matchPanelLp = new LayoutParams(-1, -2);
+        matchPanelLp.bottomMargin = dp(10);
+        addView(matchPanel, matchPanelLp);
+
+        board = new ArenaBoard(context, this::onBoardTap);
+        board.setVisibility(GONE);
+        addView(board, new LayoutParams(-1, dp(340)));
+
+        turnInfo = text("", 11, 0xFF21465F, true);
+        turnInfo.setGravity(Gravity.CENTER);
+        turnInfo.setPadding(dp(8), dp(10), dp(8), dp(10));
+        turnInfo.setVisibility(GONE);
+        addView(turnInfo, new LayoutParams(-1, -2));
+
+        resignButton = button(context, "RESIGN MATCH", false);
+        resignButton.setVisibility(GONE);
+        addView(resignButton, new LayoutParams(-1, dp(42)));
+
+        Button back = button(context, "←  BACK TO GAME ZONE", false);
+        LayoutParams backLp = new LayoutParams(-1, dp(44));
+        backLp.topMargin = dp(10);
+        addView(back, backLp);
+        back.setOnClickListener(v -> {
+            stopPolling();
+            if (backAction != null) backAction.run();
+        });
+
+        createButton.setOnClickListener(v -> createRoom());
+        joinButton.setOnClickListener(v -> joinRoom());
+        shareButton.setOnClickListener(v -> copyRoomCode());
+        cancelButton.setOnClickListener(v -> cancelRoom());
+        refreshButton.setOnClickListener(v -> refreshMatch());
+        resignButton.setOnClickListener(v -> resign());
+
+        cancelButton.setEnabled(false);
+        shareButton.setEnabled(false);
+        refreshButton.setEnabled(false);
+        fetchProfile();
+    }
+
+    private void fetchProfile() {
+        remote.request("/api/staff/profile", "GET", null, (data, error) -> {
+            if (destroyed) return;
+            if (error != null) {
+                status.setText("Account verification could not be refreshed. " + shortText(error, 100));
+            } else {
+                status.setText("SECURE ACCOUNT LINK READY · Your Owner-approved Game Zone access is checked on every server request.");
+            }
+        });
+    }
+
+    private void createRoom() {
+        if (requestBusy) return;
+        JSONObject body = new JSONObject();
+        try { body.put("action", "create"); body.put("game_code", selectedGameCode()); }
+        catch (Exception ignored) {}
+        requestBusy = true;
+        setLobbyBusy(true);
+        status.setText("Creating your private invitation room…");
+        remote.request(API, "POST", body, (data, error) -> {
+            requestBusy = false;
+            setLobbyBusy(false);
+            if (destroyed) return;
+            if (error != null || data == null || data.optJSONObject("match") == null) {
+                status.setText("Room could not be created · " + shortText(error, 130));
+                return;
+            }
+            acceptMatch(data.optJSONObject("match"));
+            status.setText("ROOM CREATED · Share the six-character code with your opponent.");
+        });
+    }
+
+    private void joinRoom() {
+        if (requestBusy) return;
+        String code = joinCode.getText().toString().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (code.length() != 6) {
+            status.setText("Enter the full six-character invitation code.");
+            return;
+        }
+        JSONObject body = new JSONObject();
+        try { body.put("action", "join"); body.put("room_code", code); }
+        catch (Exception ignored) {}
+        requestBusy = true;
+        setLobbyBusy(true);
+        status.setText("Checking invitation and joining the private room…");
+        remote.request(API, "POST", body, (data, error) -> {
+            requestBusy = false;
+            setLobbyBusy(false);
+            if (destroyed) return;
+            if (error != null || data == null || data.optJSONObject("match") == null) {
+                status.setText("Could not join room · " + shortText(error, 130));
+                return;
+            }
+            acceptMatch(data.optJSONObject("match"));
+            status.setText("CONNECTED · Both players are synchronised through PRIME TRADE.");
+            joinCode.setText("");
+        });
+    }
+
+    private String selectedGameCode() {
+        int index = Math.max(0, Math.min(GAME_CODES.length - 1, gamePicker.getSelectedItemPosition()));
+        return GAME_CODES[index];
+    }
+
+    private boolean isHost() {
+        if (match == null) return false;
+        JSONObject host = match.optJSONObject("host");
+        String mine = match.optString("player_color", "");
+        if ("white".equals(mine)) return true;
+        mine = match.optString("player_side", "");
+        if ("w".equals(mine)) return true;
+        mine = match.optString("player_mark", "");
+        return host != null && !mine.isEmpty() && mine.equals(host.optString("mark", ""));
+    }
+
+    private String myUserId() {
+        if (match == null) return "";
+        JSONObject host = match.optJSONObject("host");
+        JSONObject guest = match.optJSONObject("guest");
+        if (isHost()) return host == null ? "" : host.optString("user_id", "");
+        return guest == null ? "" : guest.optString("user_id", "");
+    }
+
+    private boolean myTurn() {
+        return match != null && !myUserId().isEmpty()
+                && myUserId().equals(match.optString("turn_user_id", ""));
+    }
+
+    private void acceptMatch(JSONObject value) {
+        if (value == null) return;
+        match = value;
+        selectedRow = selectedCol = -1;
+        board.clearSelection();
+        board.setMatch(match);
+        board.setVisibility(VISIBLE);
+        String code = match.optString("room_code", "------");
+        roomTitle.setText(match.optString("game_code", "GAME").toUpperCase(Locale.ROOT)
+                + "  ·  " + match.optString("status", "").toUpperCase(Locale.ROOT));
+        roomCode.setText(code);
+        roomCode.setVisibility(VISIBLE);
+        JSONObject host = match.optJSONObject("host");
+        JSONObject guest = match.optJSONObject("guest");
+        String hostName = host == null ? "Player 1" : host.optString("display_name", "Player 1");
+        String guestName = guest == null ? "Waiting for opponent" : guest.optString("display_name", "Player 2");
+        opponentInfo.setText(hostName + "   VS   " + guestName);
+        String statusText;
+        if ("waiting".equals(match.optString("status"))) statusText = "WAITING FOR OPPONENT · Share the code above.";
+        else if ("completed".equals(match.optString("status"))) statusText = match.optString("result", "MATCH COMPLETE");
+        else if ("active".equals(match.optString("status"))) statusText = myTurn() ? "YOUR TURN · Make a move on the board." : "OPPONENT'S TURN · Waiting for the other player.";
+        else statusText = "ROOM " + match.optString("status", "").toUpperCase(Locale.ROOT);
+        turnInfo.setText(statusText);
+        turnInfo.setVisibility(VISIBLE);
+        status.setText(statusText);
+        boolean waiting = "waiting".equals(match.optString("status"));
+        boolean active = "active".equals(match.optString("status"));
+        boolean occupied = waiting || active;
+        gamePicker.setEnabled(!occupied);
+        createButton.setEnabled(!occupied);
+        joinButton.setEnabled(!occupied);
+        joinCode.setEnabled(!occupied);
+        cancelButton.setVisibility(waiting && isHost() ? VISIBLE : GONE);
+        cancelButton.setEnabled(waiting && isHost());
+        shareButton.setEnabled(waiting || active);
+        refreshButton.setEnabled(waiting || active);
+        resignButton.setVisibility(active ? VISIBLE : GONE);
+        resignButton.setEnabled(active && myTurn());
+        board.setEnabled(active && myTurn());
+        schedulePoll();
+    }
+
+    private void schedulePoll() {
+        handler.removeCallbacks(poll);
+        if (destroyed || match == null) return;
+        String state = match.optString("status", "");
+        if ("waiting".equals(state) || "active".equals(state)) handler.postDelayed(poll, 2300L);
+    }
+
+    private void stopPolling() { handler.removeCallbacks(poll); }
+
+    private void refreshMatch() {
+        if (match == null || requestBusy || pollBusy) return;
+        requestBusy = true;
+        remote.request(API + "?match_id=" + android.net.Uri.encode(match.optString("match_id", "")),
+                "GET", null, (data, error) -> {
+                    requestBusy = false;
+                    if (destroyed) return;
+                    if (error != null || data == null || data.optJSONObject("match") == null) {
+                        status.setText("Sync could not complete · " + shortText(error, 100));
+                        return;
+                    }
+                    acceptMatch(data.optJSONObject("match"));
+                });
+    }
+
+    private void cancelRoom() {
+        if (match == null || requestBusy || pollBusy || !"waiting".equals(match.optString("status"))) return;
+        sendAction("cancel", null);
+    }
+
+    private void resign() {
+        if (match == null || requestBusy || pollBusy || !"active".equals(match.optString("status"))) return;
+        if (!myTurn()) return;
+        sendAction("resign", null);
+    }
+
+    private void sendAction(String action, JSONObject fields) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("action", action);
+            body.put("match_id", match.optString("match_id", ""));
+            body.put("expected_version", match.optInt("version", 0));
+            if (fields != null) {
+                JSONArray names = fields.names();
+                if (names != null) for (int i = 0; i < names.length(); i++) {
+                    String key = names.optString(i);
+                    body.put(key, fields.opt(key));
+                }
+            }
+        } catch (Exception ignored) {}
+        requestBusy = true;
+        remote.request(API, "POST", body, (data, error) -> {
+            requestBusy = false;
+            if (destroyed) return;
+            if (error != null || data == null || data.optJSONObject("match") == null) {
+                status.setText("Action was not saved · " + shortText(error, 120));
+                refreshMatch();
+                return;
+            }
+            acceptMatch(data.optJSONObject("match"));
+        });
+    }
+
+    private void sendMove(JSONObject fields) {
+        if (match == null || requestBusy || pollBusy || !"active".equals(match.optString("status")) || !myTurn()) return;
+        sendAction("move", fields);
+    }
+
+    private void onBoardTap(int row, int col) {
+        if (match == null || !"active".equals(match.optString("status")) || !myTurn() || requestBusy || pollBusy) return;
+        String game = match.optString("game_code", "");
+        JSONObject fields = new JSONObject();
+        try {
+            if ("tictactoe".equals(game)) {
+                JSONArray cells = match.optJSONArray("board");
+                int index = row * 3 + col;
+                if (cells != null && index < cells.length() && cells.isNull(index)) {
+                    fields.put("cell", index);
+                    sendMove(fields);
+                }
+                return;
+            }
+            if ("connect".equals(game)) {
+                int actualCol = "Y".equals(match.optString("player_mark")) ? 6 - col : col;
+                fields.put("column", actualCol);
+                sendMove(fields);
+                return;
+            }
+            int actualRow = row, actualCol = col;
+            if ("black".equals(match.optString("player_color")) || "b".equals(match.optString("player_side"))) {
+                actualRow = 7 - row;
+                actualCol = 7 - col;
+            }
+            char piece = board.pieceAt(actualRow, actualCol);
+            if (selectedRow < 0) {
+                if (ownsPiece(game, piece)) {
+                    selectedRow = actualRow;
+                    selectedCol = actualCol;
+                    board.setSelection(row, col);
+                }
+                return;
+            }
+            if (ownsPiece(game, piece)) {
+                selectedRow = actualRow;
+                selectedCol = actualCol;
+                board.setSelection(row, col);
+                return;
+            }
+            if ("chess".equals(game)) {
+                fields.put("from", squareName(selectedRow, selectedCol));
+                fields.put("to", squareName(actualRow, actualCol));
+                fields.put("promotion", "q");
+            } else if ("checkers".equals(game)) {
+                JSONArray from = new JSONArray(); from.put(selectedRow); from.put(selectedCol);
+                JSONArray to = new JSONArray(); to.put(actualRow); to.put(actualCol);
+                fields.put("from", from); fields.put("to", to);
+            }
+            selectedRow = selectedCol = -1;
+            board.clearSelection();
+            sendMove(fields);
+        } catch (Exception ignored) {
+            status.setText("That move could not be prepared. Select your piece and destination again.");
+        }
+    }
+
+    private boolean ownsPiece(String game, char piece) {
+        if (piece == 0) return false;
+        if ("chess".equals(game)) return "white".equals(match.optString("player_color"))
+                ? Character.isUpperCase(piece) : Character.isLowerCase(piece);
+        if ("checkers".equals(game)) return String.valueOf(piece).equalsIgnoreCase(match.optString("player_side"));
+        return false;
+    }
+
+    private static String squareName(int row, int col) {
+        return String.valueOf((char) ('a' + col)) + (8 - row);
+    }
+
+    private void copyRoomCode() {
+        if (match == null) return;
+        String code = match.optString("room_code", "");
+        if (code.length() != 6) return;
+        ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("PRIME TRADE match code", code));
+            Toast.makeText(getContext(), "Invitation code copied: " + code, Toast.LENGTH_LONG).show();
+        }
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, "Join my PRIME TRADE " + match.optString("game_code", "game")
+                    + " match. Open PRIME TRADE Game Zone and enter this invitation code: " + code);
+            getContext().startActivity(Intent.createChooser(send, "Share PRIME TRADE match invitation"));
+        } catch (Exception ignored) {}
+    }
+
+    private void setLobbyBusy(boolean busy) {
+        createButton.setEnabled(!busy);
+        joinButton.setEnabled(!busy);
+        gamePicker.setEnabled(!busy && match == null);
+        joinCode.setEnabled(!busy);
+    }
+
+    private static String shortText(String value, int max) {
+        String clean = String.valueOf(value == null ? "" : value).replace('\n', ' ').trim();
+        return clean.length() > max ? clean.substring(0, max) + "…" : clean;
+    }
+
+    private TextView text(String value, float size, int color, boolean bold) {
+        TextView view = new TextView(getContext());
+        view.setText(value);
+        view.setTextColor(color);
+        view.setTextSize(size);
+        if (bold) view.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        return view;
+    }
+
+    private Button button(Context context, String label, boolean primary) {
+        Button b = new Button(context);
+        b.setText(label);
+        b.setTextSize(10);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        b.setTextColor(primary ? 0xFF102E43 : 0xFF31536A);
+        b.setBackground(rounded(primary ? 0xFFFFD783 : 0xFFEAF2F7, 10,
+                primary ? 0xFFFFECC3 : 0xFFD1E1EA));
+        b.setPadding(dp(6), 0, dp(6), 0);
+        return b;
+    }
+
+    private LinearLayout panel(Context context) {
+        LinearLayout p = new LinearLayout(context);
+        p.setPadding(dp(13), dp(12), dp(13), dp(12));
+        p.setBackground(rounded(Color.WHITE, 14, 0xFFE1EAF0));
+        p.setElevation(dp(2));
+        return p;
+    }
+
+    private GradientDrawable gradient(int start, int end, int stroke, float radius) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{start, end});
+        d.setCornerRadius(dp(radius));
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        return d;
+    }
+
+    private GradientDrawable rounded(int fill, float radius, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(dp(radius));
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        return d;
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        destroyed = true;
+        handler.removeCallbacksAndMessages(null);
+        super.onDetachedFromWindow();
+    }
+
+    private interface BoardTap { void tap(int row, int col); }
+
+    private static final class ArenaBoard extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final BoardTap tap;
+        private JSONObject match;
+        private int selectedRow = -1, selectedCol = -1;
+        private float side, left, top, cell;
+        private final float density;
+
+        ArenaBoard(Context context, BoardTap tap) {
+            super(context);
+            this.tap = tap;
+            density = getResources().getDisplayMetrics().density;
+            setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            setContentDescription("PRIME TRADE private friendly multiplayer board.");
+        }
+
+        void setMatch(JSONObject value) { match = value; invalidate(); }
+        void setSelection(int row, int col) { selectedRow = row; selectedCol = col; invalidate(); }
+        void clearSelection() { selectedRow = selectedCol = -1; invalidate(); }
+        private float d(float v) { return v * density; }
+
+        char pieceAt(int row, int col) {
+            if (match == null || row < 0 || col < 0 || row > 7 || col > 7) return 0;
+            String game = match.optString("game_code", "");
+            if ("chess".equals(game)) {
+                String fen = match.optString("fen", "");
+                String[] parts = fen.split(" ");
+                if (parts.length == 0) return 0;
+                String[] ranks = parts[0].split("/");
+                if (row >= ranks.length) return 0;
+                int current = 0;
+                for (int i = 0; i < ranks[row].length(); i++) {
+                    char ch = ranks[row].charAt(i);
+                    if (Character.isDigit(ch)) current += Character.digit(ch, 10);
+                    else {
+                        if (current == col) return ch;
+                        current++;
+                    }
+                }
+            } else if ("checkers".equals(game)) {
+                JSONArray rows = match.optJSONArray("board");
+                JSONArray line = rows == null ? null : rows.optJSONArray(row);
+                if (line == null) return 0;
+                String value = line.optString(col, "");
+                return value.isEmpty() || "null".equals(value) ? 0 : value.charAt(0);
+            }
+            return 0;
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0 || match == null) return;
+            String game = match.optString("game_code", "");
+            canvas.drawRoundRect(0, 0, w, h, d(18), d(18), fill(0xFF0A2034));
+            side = Math.min(w - d(20), h - d(20));
+            left = (w - side) / 2f;
+            top = (h - side) / 2f;
+            cell = side / ("tictactoe".equals(game) ? 3f : "connect".equals(game) ? 7f : 8f);
+            if ("chess".equals(game)) drawChess(canvas);
+            else if ("checkers".equals(game)) drawCheckers(canvas);
+            else if ("connect".equals(game)) drawConnect(canvas);
+            else drawTicTacToe(canvas);
+        }
+
+        private Paint fill(int color) { paint.setStyle(Paint.Style.FILL); paint.setColor(color); paint.clearShadowLayer(); return paint; }
+
+        private void drawChess(Canvas canvas) {
+            paint.setShadowLayer(d(2), 0, d(2), 0x66000000);
+            for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
+                float x = left + c * cell, y = top + r * cell;
+                boolean light = ((r + c) & 1) == 0;
+                rect.set(x, y, x + cell, y + cell);
+                paint.setShader(new LinearGradient(x, y, x + cell, y + cell,
+                        light ? new int[]{0xFFF4E8CB, 0xFFCDB78E} : new int[]{0xFF397E77, 0xFF123E48},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawRect(rect, paint);
+                paint.setShader(null);
+                if (r == selectedRow && c == selectedCol) {
+                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(3)); paint.setColor(0xFFFFD477);
+                    canvas.drawRect(x + d(2), y + d(2), x + cell - d(2), y + cell - d(2), paint); paint.setStyle(Paint.Style.FILL);
+                }
+                int actualR = "black".equals(match.optString("player_color")) ? 7 - r : r;
+                int actualC = "black".equals(match.optString("player_color")) ? 7 - c : c;
+                char piece = pieceAt(actualR, actualC);
+                if (piece != 0) drawChessPiece(canvas, piece, x + cell / 2, y + cell * .70f, cell);
+            }
+            paint.clearShadowLayer();
+        }
+
+        private void drawChessPiece(Canvas canvas, char piece, float cx, float baseline, float box) {
+            String glyph;
+            switch (Character.toLowerCase(piece)) {
+                case 'k': glyph = Character.isUpperCase(piece) ? "♔" : "♚"; break;
+                case 'q': glyph = Character.isUpperCase(piece) ? "♕" : "♛"; break;
+                case 'r': glyph = Character.isUpperCase(piece) ? "♖" : "♜"; break;
+                case 'b': glyph = Character.isUpperCase(piece) ? "♗" : "♝"; break;
+                case 'n': glyph = Character.isUpperCase(piece) ? "♘" : "♞"; break;
+                default: glyph = Character.isUpperCase(piece) ? "♙" : "♟"; break;
+            }
+            paint.setTypeface(Typeface.create("serif", Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(box * .78f);
+            paint.setColor(Character.isUpperCase(piece) ? 0xFFFFF9E9 : 0xFF071725);
+            paint.setShadowLayer(d(2), 0, d(2), Character.isUpperCase(piece) ? 0xCC5C4A32 : 0xCC000000);
+            canvas.drawText(glyph, cx, baseline, paint);
+            paint.clearShadowLayer();
+        }
+
+        private void drawCheckers(Canvas canvas) {
+            for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
+                float x = left + c * cell, y = top + r * cell;
+                boolean dark = ((r + c) & 1) == 1;
+                paint.setColor(dark ? 0xFF285E61 : 0xFFE9DCC0);
+                canvas.drawRect(x, y, x + cell, y + cell, paint);
+                if (r == selectedRow && c == selectedCol) {
+                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(3)); paint.setColor(0xFFFFD477);
+                    canvas.drawRect(x + d(2), y + d(2), x + cell - d(2), y + cell - d(2), paint); paint.setStyle(Paint.Style.FILL);
+                }
+                int actualR = "b".equals(match.optString("player_side")) ? 7 - r : r;
+                int actualC = "b".equals(match.optString("player_side")) ? 7 - c : c;
+                char piece = pieceAt(actualR, actualC);
+                if (piece != 0) {
+                    float radius = cell * .34f, cx = x + cell / 2f, cy = y + cell / 2f;
+                    paint.setShader(new RadialGradient(cx - radius * .25f, cy - radius * .30f, radius * 1.5f,
+                            Character.isUpperCase(piece)
+                                    ? new int[]{0xFFFFFFFF, 0xFFFFE7A8, 0xFF965B1C}
+                                    : new int[]{0xFFFFFFFF, 0xFFFF9FA9, 0xFF8C1D3D},
+                            null, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(cx, cy + d(2), radius, paint);
+                    paint.setShader(null);
+                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(1)); paint.setColor(0xAAFFFFFF);
+                    canvas.drawCircle(cx, cy, radius, paint); paint.setStyle(Paint.Style.FILL);
+                    if (Character.isUpperCase(piece)) {
+                        paint.setTextAlign(Paint.Align.CENTER); paint.setTypeface(Typeface.DEFAULT_BOLD);
+                        paint.setTextSize(cell * .45f); paint.setColor(0xFF6B451D);
+                        canvas.drawText("♛", cx, cy + cell * .14f, paint);
+                    }
+                }
+            }
+        }
+
+        private void drawConnect(Canvas canvas) {
+            float gap = d(4), gridW = cell * 7f, gridH = Math.min(h - d(20), gridW * .88f);
+            float x0 = (w - gridW) / 2f, y0 = (h - gridH) / 2f;
+            paint.setShader(new LinearGradient(x0, y0, x0 + gridW, y0 + gridH,
+                    new int[]{0xFF327EB7, 0xFF0C3C71, 0xFF08284E}, null, Shader.TileMode.CLAMP));
+            rect.set(x0, y0, x0 + gridW, y0 + gridH);
+            canvas.drawRoundRect(rect, d(13), d(13), paint);
+            paint.setShader(null);
+            JSONArray rows = match.optJSONArray("board");
+            float hole = Math.min((gridW - gap * 8) / 7f, (gridH - gap * 7) / 6f) * .33f;
+            for (int r = 0; r < 6; r++) for (int c = 0; c < 7; c++) {
+                float cx = x0 + (c + .5f) * cell, cy = y0 + (r + .5f) * gridH / 6f;
+                paint.setColor(0xFF082342); canvas.drawCircle(cx, cy, hole, paint);
+                String v = "";
+                JSONArray line = rows == null ? null : rows.optJSONArray(r);
+                if (line != null) v = line.optString(c, "");
+                if ("R".equals(v) || "Y".equals(v)) {
+                    paint.setShader(new RadialGradient(cx - hole * .25f, cy - hole * .30f, hole * 1.8f,
+                            "R".equals(v) ? new int[]{0xFFFFFFFF, 0xFFFFA0AA, 0xFFB82D4D}
+                                    : new int[]{0xFFFFFFFF, 0xFFFFE69A, 0xFFC48A26},
+                            null, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(cx, cy, hole * .82f, paint); paint.setShader(null);
+                }
+            }
+        }
+
+        private void drawTicTacToe(Canvas canvas) {
+            paint.setShader(new LinearGradient(left, top, left + side, top + side,
+                    new int[]{0xFF2B6885, 0xFF0A2C4C}, null, Shader.TileMode.CLAMP));
+            rect.set(left, top, left + side, top + side);
+            canvas.drawRoundRect(rect, d(17), d(17), paint);
+            paint.setShader(null);
+            paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeWidth(d(4)); paint.setColor(0xFFB9E7F0);
+            for (int i = 1; i < 3; i++) {
+                canvas.drawLine(left + cell * i, top + d(12), left + cell * i, top + side - d(12), paint);
+                canvas.drawLine(left + d(12), top + cell * i, left + side - d(12), top + cell * i, paint);
+            }
+            JSONArray cells = match.optJSONArray("board");
+            for (int i = 0; i < 9; i++) {
+                String mark = cells == null ? "" : cells.optString(i, "");
+                if (!"X".equals(mark) && !"O".equals(mark)) continue;
+                float cx = left + (i % 3 + .5f) * cell, cy = top + (i / 3 + .5f) * cell;
+                paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(cell * .66f);
+                paint.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+                paint.setColor("X".equals(mark) ? 0xFFFFD477 : 0xFF72E6D3);
+                canvas.drawText("X".equals(mark) ? "✕" : "◯", cx, cy + cell * .23f, paint);
+            }
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() != MotionEvent.ACTION_UP || !isEnabled() || match == null) return true;
+            String game = match.optString("game_code", "");
+            int cols = "tictactoe".equals(game) ? 3 : "connect".equals(game) ? 7 : 8;
+            int rows = "tictactoe".equals(game) ? 3 : "connect".equals(game) ? 6 : 8;
+            float cellW = side / cols;
+            float cellH = "connect".equals(game) ? side * .88f / rows : side / rows;
+            float yOrigin = "connect".equals(game) ? (getHeight() - side * .88f) / 2f : top;
+            float xOrigin = "connect".equals(game) ? (getWidth() - side) / 2f : left;
+            int col = (int) ((event.getX() - xOrigin) / cellW);
+            int row = (int) ((event.getY() - yOrigin) / cellH);
+            if (row >= 0 && row < rows && col >= 0 && col < cols && tap != null) tap.tap(row, col);
+            return true;
+        }
+    }
+}
