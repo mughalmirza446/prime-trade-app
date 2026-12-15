@@ -1679,7 +1679,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("SUDOKU PRO", "100 logic stages · Verified unique solutions · Fewer hints", "BRAIN ARENA 05", "game_sudoku", 0xFF65C8E8);
         addGameCard("MEMORY MATCH", "100 stages · 6 to 20 matching pairs · Sharpness test", "MEMORY LAB 06", "game_memory", 0xFFC49BFF);
         addGameCard("PRIME SNAKE", "20 levels · Arcade survival · Personal best", "ARCADE 07", "game_snake", 0xFF49D8A7);
-        addGameCard("CHESS 360°", "35 ranked levels · Rotating perspective board · Offline match", "GRAND ARENA 08", "game_chess", 0xFFFFD477);
+        addGameCard("CHESS PRO", "35 ranked levels · Fixed 3D perspective board · Offline match", "GRAND ARENA 08", "game_chess", 0xFFFFD477);
         addGameCard("TETRIS PRO", "100 arcade stages · Faster falling speed · Combo clears", "BLOCK ARENA 09", "game_tetris", 0xFF6EA8FF);
         addGameCard("CONNECT FOUR", "100 AI campaign levels · Challenge mode or two players", "STRATEGY 10", "game_connect", 0xFFFF8E9A);
         addGameCard("CHECKERS PRO", "100 strategy levels · Mandatory captures · Kings & multi-jumps", "TACTICS LAB 11", "game_checkers", 0xFF43D4A5);
