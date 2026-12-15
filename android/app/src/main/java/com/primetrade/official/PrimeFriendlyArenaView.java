@@ -63,7 +63,11 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private String chatMatchId = "";
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (destroyed || match == null || requestBusy || pollBusy) return;
+            if (destroyed || match == null) return;
+            if (requestBusy || pollBusy) {
+                handler.postDelayed(this, 300L);
+                return;
+            }
             String state = match.optString("status", "");
             if (!"waiting".equals(state) && !"active".equals(state)) return;
             pollBusy = true;
@@ -475,6 +479,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     if (destroyed) return;
                     if (error != null || data == null || data.optJSONObject("match") == null) {
                         status.setText("Sync could not complete · " + shortText(error, 100));
+                        schedulePoll();
                         return;
                     }
                     acceptChatMessages(data.optJSONArray("chat_messages"));
