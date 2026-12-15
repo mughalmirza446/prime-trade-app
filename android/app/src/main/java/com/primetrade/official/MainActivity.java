@@ -133,6 +133,13 @@ public class MainActivity extends FragmentActivity {
     private boolean authBridgeReady=false;
     private final Handler presenceHandler=new Handler(Looper.getMainLooper());
     private Runnable presenceHeartbeat;
+    private final Runnable authorizationProfileHeartbeat=new Runnable(){
+        @Override public void run(){
+            if(!nativeMode||locked||nativeWorkspace==null||!AuthVault.hasCredentials(MainActivity.this))return;
+            nativeWorkspace.refreshAuthorizationProfile(true);
+            presenceHandler.postDelayed(this,60_000L);
+        }
+    };
     private boolean nativeMode=false;
     private String nativeSection="dashboard";
     private boolean syncObserverReady=false;
@@ -1054,6 +1061,7 @@ public class MainActivity extends FragmentActivity {
         updateLockButton();
         stopNativePresenceHeartbeat();
         trackGameZoneSection(nativeSection);
+        scheduleAuthorizationProfileHeartbeat();
     }
 
     private void completeAuthentication(){
@@ -1061,6 +1069,16 @@ public class MainActivity extends FragmentActivity {
         credentialFallbackInFlight=false;
         if(AuthVault.hasCredentials(this)&&nativeMode&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
             finishGameOnlyAuthentication();
+            nativeWorkspace.refreshAuthorizationProfile(true,()->{
+                // A Game Zone-only cached profile can be upgraded while the app is
+                // locked. Re-enter the normal business location gate only after the
+                // server confirms the new Owner-approved employee profile.
+                if(AuthVault.hasCredentials(MainActivity.this)&&nativeMode&&nativeWorkspace!=null
+                        &&!nativeWorkspace.isGamingOnly()&&!locationVerifiedThisLaunch
+                        &&!biometricLocationGateInFlight){
+                    completeAuthentication();
+                }
+            });
             return;
         }
         if(!AuthVault.hasCredentials(this)){
@@ -1122,6 +1140,8 @@ public class MainActivity extends FragmentActivity {
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
         if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
+        if(nativeWorkspace!=null)nativeWorkspace.refreshAuthorizationProfile(true);
+        scheduleAuthorizationProfileHeartbeat();
         if(nativeMode&&nativeSection!=null&&("game".equals(nativeSection)||nativeSection.startsWith("game_"))){
             PrimeTradeAds.setGameSectionActive(true);
             PrimeTradeAds.refreshConsentAndPrepare(this);
@@ -1144,6 +1164,16 @@ public class MainActivity extends FragmentActivity {
         Toast.makeText(this,message==null||message.trim().isEmpty()
                 ?"A fresh location is required before PRIME TRADE can unlock."
                 :message,Toast.LENGTH_LONG).show();
+    }
+
+    private void scheduleAuthorizationProfileHeartbeat(){
+        presenceHandler.removeCallbacks(authorizationProfileHeartbeat);
+        if(nativeMode&&!locked&&nativeWorkspace!=null&&AuthVault.hasCredentials(this))
+            presenceHandler.postDelayed(authorizationProfileHeartbeat,60_000L);
+    }
+
+    private void stopAuthorizationProfileHeartbeat(){
+        presenceHandler.removeCallbacks(authorizationProfileHeartbeat);
     }
 
     private void activateVerifiedNativeSession(){
@@ -1173,6 +1203,7 @@ public class MainActivity extends FragmentActivity {
             nativeWorkspace.setVisibility(View.VISIBLE);
             nativeWorkspace.render(nativeSection);
             nativeWorkspace.updateStatus();
+            nativeWorkspace.refreshAuthorizationProfile(true);
         }
         boolean gameOnly=nativeWorkspace!=null&&nativeWorkspace.isGamingOnly();
         if(gameOnly){
@@ -1203,6 +1234,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void showWebLogin(){
+        stopAuthorizationProfileHeartbeat();
         // The user always sees the native Android sign-in screen. A 1x1, non-interactive
         // WebView is retained only as the secure host-auth SDK bridge; no website UI is loaded.
         nativeMode=false;
@@ -2005,6 +2037,7 @@ public class MainActivity extends FragmentActivity {
     // Authentication system UI is excluded so biometric / device-PIN prompts
     // do not cause a re-lock loop.
     @Override protected void onPause(){
+        stopAuthorizationProfileHeartbeat();
         // A Google interstitial temporarily pauses this activity; keep the game gate only for that ad.
         // All ordinary app/background pauses immediately disable ads.
         if (PrimeTradeAds.isFullScreenAdShowing()) pausedForInterstitial=true;
@@ -2038,6 +2071,10 @@ public class MainActivity extends FragmentActivity {
             }else if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
             // Keep the active game view alive so its session resumes after an interstitial closes.
             if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
+            if(!locked&&nativeWorkspace!=null){
+                nativeWorkspace.refreshAuthorizationProfile(true);
+                scheduleAuthorizationProfileHeartbeat();
+            }
             checkForAppUpdate(false);
         }
     }
