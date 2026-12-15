@@ -588,6 +588,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         }
     }
 
+    // LayoutParams heights are physical pixels; convert the screen-width-derived dp size here.
     private int responsiveBoardHeightPx() {
         float density = getResources().getDisplayMetrics().density;
         int screenWidthDp = Math.round(getResources().getDisplayMetrics().widthPixels / density);
