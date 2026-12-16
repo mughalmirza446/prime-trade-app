@@ -1037,9 +1037,15 @@ public final class PrimeChessGameView extends LinearLayout {
             moveAnimator=animator;
             animator.setDuration(PrimeGamePerformanceProfile.moveAnimationDurationMs(context, 390L));
             animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            final long frameInterval = PrimeGamePerformanceProfile.animationFrameIntervalMs(context);
+            final long[] lastFrameAt = {0L};
             animator.addUpdateListener(value->{
                 moveProgress=(float)value.getAnimatedValue();
-                invalidate();
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - lastFrameAt[0] >= frameInterval || moveProgress >= 1f) {
+                    lastFrameAt[0] = now;
+                    invalidate();
+                }
             });
             animator.addListener(new android.animation.AnimatorListenerAdapter(){
                 @Override public void onAnimationEnd(android.animation.Animator animation){
