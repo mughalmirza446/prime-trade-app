@@ -1035,7 +1035,7 @@ public final class PrimeChessGameView extends LinearLayout {
             movingToRow=toRow;movingToCol=toCol;movingPiece=piece;moveProgress=0f;
             final android.animation.ValueAnimator animator=android.animation.ValueAnimator.ofFloat(0f,1f);
             moveAnimator=animator;
-            animator.setDuration(390L);
+            animator.setDuration(PrimeGamePerformanceProfile.moveAnimationDurationMs(context, 390L));
             animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
             animator.addUpdateListener(value->{
                 moveProgress=(float)value.getAnimatedValue();
