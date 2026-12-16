@@ -59,7 +59,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private boolean destroyed;
     private int selectedRow = -1, selectedCol = -1;
     private int lastChatMessageId = 0;
-    private long pollIntervalMs = 900L;
+    private long pollIntervalMs = 500L;
     private PrimeGameViewport.Tracker viewportTracker;
     private long lastLatencyMs = -1L;
     private String chatMatchId = "";
@@ -81,9 +81,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 if (destroyed) return;
                 if (error == null && data != null && data.optJSONObject("match") != null) {
                     lastLatencyMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - startedAt);
-                    // Keep the request + delay near one second total instead of adding a fixed
-                    // 900 ms on top of a slow server response.
-                    pollIntervalMs = Math.max(250L, 900L - Math.min(650L, lastLatencyMs));
+                    // Keep healthy links near a 500 ms end-to-end refresh cadence.
+                    // The request duration is subtracted so a slow response does not get
+                    // another full fixed delay added after it.
+                    pollIntervalMs = Math.max(160L, 500L - Math.min(340L, lastLatencyMs));
                     acceptChatMessages(data.optJSONArray("chat_messages"));
                     chatHistoryLoaded = true;
                     acceptMatch(data.optJSONObject("match"));
