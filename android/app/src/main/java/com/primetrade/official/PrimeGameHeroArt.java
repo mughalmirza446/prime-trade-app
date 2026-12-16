@@ -32,7 +32,8 @@ final class PrimeGameHeroArt extends View {
         this.accent = accent;
         this.secondary = secondary;
         setContentDescription(style + " game emblem");
-        setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        setLayerType(PrimeGamePerformanceProfile.isLowRam(context)
+                ? View.LAYER_TYPE_NONE : View.LAYER_TYPE_HARDWARE, null);
     }
 
     @Override protected void onAttachedToWindow() {
