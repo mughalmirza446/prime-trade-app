@@ -65,10 +65,18 @@ final class PrimeGamePerformanceProfile {
         return tier(context) == HIGH ? 33L : 50L;
     }
 
+    /** Limit redraw work on entry-level phones while preserving responsive piece motion. */
+    static long animationFrameIntervalMs(Context context) {
+        int profile = tier(context);
+        if (profile == LOW) return 34L;       // about 29–30 redraws per second
+        if (profile == BALANCED) return 25L;  // about 40 redraws per second
+        return 16L;                           // near 60 redraws per second
+    }
+
     static long moveAnimationDurationMs(Context context, long highQualityDurationMs) {
         int profile = tier(context);
-        if (profile == LOW) return Math.max(170L, Math.min(230L, highQualityDurationMs));
-        if (profile == BALANCED) return Math.max(240L, Math.min(310L, highQualityDurationMs));
+        if (profile == LOW) return Math.max(200L, Math.min(240L, highQualityDurationMs));
+        if (profile == BALANCED) return Math.max(260L, Math.min(310L, highQualityDurationMs));
         return highQualityDurationMs;
     }
 }
