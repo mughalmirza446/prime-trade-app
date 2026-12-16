@@ -376,50 +376,84 @@ final class PrimeArcadeCanvas {
     }
 
     /** Faceted, glossy block with a soft coloured aura and a crisp bevel. */
+    /** Faceted 3D glass block with an extruded side wall, bevels and animated specular light. */
     static void crystal(Canvas canvas, Paint paint, RectF bounds, int color, float phase) {
+        if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        int save = canvas.save();
         float size = Math.min(bounds.width(), bounds.height());
         float radius = size * .20f;
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(alpha(0xFF020A16, 145));
-        canvas.drawRoundRect(bounds.left, bounds.top + size * .085f,
-                bounds.right, bounds.bottom + size * .085f, radius, radius, paint);
+        float depth = size * .095f;
 
-        paint.setShader(new LinearGradient(bounds.left, bounds.top,
-                bounds.right, bounds.bottom,
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new RadialGradient(bounds.centerX(), bounds.bottom + depth * .55f,
+                size * .82f, new int[]{0x99000000, 0x44000000, 0x00000000},
+                new float[]{0f, .58f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawOval(bounds.left - depth * .12f, bounds.bottom - depth * .12f,
+                bounds.right + depth * .12f, bounds.bottom + depth * 1.55f, paint);
+        paint.setShader(null);
+
+        RectF side = new RectF(bounds);
+        side.offset(depth * .06f, depth);
+        paint.setShader(new LinearGradient(side.left, side.top, side.right, side.bottom,
+                new int[]{PrimeGameUi.blend(color, 0xFF10253B, .20f),
+                        PrimeGameUi.blend(color, 0xFF071629, .52f),
+                        PrimeGameUi.blend(color, 0xFF020914, .72f)},
+                new float[]{0f, .46f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(side, radius, radius, paint);
+        paint.setShader(null);
+
+        Path lowerFacet = new Path();
+        lowerFacet.moveTo(bounds.left + radius * .45f, bounds.bottom - radius * .12f);
+        lowerFacet.lineTo(bounds.right - radius * .45f, bounds.bottom - radius * .12f);
+        lowerFacet.lineTo(bounds.right - radius * .35f + depth * .06f, bounds.bottom + depth);
+        lowerFacet.lineTo(bounds.left + radius * .35f + depth * .06f, bounds.bottom + depth);
+        lowerFacet.close();
+        paint.setShader(new LinearGradient(bounds.left, bounds.bottom, bounds.right,
+                bounds.bottom + depth,
+                new int[]{PrimeGameUi.blend(color, Color.WHITE, .12f),
+                        PrimeGameUi.blend(color, 0xFF061426, .70f)},
+                null, Shader.TileMode.CLAMP));
+        canvas.drawPath(lowerFacet, paint);
+        paint.setShader(null);
+
+        paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
                 new int[]{PrimeGameUi.blend(color, Color.WHITE, .54f),
                         PrimeGameUi.blend(color, Color.WHITE, .10f),
                         PrimeGameUi.blend(color, 0xFF06182A, .37f)},
                 new float[]{0f, .46f, 1f}, Shader.TileMode.CLAMP));
         canvas.drawRoundRect(bounds, radius, radius, paint);
         paint.setShader(null);
+
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1f, size * .035f));
-        paint.setColor(alpha(Color.WHITE, 190));
-        canvas.drawRoundRect(bounds.left + size * .055f, bounds.top + size * .055f,
-                bounds.right - size * .055f, bounds.bottom - size * .055f,
-                radius * .72f, radius * .72f, paint);
+        paint.setColor(alpha(Color.WHITE, 198));
+        canvas.drawRoundRect(bounds, radius, radius, paint);
+        RectF inset = new RectF(bounds);
+        inset.inset(size * .055f, size * .055f);
+        paint.setStrokeWidth(Math.max(.65f, size * .012f));
+        paint.setColor(alpha(PrimeGameUi.blend(color, Color.WHITE, .58f), 126));
+        canvas.drawRoundRect(inset, radius * .72f, radius * .72f, paint);
         paint.setStyle(Paint.Style.FILL);
 
-        // Upper glass reflection and lower-cut gemstone facet.
         paint.setColor(alpha(Color.WHITE, 118));
         canvas.drawRoundRect(bounds.left + size * .18f, bounds.top + size * .13f,
                 bounds.right - size * .18f, bounds.top + size * .225f,
                 size * .05f, size * .05f, paint);
-        paint.setColor(alpha(PrimeGameUi.blend(color, Color.WHITE, .36f), 92));
-        canvas.drawLine(bounds.left + size * .13f, bounds.top + size * .30f,
-                bounds.centerX(), bounds.top + size * .48f, paint);
-        canvas.drawLine(bounds.centerX(), bounds.top + size * .48f,
-                bounds.right - size * .13f, bounds.top + size * .30f, paint);
+        Path facet = new Path();
+        facet.moveTo(bounds.left + size * .13f, bounds.top + size * .30f);
+        facet.lineTo(bounds.centerX(), bounds.top + size * .48f);
+        facet.lineTo(bounds.right - size * .13f, bounds.top + size * .30f);
+        facet.close();
+        paint.setColor(alpha(PrimeGameUi.blend(color, Color.WHITE, .52f), 72));
+        canvas.drawPath(facet, paint);
         paint.setColor(alpha(0xFF071B31, 76));
         canvas.drawLine(bounds.left + size * .18f, bounds.bottom - size * .17f,
                 bounds.right - size * .18f, bounds.bottom - size * .17f, paint);
+
         float glint = .5f + .5f * (float) Math.sin(phase * 6.28318f);
         paint.setColor(alpha(Color.WHITE, 35 + Math.round(glint * 55f)));
         canvas.drawCircle(bounds.left + size * .22f, bounds.top + size * .22f,
                 Math.max(.8f, size * .035f), paint);
-
-        // A diagonal moving reflection gives crystal blocks an extra glass-cut highlight.
         canvas.save();
         canvas.clipRect(bounds);
         float sweep = phase % 1f;
@@ -427,11 +461,14 @@ final class PrimeArcadeCanvas {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(Math.max(1f, size * .045f));
-        paint.setColor(alpha(Color.WHITE, 16 + Math.round(glint * 25f)));
+        paint.setColor(alpha(Color.WHITE, 18 + Math.round(glint * 28f)));
         canvas.drawLine(sweepX, bounds.bottom, sweepX + size * .44f, bounds.top, paint);
         paint.setStrokeCap(Paint.Cap.BUTT);
         paint.setStyle(Paint.Style.FILL);
         canvas.restore();
+        canvas.restoreToCount(save);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     static void orbit(Canvas canvas, Paint paint, float cx, float cy, float radius,

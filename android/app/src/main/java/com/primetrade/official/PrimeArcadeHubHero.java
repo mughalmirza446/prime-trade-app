@@ -33,6 +33,66 @@ final class PrimeArcadeHubHero extends View {
         super.onDetachedFromWindow();
     }
 
+    /** Rotating six-face prism projected in perspective for a genuine arcade-depth accent. */
+    private void drawRotatingPrism(Canvas canvas, float cx, float cy, float radius, float phase) {
+        float[][] vertices = {
+                {-1f,-1f,-1f},{1f,-1f,-1f},{1f,1f,-1f},{-1f,1f,-1f},
+                {-1f,-1f,1f},{1f,-1f,1f},{1f,1f,1f},{-1f,1f,1f}
+        };
+        float[][] projected = new float[8][3];
+        float yaw = phase * 6.28318f;
+        float pitch = .42f + .19f * (float) Math.sin(phase * 6.28318f);
+        float size = radius * .82f;
+        float focal = 3.0f;
+        for (int i = 0; i < vertices.length; i++) {
+            float x = vertices[i][0], y = vertices[i][1], z = vertices[i][2];
+            float rx = (float) (x * Math.cos(yaw) - z * Math.sin(yaw));
+            float rz = (float) (x * Math.sin(yaw) + z * Math.cos(yaw));
+            float ry = (float) (y * Math.cos(pitch) - rz * Math.sin(pitch));
+            float depth = (float) (y * Math.sin(pitch) + rz * Math.cos(pitch));
+            float perspective = focal / Math.max(1.2f, focal - depth * .42f);
+            projected[i][0] = cx + rx * size * perspective;
+            projected[i][1] = cy + ry * size * perspective;
+            projected[i][2] = depth;
+        }
+        int[][] faces = {
+                {0,1,2,3},{4,5,6,7},{0,4,7,3},
+                {1,5,6,2},{0,1,5,4},{3,2,6,7}
+        };
+        int[] order = {0,1,2,3,4,5};
+        float[] depth = new float[faces.length];
+        for (int i = 0; i < faces.length; i++) {
+            for (int index : faces[i]) depth[i] += projected[index][2] * .25f;
+        }
+        for (int i = 0; i < order.length - 1; i++) {
+            for (int j = i + 1; j < order.length; j++) {
+                if (depth[order[i]] > depth[order[j]]) {
+                    int swap = order[i]; order[i] = order[j]; order[j] = swap;
+                }
+            }
+        }
+        int[] faceColours = {0x5578D6C6,0x66E6C17B,0x554CAFC1,
+                0x665D9DE0,0x5578C5A8,0x66D9A95E};
+        for (int faceIndex : order) {
+            int[] face = faces[faceIndex];
+            path.reset();
+            path.moveTo(projected[face[0]][0], projected[face[0]][1]);
+            for (int k = 1; k < face.length; k++) path.lineTo(projected[face[k]][0], projected[face[k]][1]);
+            path.close();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(cx - size, cy - size, cx + size, cy + size,
+                    new int[]{0x66FFFFFF, faceColours[faceIndex], 0x33101B2A},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawPath(path, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 1.15f));
+            paint.setColor(0x99E8D4A8);
+            canvas.drawPath(path, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float w=getWidth(), h=getHeight();
@@ -58,6 +118,8 @@ final class PrimeArcadeHubHero extends View {
             canvas.drawOval(rect,paint);
             canvas.restore();
         }
+        drawRotatingPrism(canvas, cx, cy, radius, phase);
+
         paint.setStyle(Paint.Style.FILL);
         float orbitAngle=phase*6.28318f;
         for(int i=0;i<6;i++){

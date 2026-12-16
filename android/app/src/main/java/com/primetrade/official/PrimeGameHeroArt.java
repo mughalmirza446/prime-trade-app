@@ -58,6 +58,16 @@ final class PrimeGameHeroArt extends View {
         canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 17), PrimeGameUi.dp(getContext(), 17), paint);
         paint.setStyle(Paint.Style.FILL);
 
+        float phase = PrimeArcadeCanvas.phase();
+        boolean reduced = PrimeGameUi.reducedMotionEnabled(getContext());
+        float pulse = reduced ? 1f : 1f + .024f * (float) Math.sin(phase * 6.28318f);
+        float tilt = reduced ? 0f : 1.7f * (float) Math.sin(phase * 6.28318f);
+        float lift = reduced ? 0f : PrimeGameUi.dp(getContext(), 1.7f)
+                * (float) Math.sin(phase * 6.28318f);
+        canvas.save();
+        canvas.translate(0f, lift);
+        canvas.rotate(tilt, w * .5f, h * .5f);
+        canvas.scale(pulse, pulse, w * .5f, h * .5f);
         if ("block".equals(style)) drawBlockEmblem(canvas, w, h);
         else if ("sort".equals(style)) drawSortEmblem(canvas, w, h);
         else if ("snake".equals(style)) drawSnakeEmblem(canvas, w, h);
@@ -72,8 +82,10 @@ final class PrimeGameHeroArt extends View {
         else if ("mines".equals(style)) drawMinesEmblem(canvas, w, h);
         else if ("lights".equals(style)) drawLightsEmblem(canvas, w, h);
         else drawWordEmblem(canvas, w, h);
+        canvas.restore();
+        PrimeArcadeCanvas.orbit(canvas, paint, w * .5f, h * .5f,
+                Math.min(w, h) * .37f, accent, secondary, phase * .62f);
 
-        float phase = PrimeArcadeCanvas.phase();
         PrimeArcadeCanvas.neonFrame(canvas, paint, rect, PrimeGameUi.dp(getContext(), 17),
                 accent, secondary, phase);
 
