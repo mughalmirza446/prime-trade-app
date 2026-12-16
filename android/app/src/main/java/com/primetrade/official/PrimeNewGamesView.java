@@ -539,6 +539,7 @@ final class PrimeNewGamesView extends LinearLayout {
     private final class BoardView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Path materialPath = new Path();
         private float downX, downY;
 
         BoardView(Context context) {
@@ -556,8 +557,8 @@ final class PrimeNewGamesView extends LinearLayout {
             if ("tictactoe".equals(gameCode)) drawTicTacToe(canvas, w, h);
             else if ("mines".equals(gameCode)) drawMines(canvas, w, h);
             else drawLights(canvas, w, h);
-            PrimeArcadeCanvas.neonFrame(canvas, p, new RectF(1, 1, w - 1, h - 1),
-                    PrimeGameUi.dp(getContext(), 17), 0xFF5EDDD0, 0xFFE7C47C, PrimeArcadeCanvas.phase());
+            PrimeArcadeCanvas.woodFrame(canvas,p,new RectF(1,1,w-1,h-1),
+                    PrimeGameUi.dp(getContext(),17),getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
         }
 
         private void drawTicTacToe(Canvas c, float w, float h) {
@@ -565,24 +566,20 @@ final class PrimeNewGamesView extends LinearLayout {
             float gap = PrimeGameUi.dp(getContext(), 9);
             float cell = (side - gap * 2) / 3f;
             float left = (w - side) / 2f, top = (h - side) / 2f;
-            rect.set(left - 7, top - 7, left + side + 7, top + side + 7);
-            p.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                    new int[]{0xFF244E73, 0xFF0A1E38}, null, Shader.TileMode.CLAMP));
-            c.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 18), PrimeGameUi.dp(getContext(), 18), p);
-            p.setShader(null);
+            rect.set(left-7,top-7,left+side+7,top+side+7);
+            PrimeArcadeCanvas.woodFrame(c,p,rect,PrimeGameUi.dp(getContext(),18),
+                    getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             for (int i = 0; i < 9; i++) {
                 int r = i / 3, col = i % 3;
                 float x = left + col * (cell + gap), y = top + r * (cell + gap);
                 rect.set(x, y, x + cell, y + cell);
-                p.setShader(new LinearGradient(x, y, x + cell, y + cell,
-                        new int[]{0xFF305D7D, 0xFF102B48}, null, Shader.TileMode.CLAMP));
-                c.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 14), PrimeGameUi.dp(getContext(), 14), p);
-                p.setShader(null);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(PrimeGameUi.dp(getContext(), 1));
-                p.setColor(0x667CD7E8);
-                c.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 14), PrimeGameUi.dp(getContext(), 14), p);
-                p.setStyle(Paint.Style.FILL);
+                materialPath.reset();materialPath.addRoundRect(rect,PrimeGameUi.dp(getContext(),14),
+                        PrimeGameUi.dp(getContext(),14),Path.Direction.CW);
+                PrimeArcadeCanvas.inlaySurface(c,p,materialPath,rect,false,
+                        PrimeGameUi.dp(getContext(),.65f),PrimeArcadeCanvas.phase());
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(PrimeGameUi.dp(getContext(),1));
+                p.setColor(0xAAFFFFFF);c.drawRoundRect(rect,PrimeGameUi.dp(getContext(),14),
+                        PrimeGameUi.dp(getContext(),14),p);p.setStyle(Paint.Style.FILL);
                 char mark = ttt[i];
                 if (mark == 'X') {
                     p.setColor(0xFF79E8ED);
@@ -617,19 +614,27 @@ final class PrimeNewGamesView extends LinearLayout {
             float cell = (side - gap * (mineSize - 1)) / mineSize;
             float left = (w - (cell * mineSize + gap * (mineSize - 1))) / 2f;
             float top = (h - (cell * mineSize + gap * (mineSize - 1))) / 2f;
+            rect.set(left-gap*1.5f,top-gap*1.5f,left+cell*mineSize+gap*(mineSize+.5f),
+                    top+cell*mineSize+gap*(mineSize+.5f));
+            PrimeArcadeCanvas.woodFrame(c,p,rect,PrimeGameUi.dp(getContext(),10),
+                    getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             for (int r = 0; r < mineSize; r++) for (int col = 0; col < mineSize; col++) {
                 float x = left + col * (cell + gap), y = top + r * (cell + gap);
                 rect.set(x, y, x + cell, y + cell);
-                if (revealed[r][col]) {
-                    int bg = mines[r][col] ? 0xFF9D4050 : 0xFFDCEAF1;
-                    p.setShader(new LinearGradient(x, y, x + cell, y + cell,
-                            new int[]{Color.WHITE, bg}, null, Shader.TileMode.CLAMP));
-                } else {
-                    p.setShader(new LinearGradient(x, y, x + cell, y + cell,
-                            new int[]{0xFF3E7794, 0xFF122D4A}, null, Shader.TileMode.CLAMP));
+                if(revealed[r][col]&&mines[r][col]){
+                    p.setShader(new RadialGradient(x+cell*.3f,y+cell*.25f,cell*.9f,
+                            new int[]{0xFFFFB6A8,0xFFB73A4C,0xFF4D1223},null,Shader.TileMode.CLAMP));
+                    c.drawRoundRect(rect,PrimeGameUi.dp(getContext(),4),PrimeGameUi.dp(getContext(),4),p);
+                    p.setShader(null);
+                }else{
+                    materialPath.reset();materialPath.addRoundRect(rect,PrimeGameUi.dp(getContext(),4),
+                            PrimeGameUi.dp(getContext(),4),Path.Direction.CW);
+                    PrimeArcadeCanvas.inlaySurface(c,p,materialPath,rect,!revealed[r][col],
+                            PrimeGameUi.dp(getContext(),.55f),PrimeArcadeCanvas.phase());
                 }
-                c.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 4), PrimeGameUi.dp(getContext(), 4), p);
-                p.setShader(null);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(PrimeGameUi.dp(getContext(),.6f));
+                p.setColor(0x997C6448);c.drawRoundRect(rect,PrimeGameUi.dp(getContext(),4),
+                        PrimeGameUi.dp(getContext(),4),p);p.setStyle(Paint.Style.FILL);
                 if (flagged[r][col]) {
                     p.setColor(0xFFFFD477);
                     p.setTextSize(cell * .63f);
@@ -671,6 +676,9 @@ final class PrimeNewGamesView extends LinearLayout {
             float gap = PrimeGameUi.dp(getContext(), 9);
             float cell = (side - gap * (GRID_LIGHTS - 1)) / GRID_LIGHTS;
             float left = (w - side) / 2f, top = (h - side) / 2f;
+            rect.set(left-7,top-7,left+side+7,top+side+7);
+            PrimeArcadeCanvas.woodFrame(c,p,rect,PrimeGameUi.dp(getContext(),16),
+                    getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             for (int r = 0; r < GRID_LIGHTS; r++) for (int col = 0; col < GRID_LIGHTS; col++) {
                 float x = left + col * (cell + gap), y = top + r * (cell + gap);
                 rect.set(x, y, x + cell, y + cell);
