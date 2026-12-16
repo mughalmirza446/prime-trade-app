@@ -19,9 +19,7 @@ final class PrimeArcadeCanvas {
 
     private PrimeArcadeCanvas() {}
 
-    static int ambientFrameIntervalMillis() {
-        return currentTier == PrimeGamePerformanceProfile.HIGH ? 33 : 50;
-    }
+    static int ambientFrameIntervalMillis() { return 33; }
 
     static void configure(Context context) {
         if (context != null) currentTier = PrimeGamePerformanceProfile.tier(context);
@@ -49,7 +47,6 @@ final class PrimeArcadeCanvas {
     }
 
     static float phase() {
-        if (currentTier == PrimeGamePerformanceProfile.LOW) return 0f;
         return (android.os.SystemClock.uptimeMillis() % 3600L) / 3600f;
     }
 
@@ -103,8 +100,8 @@ final class PrimeArcadeCanvas {
             }
         }
 
-        if (currentTier == PrimeGamePerformanceProfile.HIGH) {
-            // Perspective floor, scan band and vignette are reserved for high-tier phones.
+        
+            // Shared premium perspective floor, scan band and vignette across every device tier.
             drawPerspectiveGrid(canvas, paint, width, height, accent, secondAccent, phase);
             float scanY = (phase * 1.18f % 1f) * height;
             paint.setShader(new LinearGradient(0f, scanY - 18f, 0f, scanY + 18f,
@@ -117,7 +114,7 @@ final class PrimeArcadeCanvas {
                     new int[]{0x00000000, 0x16020B19}, null, Shader.TileMode.CLAMP));
             canvas.drawRect(0f, 0f, width, height, paint);
             paint.setShader(null);
-        }
+        
     }
 
     private static void drawPerspectiveGrid(Canvas canvas, Paint paint, float width,
