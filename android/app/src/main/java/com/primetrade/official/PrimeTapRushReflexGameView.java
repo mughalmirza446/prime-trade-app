@@ -1,6 +1,8 @@
 package com.primetrade.official;
 
 import android.content.Context;
+import android.animation.ValueAnimator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -41,6 +43,7 @@ public final class PrimeTapRushReflexGameView extends LinearLayout {
     private final TextView status;
     private final TextView target;
     private final TextView[] roundDots = new TextView[ROUNDS];
+    private ValueAnimator targetPulse;
     private Stage stage = Stage.READY;
     private long goStartedAt;
     private int falseStarts;
@@ -299,10 +302,32 @@ public final class PrimeTapRushReflexGameView extends LinearLayout {
         target.setText(title + "\n" + subtitle);
         target.setBackground(PrimeGameUi.gradient(getContext(), start, PrimeGameUi.blend(start, end, .52f), end, 23));
         target.setContentDescription("Tap Rush Reflex. " + title + ". " + subtitle);
+        if (stage == Stage.GO) {
+            if (targetPulse == null) {
+                targetPulse = ValueAnimator.ofFloat(1f, 1.024f);
+                targetPulse.setDuration(430L);
+                targetPulse.setRepeatCount(ValueAnimator.INFINITE);
+                targetPulse.setRepeatMode(ValueAnimator.REVERSE);
+                targetPulse.setInterpolator(new AccelerateDecelerateInterpolator());
+                targetPulse.addUpdateListener(animator -> {
+                    float scale = (float) animator.getAnimatedValue();
+                    target.setScaleX(scale);
+                    target.setScaleY(scale);
+                });
+            }
+            if (!targetPulse.isStarted()) targetPulse.start();
+        } else {
+            if (targetPulse != null) targetPulse.cancel();
+            target.setScaleX(1f);
+            target.setScaleY(1f);
+        }
     }
 
     @Override protected void onDetachedFromWindow() {
         removeNextRound();
+        if (targetPulse != null) { targetPulse.cancel(); targetPulse = null; }
+        target.setScaleX(1f);
+        target.setScaleY(1f);
         super.onDetachedFromWindow();
     }
 }

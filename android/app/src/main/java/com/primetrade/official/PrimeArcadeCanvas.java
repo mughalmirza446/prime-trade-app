@@ -271,20 +271,79 @@ final class PrimeArcadeCanvas {
                 Math.max(.7f, density * .7f), paint);
     }
 
+    /** Tactile extruded game tile: contact shadow, bevel, enamel face and moving glint. */
+    static void raisedTile(Canvas canvas, Paint paint, RectF bounds, float radius,
+            int top, int middle, int lower, int rim, float depth, float phase) {
+        if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        int save = canvas.save();
+        RectF base = new RectF(bounds);
+        float safeDepth = Math.max(1f, depth);
+        base.offset(0f, safeDepth);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new LinearGradient(base.left, base.top, base.right, base.bottom,
+                new int[]{lower, alpha(lower, 235), alpha(0xFF030A12, 220)},
+                null, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(base, radius, radius, paint);
+        paint.setShader(null);
+        paint.setColor(0x66000000);
+        canvas.drawRoundRect(base.left, base.top + safeDepth * .55f,
+                base.right, base.bottom + safeDepth * .7f, radius, radius, paint);
+        paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                new int[]{top, middle, lower}, new float[]{0f, .56f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(bounds, radius, radius, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1f, safeDepth * .28f));
+        paint.setColor(rim);
+        canvas.drawRoundRect(bounds, radius, radius, paint);
+        RectF inner = new RectF(bounds);
+        inner.inset(Math.max(1f, safeDepth * .5f), Math.max(1f, safeDepth * .5f));
+        paint.setStrokeWidth(Math.max(.7f, safeDepth * .14f));
+        paint.setColor(0x66FFFFFF);
+        canvas.drawRoundRect(inner, Math.max(1f, radius-safeDepth), Math.max(1f, radius-safeDepth), paint);
+        paint.setStyle(Paint.Style.FILL);
+        Path clip = new Path();
+        clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(clip);
+        float glintWidth = Math.max(8f, bounds.width() * .19f);
+        float glintLeft = bounds.left - glintWidth + (bounds.width() + glintWidth) * (phase % 1f);
+        RectF glint = new RectF(glintLeft, bounds.top + safeDepth,
+                glintLeft + glintWidth, bounds.top + Math.max(2f, safeDepth * 1.9f));
+        paint.setShader(new LinearGradient(glint.left, glint.top, glint.right, glint.bottom,
+                new int[]{0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(glint, safeDepth, safeDepth, paint);
+        paint.setShader(null);
+        canvas.restore();
+        canvas.restoreToCount(save);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
     static void neonFrame(Canvas canvas, Paint paint, RectF bounds, float radius,
             int accent, int secondary, float phase) {
         paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(alpha(0xFF020A12, 105));
+        RectF shadow = new RectF(bounds);
+        shadow.offset(0f, 3.2f);
+        canvas.drawRoundRect(shadow, radius, radius, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(5f);
-        paint.setColor(alpha(accent, 17 + Math.round(10f * (float) Math.sin(phase * 6.28318f))));
+        paint.setColor(alpha(accent, 18 + Math.round(9f * (float) Math.sin(phase * 6.28318f))));
         canvas.drawRoundRect(bounds, radius, radius, paint);
-        paint.setStrokeWidth(1.6f);
-        paint.setColor(alpha(accent, 170));
+        paint.setStrokeWidth(3.1f);
+        paint.setColor(alpha(0xFF050B12, 205));
         canvas.drawRoundRect(bounds, radius, radius, paint);
+        paint.setStrokeWidth(1.8f);
+        paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                new int[]{alpha(Color.WHITE, 190), alpha(accent, 205), alpha(secondary, 150)},
+                null, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(bounds, radius, radius, paint);
+        paint.setShader(null);
         RectF inset = new RectF(bounds);
         inset.inset(3f, 3f);
-        paint.setStrokeWidth(.75f);
-        paint.setColor(alpha(secondary, 92));
+        paint.setStrokeWidth(.85f);
+        paint.setColor(alpha(secondary, 125));
         canvas.drawRoundRect(inset, Math.max(1f, radius - 3f), Math.max(1f, radius - 3f), paint);
         paint.setStyle(Paint.Style.FILL);
 

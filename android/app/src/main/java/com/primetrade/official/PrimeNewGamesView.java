@@ -538,6 +538,7 @@ final class PrimeNewGamesView extends LinearLayout {
 
     private final class BoardView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private android.animation.ValueAnimator ambientAnimator;
         private final RectF rect = new RectF();
         private final Path materialPath = new Path();
         private float downX, downY;
@@ -546,6 +547,17 @@ final class PrimeNewGamesView extends LinearLayout {
             super(context);
             setFocusable(true);
             setClickable(true);
+            setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            super.onDetachedFromWindow();
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -573,13 +585,9 @@ final class PrimeNewGamesView extends LinearLayout {
                 int r = i / 3, col = i % 3;
                 float x = left + col * (cell + gap), y = top + r * (cell + gap);
                 rect.set(x, y, x + cell, y + cell);
-                materialPath.reset();materialPath.addRoundRect(rect,PrimeGameUi.dp(getContext(),14),
-                        PrimeGameUi.dp(getContext(),14),Path.Direction.CW);
-                PrimeArcadeCanvas.inlaySurface(c,p,materialPath,rect,false,
-                        PrimeGameUi.dp(getContext(),.65f),PrimeArcadeCanvas.phase());
-                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(PrimeGameUi.dp(getContext(),1));
-                p.setColor(0xAAFFFFFF);c.drawRoundRect(rect,PrimeGameUi.dp(getContext(),14),
-                        PrimeGameUi.dp(getContext(),14),p);p.setStyle(Paint.Style.FILL);
+                PrimeArcadeCanvas.raisedTile(c,p,rect,PrimeGameUi.dp(getContext(),14),
+                        0xFFFFF3DB,0xFFDCC69F,0xFF73502F,0xFFF0D7A8,
+                        PrimeGameUi.dp(getContext(),4),PrimeArcadeCanvas.phase());
                 char mark = ttt[i];
                 if (mark == 'X') {
                     p.setColor(0xFF79E8ED);
@@ -682,21 +690,12 @@ final class PrimeNewGamesView extends LinearLayout {
             for (int r = 0; r < GRID_LIGHTS; r++) for (int col = 0; col < GRID_LIGHTS; col++) {
                 float x = left + col * (cell + gap), y = top + r * (cell + gap);
                 rect.set(x, y, x + cell, y + cell);
-                if (lights[r][col]) {
-                    p.setShader(new RadialGradient(x + cell * .32f, y + cell * .25f, cell * 1.1f,
-                            new int[]{0xFFFFFFFF,0xFFFFE9A4,0xFFFFB74B,0xFF8A4D27},
-                            null, Shader.TileMode.CLAMP));
-                } else {
-                    p.setShader(new LinearGradient(x, y, x + cell, y + cell,
-                            new int[]{0xFF2C4E69,0xFF0C233B}, null, Shader.TileMode.CLAMP));
-                }
-                c.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 12), PrimeGameUi.dp(getContext(), 12), p);
-                p.setShader(null);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(PrimeGameUi.dp(getContext(), 1));
-                p.setColor(lights[r][col] ? 0xFFFFF6D3 : 0x667BD1E8);
-                c.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 12), PrimeGameUi.dp(getContext(), 12), p);
-                p.setStyle(Paint.Style.FILL);
+                PrimeArcadeCanvas.raisedTile(c,p,rect,PrimeGameUi.dp(getContext(),12),
+                        lights[r][col]?0xFFFFFBE6:0xFF416783,
+                        lights[r][col]?0xFFFFD776:0xFF1E425D,
+                        lights[r][col]?0xFF80502A:0xFF091D32,
+                        lights[r][col]?0xFFFFF3C6:0xFF83CEE9,
+                        PrimeGameUi.dp(getContext(),4.5f),PrimeArcadeCanvas.phase());
                 if (lights[r][col]) PrimeArcadeCanvas.glow(c, p, x + cell / 2, y + cell / 2, cell * .38f, 0xFFFFD477, 80);
             }
             p.setColor(0xFFE9D8B8);

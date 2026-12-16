@@ -726,9 +726,18 @@ final class PrimeExpandedGamesView extends LinearLayout {
 
     private final class BoardView extends View {
         private final Path materialPath = new Path();
+        private android.animation.ValueAnimator ambientAnimator;
         private float downX;
         private float downY;
         BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_HARDWARE, null); }
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (ambientAnimator == null) ambientAnimator = PrimeArcadeCanvas.startAmbient(this);
+        }
+        @Override protected void onDetachedFromWindow() {
+            if (ambientAnimator != null) { ambientAnimator.cancel(); ambientAnimator = null; }
+            super.onDetachedFromWindow();
+        }
         private void rounded(Canvas canvas, float l, float t, float r, float b, float radius, int top, int bottom) {
             paint.setShader(new LinearGradient(l, t, r, b, top, bottom, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(l, t, r, b, radius, radius, paint);

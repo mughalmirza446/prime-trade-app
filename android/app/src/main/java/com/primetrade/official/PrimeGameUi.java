@@ -1,6 +1,10 @@
 package com.primetrade.official;
 
 import android.content.Context;
+import android.animation.ObjectAnimator;
+import android.animation.StateListAnimator;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -134,6 +138,35 @@ final class PrimeGameUi {
 
     static void haptic(View view, int effect) {
         if (view != null && hapticsEnabled(view.getContext())) view.performHapticFeedback(effect);
+    }
+
+    /** Adds a native Android Z-axis lift to every clickable game control without intercepting input. */
+    static void applyArcadeDepth(View root) {
+        if (root == null) return;
+        if (root.isClickable() || root.isLongClickable()) {
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                Context context = root.getContext();
+                root.setElevation(Math.max(root.getElevation(), dp(context, 2.5f)));
+                StateListAnimator states = new StateListAnimator();
+                ObjectAnimator pressed = ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 7f));
+                pressed.setDuration(105L);
+                pressed.setInterpolator(new DecelerateInterpolator());
+                ObjectAnimator focused = ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 4.5f));
+                focused.setDuration(130L);
+                focused.setInterpolator(new DecelerateInterpolator());
+                ObjectAnimator idle = ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, 0f);
+                idle.setDuration(150L);
+                idle.setInterpolator(new DecelerateInterpolator());
+                states.addState(new int[]{android.R.attr.state_pressed}, pressed);
+                states.addState(new int[]{android.R.attr.state_focused}, focused);
+                states.addState(new int[]{}, idle);
+                root.setStateListAnimator(states);
+            }
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) applyArcadeDepth(group.getChildAt(i));
+        }
     }
 
     static int blend(int from, int to, float amount) {

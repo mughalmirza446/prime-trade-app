@@ -576,6 +576,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 empty("Your account does not currently have permission for "+required+". The server will continue to enforce the same access rule when online.");
                 return;
             }
+            if (gameMode) addGameConnectivityBanner();
             switch(section) {
                 case "invoices": renderInvoices(); break;
                 case "customers": renderCustomers(); break;
@@ -611,6 +612,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_lights": renderNativeNewGame("lights"); break;
                 default: renderDashboard();
             }
+            if (gameMode) PrimeGameUi.applyArcadeDepth(body);
         } catch(RuntimeException error) {
             showRenderFailure(requestedSection,error);
         }
@@ -1797,7 +1799,7 @@ public class NativeWorkspaceView extends LinearLayout {
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("15 PREMIUM GAMES   ·   OFFLINE PLAY   ·   PERSONAL BESTS   ·   PLAYER CENTRE");
+        intro.setText("15 PREMIUM GAMES   ·   100% LOCAL SOLO PLAY   ·   PERSONAL BESTS");
         intro.setTextColor(0xFFEBD6A8);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -1872,7 +1874,59 @@ public class NativeWorkspaceView extends LinearLayout {
         card.addView(arrow,new LinearLayout.LayoutParams(dp(22),-2));card.setContentDescription(title+". "+description+". Open.");
         card.setOnClickListener(v->render(destination));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
     }
+    private void addGameConnectivityBanner() {
+        boolean online = androidOnline();
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(12), dp(9), dp(12), dp(9));
+        card.setBackground(gradient(online ? 0xFF123B3F : 0xFF3F3020,
+                online ? 0xFF082A34 : 0xFF211E1C, 12,
+                online ? 0x8875D9B2 : 0x88E2BE7A));
+        TextView dot = new TextView(activity);
+        dot.setText("●");
+        dot.setTextColor(online ? 0xFF77E8BA : 0xFFFFD27A);
+        dot.setTextSize(16);
+        dot.setGravity(Gravity.CENTER);
+        card.addView(dot, new LinearLayout.LayoutParams(dp(22), dp(28)));
+        LinearLayout copy = new LinearLayout(activity);
+        copy.setOrientation(VERTICAL);
+        copy.setPadding(dp(7), 0, 0, 0);
+        TextView title = new TextView(activity);
+        title.setText(online ? "ONLINE · OFFLINE PLAY ALSO READY" : "OFFLINE ARCADE READY");
+        title.setTextColor(online ? 0xFFB8F4DB : 0xFFFFE2AC);
+        title.setTextSize(9);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setLetterSpacing(.065f);
+        TextView detail = new TextView(activity);
+        detail.setText(online
+                ? "All 15 solo games run locally and save scores on this phone. Live Friendly Arena uses internet."
+                : "All 15 solo games run locally and save scores on this phone. Live Friendly Arena needs internet; Owner access changes refresh when you reconnect.");
+        detail.setTextColor(0xFFE0E8E4);
+        detail.setTextSize(8.5f);
+        detail.setLineSpacing(dp(1), 1f);
+        copy.addView(title);
+        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+        detailLp.topMargin = dp(3);
+        copy.addView(detail, detailLp);
+        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.bottomMargin = dp(9);
+        body.addView(card, cardLp);
+    }
+
     private void renderGameOnline(){
+        if (!androidOnline()) {
+            heading("ONLINE FRIENDLY ARENA · INTERNET REQUIRED",
+                    "Live multiplayer needs a connection. Your fifteen single-player games continue to work offline.");
+            addListRow("Offline play is ready",
+                    "Chess, Checkers, Connect Four and Tic-Tac-Toe remain available against the device or in local pass-and-play modes. Only remote rooms, chat and live opponent sync need internet.",
+                    "LOCAL GAMES AVAILABLE");
+            Button back = primaryButton("←  Return to Game Zone");
+            back.setOnClickListener(v -> render("game"));
+            body.addView(back);
+            return;
+        }
         heading("ONLINE FRIENDLY ARENA","Create a private room or join another approved PRIME TRADE player. Server-validated turns are synchronised across devices.");
         try {
             PrimeFriendlyArenaView arena = new PrimeFriendlyArenaView(activity, remoteAction, () -> render("game"));
