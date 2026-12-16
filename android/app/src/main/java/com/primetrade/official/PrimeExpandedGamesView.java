@@ -725,6 +725,7 @@ final class PrimeExpandedGamesView extends LinearLayout {
     }
 
     private final class BoardView extends View {
+        private final Path materialPath = new Path();
         private float downX;
         private float downY;
         BoardView(Context context) { super(context); setLayerType(View.LAYER_TYPE_HARDWARE, null); }
@@ -761,8 +762,8 @@ final class PrimeExpandedGamesView extends LinearLayout {
             float side = Math.min(w - 26f, h - 26f);
             float left = (w - side) / 2f, top = (h - side) / 2f;
             float gap = PrimeGameUi.dp(getContext(), 7), pad = PrimeGameUi.dp(getContext(), 10);
-            rounded(c, left, top, left + side, top + side, PrimeGameUi.dp(getContext(), 16),
-                    0xFF385B75, 0xFF102C45);
+            PrimeArcadeCanvas.woodFrame(c,paint,new RectF(left,top,left+side,top+side),
+                    PrimeGameUi.dp(getContext(),16),getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             float cell = (side - pad * 2 - gap * 3) / 4f;
             for (int r = 0; r < 4; r++) for (int col = 0; col < 4; col++) {
                 int value = merge == null ? 0 : merge.grid[r][col];
@@ -834,31 +835,31 @@ final class PrimeExpandedGamesView extends LinearLayout {
             if (sudoku == null) return;
             float side = Math.min(w - PrimeGameUi.dp(getContext(), 22), h - PrimeGameUi.dp(getContext(), 22));
             float left = (w - side) / 2f, top = (h - side) / 2f, cell = side / 9f;
-            rounded(c, left - 5, top - 5, left + side + 5, top + side + 5,
-                    PrimeGameUi.dp(getContext(), 12), 0xFFFFE6AE, 0xFF6A492A);
+            RectF sudokuFrame=new RectF(left-5,top-5,left+side+5,top+side+5);
+            PrimeArcadeCanvas.woodFrame(c,paint,sudokuFrame,PrimeGameUi.dp(getContext(),12),
+                    getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             rim(c, new RectF(left - 3, top - 3, left + side + 3, top + side + 3),
                     0xE6FFF3D1, PrimeGameUi.dp(getContext(), 1.3f));
             for (int r = 0; r < 9; r++) for (int col = 0; col < 9; col++) {
                 float x = left + col * cell, y = top + r * cell;
                 boolean selected = selectedRow == r || selectedCol == col
                         || (selectedRow / 3 == r / 3 && selectedCol / 3 == col / 3);
-                paint.setShader(new LinearGradient(x, y, x + cell, y + cell,
-                        selected
-                                ? new int[]{0xFF4A8D9B,0xFF1B4D65,0xFF0D2C42}
-                                : new int[]{0xFF264A67,0xFF163651,0xFF0B2339},
-                        null, Shader.TileMode.CLAMP));
+                paint.setShader(new LinearGradient(x,y,x+cell,y+cell,
+                        selected?new int[]{0xFFFFF4D8,0xFFE9D1A2,0xFFD4B27B}
+                                :new int[]{0xFFFFFDF5,0xFFF0E6D3,0xFFD6C7AC},
+                        null,Shader.TileMode.CLAMP));
                 c.drawRect(x, y, x + cell, y + cell, paint);
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(Math.max(.65f, PrimeGameUi.dp(getContext(),.55f)));
-                paint.setColor(selected ? 0x8878F2E0 : 0x335DC8E0);
+                paint.setColor(selected ? 0xA6B8874C : 0x33866E4C);
                 c.drawRect(x + 1, y + 1, x + cell - 1, y + cell - 1, paint);
                 paint.setStyle(Paint.Style.FILL);
                 int value = sudoku.values[r][col];
                 if (value != 0) {
                     boolean fixed = sudoku.fixed[r][col];
                     text(c, String.valueOf(value), x + cell / 2, y + cell * .69f,
-                            cell * .55f, fixed ? 0xFFF8FCFF : 0xFF64E3C3, true);
+                            cell * .55f, fixed ? 0xFF34404A : 0xFF93652C, true);
                 }
             }
             for (int i = 0; i <= 9; i++) {
@@ -880,8 +881,8 @@ final class PrimeExpandedGamesView extends LinearLayout {
             float cell = Math.min((w - PrimeGameUi.dp(getContext(), 24)) / 10f,
                     (h - PrimeGameUi.dp(getContext(), 24)) / 20f);
             float left = (w - cell * 10f) / 2f, top = (h - cell * 20f) / 2f;
-            rounded(c, left - 5, top - 5, left + cell * 10 + 5, top + cell * 20 + 5,
-                    PrimeGameUi.dp(getContext(), 10), 0xFF244766, 0xFF081A2D);
+            PrimeArcadeCanvas.woodFrame(c,paint,new RectF(left-5,top-5,left+cell*10+5,top+cell*20+5),
+                    PrimeGameUi.dp(getContext(),10),getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             for (int r = 0; r < 20; r++) for (int col = 0; col < 10; col++) {
                 int value = tetris.grid[r][col];
                 drawTetrisCell(c, left + col * cell, top + r * cell, cell,
@@ -920,22 +921,20 @@ final class PrimeExpandedGamesView extends LinearLayout {
             for (int r = 0; r < 6; r++) for (int col = 0; col < 7; col++) {
                 float x = left + gap + col * (cell + gap) + cell / 2f;
                 float y = top + gap + r * (cell + gap) + cell / 2f;
-                paint.setShader(new RadialGradient(x - cell * .16f, y - cell * .18f, cell * .70f,
-                        new int[]{0xFF28517A,0xFF0A2445}, null, Shader.TileMode.CLAMP));
-                c.drawCircle(x, y, cell * .44f, paint);
-                paint.setShader(null);
-                int value = connect == null ? 0 : connect.grid[r][col];
-                if (value != 0) {
-                    int a = value == 1 ? 0xFFFF7188 : 0xFFFFD46E;
-                    int b = value == 1 ? 0xFFB9214A : 0xFFB56D12;
-                    paint.setShader(new RadialGradient(x - cell * .18f, y - cell * .2f,
-                            cell * .75f, new int[]{0xFFFFFFFF,a,b}, null, Shader.TileMode.CLAMP));
-                    c.drawCircle(x, y, cell * .43f, paint);
-                    paint.setShader(null);
-                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 1.1f));
-                    paint.setColor(0x99FFFFFF); c.drawCircle(x, y, cell * .43f, paint);
-                    paint.setStyle(Paint.Style.FILL);
-                }
+                // Recessed well with a bevel, followed by a raised enamel counter when occupied.
+                paint.setShader(new RadialGradient(x-cell*.14f,y-cell*.18f,cell*.72f,
+                        new int[]{0xFF1B3D59,0xFF071A2D,0xFF020B16},
+                        new float[]{0f,.66f,1f},Shader.TileMode.CLAMP));
+                c.drawCircle(x,y,cell*.445f,paint);paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(getContext(),.8f));
+                paint.setColor(0x777FA2B8);c.drawCircle(x,y,cell*.445f,paint);paint.setStyle(Paint.Style.FILL);
+                int value=connect==null?0:connect.grid[r][col];
+                if(value==1)PrimeArcadeCanvas.polishedDisc(c,paint,x,y,cell*.425f,
+                        0xFFFFD9C8,0xFFE84B45,0xFF691A22,0xFFFFC5A6,
+                        getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
+                else if(value==2)PrimeArcadeCanvas.polishedDisc(c,paint,x,y,cell*.425f,
+                        0xFFFFF5D6,0xFFE7B948,0xFF6F430E,0xFFFFE3A0,
+                        getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             }
             text(c, versusComputer ? "YOU  ●  VS  ●  PRIME TRADE AI" : "PLAYER 1  ●  VS  ●  PLAYER 2",
                     w / 2f, Math.min(h - 3, top + cell * 6 + gap * 8 + PrimeGameUi.dp(getContext(), 14)),
@@ -952,27 +951,23 @@ final class PrimeExpandedGamesView extends LinearLayout {
             for (int r = 0; r < 8; r++) for (int col = 0; col < 8; col++) {
                 float x = left + col * cell, y = top + r * cell;
                 boolean light=((r+col)&1)==0;
-                paint.setShader(new LinearGradient(x,y,x+cell,y+cell,
-                        light?new int[]{0xFFFFF1D8,0xFFE0C59A,0xFFC6A578}
-                             :new int[]{0xFF4D887B,0xFF245E58,0xFF123B3B},
-                        null,Shader.TileMode.CLAMP));
-                c.drawRect(x, y, x + cell, y + cell, paint);
-                paint.setShader(null);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(.5f,PrimeGameUi.dp(getContext(),.55f)));
-                paint.setColor(light?0x66FFFFFF:0x557DE7D0);
-                c.drawRect(x+.5f,y+.5f,x+cell-.5f,y+cell-.5f,paint);
+                RectF tile=new RectF(x,y,x+cell,y+cell);
+                materialPath.reset();materialPath.addRect(tile,Path.Direction.CW);
+                PrimeArcadeCanvas.inlaySurface(c,paint,materialPath,tile,!light,
+                        PrimeGameUi.dp(getContext(),.55f),PrimeArcadeCanvas.phase());
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(.5f,PrimeGameUi.dp(getContext(),.55f)));
+                paint.setColor(light?0x88FFFFFF:0x99D6AC79);c.drawRect(x+.5f,y+.5f,x+cell-.5f,y+cell-.5f,paint);
                 paint.setStyle(Paint.Style.FILL);
                 int piece = checkers.board[r][col];
                 if (piece != 0) {
                     float radius = cell * .38f, cx = x + cell / 2f, cy = y + cell / 2f;
-                    int topColour = piece == 1 || piece == 3 ? 0xFFFFA6A7 : 0xFF46505F;
-                    int bottomColour = piece == 1 || piece == 3 ? 0xFFB52243 : 0xFF101A2A;
-                    paint.setShader(new RadialGradient(cx-radius*.25f, cy-radius*.32f, radius*1.8f,
-                            new int[]{0xFFFFFFFF,topColour,bottomColour}, null, Shader.TileMode.CLAMP));
-                    c.drawCircle(cx, cy, radius, paint); paint.setShader(null);
-                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 1.2f));
-                    paint.setColor(0xAAFFFFFF); c.drawCircle(cx, cy, radius, paint); paint.setStyle(Paint.Style.FILL);
+                    boolean red=piece==1||piece==3;
+                    PrimeArcadeCanvas.polishedDisc(c,paint,cx,cy,radius,
+                            red?0xFFFFE2D8:0xFFF7FAFF,
+                            red?0xFFCB514B:0xFF7F8D9A,
+                            red?0xFF601D25:0xFF172333,
+                            red?0xFFFFC2A8:0xFFE7D4B1,
+                            getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
                     if (piece >= 3) text(c, "♛", cx, cy + cell * .16f, cell * .43f, 0xFFFFE9A6, true);
                 }
             }
