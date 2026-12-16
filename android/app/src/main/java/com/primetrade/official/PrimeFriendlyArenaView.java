@@ -100,6 +100,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         super(context);
         if (remote == null) throw new IllegalArgumentException("The secure PRIME TRADE API connection is unavailable.");
         this.remote = remote;
+        PrimeArcadeCanvas.configure(context);
         setOrientation(VERTICAL);
         setPadding(dp(3), dp(4), dp(3), dp(14));
         setBackgroundColor(Color.TRANSPARENT);
@@ -922,9 +923,38 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             paint.clearShadowLayer();
         }
 
+        private String chessGlyph(char piece) {
+            switch (Character.toLowerCase(piece)) {
+                case 'k': return Character.isUpperCase(piece) ? "♔" : "♚";
+                case 'q': return Character.isUpperCase(piece) ? "♕" : "♛";
+                case 'r': return Character.isUpperCase(piece) ? "♖" : "♜";
+                case 'b': return Character.isUpperCase(piece) ? "♗" : "♝";
+                case 'n': return Character.isUpperCase(piece) ? "♘" : "♞";
+                default: return Character.isUpperCase(piece) ? "♙" : "♟";
+            }
+        }
+
         private void drawChessPiece(Canvas canvas, char piece, float cx, float baseline, float box) {
             float radius = box * .36f;
             float cy = baseline - box * .28f;
+            if (PrimeGamePerformanceProfile.isLowRam(getContext())) {
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Character.isUpperCase(piece) ? 0xFFE8D5B3 : 0xFF26384B);
+                canvas.drawOval(cx - radius, cy - radius * .40f, cx + radius, cy + radius * .55f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(d(1.1f));
+                paint.setColor(Character.isUpperCase(piece) ? 0xFF9B754A : 0xFF8297AA);
+                canvas.drawOval(cx - radius, cy - radius * .40f, cx + radius, cy + radius * .55f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                String lowGlyph = chessGlyph(piece);
+                paint.setTypeface(Typeface.create("serif", Typeface.BOLD));
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(box * .72f);
+                paint.setColor(Character.isUpperCase(piece) ? 0xFF352719 : 0xFFE8EFF7);
+                canvas.drawText(lowGlyph, cx, baseline, paint);
+                return;
+            }
             paint.setShader(new RadialGradient(cx - radius * .32f, cy - radius * .45f, radius * 1.8f,
                     Character.isUpperCase(piece)
                             ? new int[]{0xFFFFFFFF, 0xFFF1E0BE, 0xFF9C7549}
@@ -937,15 +967,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             paint.setColor(Character.isUpperCase(piece) ? 0xFFE9D2A5 : 0xFF7C93AA);
             canvas.drawOval(cx - radius, cy - radius * .40f, cx + radius, cy + radius * .55f, paint);
             paint.setStyle(Paint.Style.FILL);
-            String glyph;
-            switch (Character.toLowerCase(piece)) {
-                case 'k': glyph = Character.isUpperCase(piece) ? "♔" : "♚"; break;
-                case 'q': glyph = Character.isUpperCase(piece) ? "♕" : "♛"; break;
-                case 'r': glyph = Character.isUpperCase(piece) ? "♖" : "♜"; break;
-                case 'b': glyph = Character.isUpperCase(piece) ? "♗" : "♝"; break;
-                case 'n': glyph = Character.isUpperCase(piece) ? "♘" : "♞"; break;
-                default: glyph = Character.isUpperCase(piece) ? "♙" : "♟"; break;
-            }
+            String glyph = chessGlyph(piece);
             paint.setTypeface(Typeface.create("serif", Typeface.BOLD));
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(box * .78f);
