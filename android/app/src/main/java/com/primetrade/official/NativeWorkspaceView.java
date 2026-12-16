@@ -1709,10 +1709,17 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(13), dp(12), dp(12), dp(12));
-        card.setBackground(gradient(0xFF173C57, 0xFF0D2A45, 16, accent));
-        card.setElevation(dp(3));
-        card.setMinimumHeight(dp(124));
+        card.setPadding(dp(14), dp(13), dp(13), dp(13));
+        GradientDrawable arcadeCardFace = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{PrimeGameUi.blend(accent, 0xFF173C4B, .20f), 0xFF0B2A3A, 0xFF071D2C});
+        arcadeCardFace.setCornerRadius(dp(17));
+        arcadeCardFace.setStroke(dp(1), PrimeGameUi.blend(accent, 0xFFFFEBC5, .34f));
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44FFFFFF), arcadeCardFace, null));
+        card.setElevation(dp(6));
+        card.setClipToOutline(true);
+        card.setMinimumHeight(dp(132));
         card.setFocusable(true);
         card.setClickable(true);
 
@@ -1763,14 +1770,15 @@ public class NativeWorkspaceView extends LinearLayout {
 
         Button play = smallButton("PLAY  →");
         play.setTextColor(0xFF18364B);
-        play.setBackground(gradient(0xFFFFE6AC, 0xFFFFC75C, 12, 0xFFFFF0C9));
+        play.setBackground(gradient(0xFFFFF0CA, 0xFFD3A45C, 12, 0xFFFFF6DB));
+        play.setElevation(dp(3));
         play.setContentDescription("Play " + title);
         play.setOnClickListener(v -> render(destination));
         card.addView(play, new LinearLayout.LayoutParams(dp(84), dp(44)));
         card.setOnClickListener(v -> render(destination));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
-        cardLp.bottomMargin = dp(10);
+        cardLp.bottomMargin = dp(11);
         body.addView(card, cardLp);
     }
 
@@ -1783,20 +1791,22 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderGameZone() {
-        heading("PRIME TRADE · GAME ZONE", "15 playable offline games · independent scores, campaign levels and device-local records.");
+        heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with fifteen games, personal-best records and a dedicated player centre.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
-        LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(148));
+        LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(172));
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("15 PREMIUM NATIVE GAMES  ·  NO BUSINESS DATA REQUIRED  ·  WORKS OFFLINE");
-        intro.setTextColor(0xFF597286);
+        intro.setText("15 PREMIUM GAMES   ·   OFFLINE PLAY   ·   PERSONAL BESTS   ·   PLAYER CENTRE");
+        intro.setTextColor(0xFFEBD6A8);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         intro.setGravity(Gravity.CENTER);
-        intro.setPadding(dp(6), dp(7), dp(6), dp(12));
+        intro.setPadding(dp(10), dp(9), dp(10), dp(9));
+        intro.setBackground(gradient(0xFF123846, 0xFF0A2534, 12, 0x66D8B675));
         body.addView(intro);
 
+        cardTitle("PUZZLE & THINKING LABS");
         addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 01", "game_block", 0xFF4AC7F4);
         addGameCard("SORT PUZZLE", "20 levels · Glass tubes · Hints & 3-star goals", "LOGIC 02", "game_sort", 0xFFB18AFF);
         addGameCard("2048 MERGE", "100 campaign levels · Combine glowing number tiles", "NUMBER LAB 03", "game_merge", 0xFFFFD477);
@@ -1804,10 +1814,12 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("SUDOKU PRO", "100 logic stages · Verified unique solutions · Fewer hints", "BRAIN ARENA 05", "game_sudoku", 0xFF65C8E8);
         addGameCard("MEMORY MATCH", "100 stages · 6 to 20 matching pairs · Sharpness test", "MEMORY LAB 06", "game_memory", 0xFFC49BFF);
         addGameCard("PRIME SNAKE", "20 levels · Arcade survival · Personal best", "ARCADE 07", "game_snake", 0xFF49D8A7);
+        cardTitle("CLASSIC & STRATEGY ARENA");
         addGameCard("CHESS PRO", "35 ranked levels · Fixed 3D perspective board · Offline match", "GRAND ARENA 08", "game_chess", 0xFFFFD477);
         addGameCard("TETRIS PRO", "100 arcade stages · Faster falling speed · Combo clears", "BLOCK ARENA 09", "game_tetris", 0xFF6EA8FF);
         addGameCard("CONNECT FOUR", "100 AI campaign levels · Challenge mode or two players", "STRATEGY 10", "game_connect", 0xFFFF8E9A);
         addGameCard("CHECKERS PRO", "100 strategy levels · Mandatory captures · Kings & multi-jumps", "TACTICS LAB 11", "game_checkers", 0xFF43D4A5);
+        cardTitle("REACTION & LOGIC CHALLENGES");
         addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 12", "game_reflex", 0xFF42D9B7);
         addGameCard("TIC-TAC-TOE ARENA", "20 levels · Smart AI · Local two-player mode", "TACTICAL ARENA 13", "game_tictactoe", 0xFF64D9E8);
         addGameCard("MINESWEEPER PRO", "60 levels · Safe first tap · Flags · Growing minefields", "MINE LAB 14", "game_mines", 0xFFFFA76B);
@@ -1823,10 +1835,11 @@ public class NativeWorkspaceView extends LinearLayout {
         footer.setOrientation(VERTICAL);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(dp(10), dp(12), dp(10), dp(12));
-        footer.setBackground(gradient(0xFFEAF2F7, 0xFFDDEAF1, 14, 0xFFC9D9E3));
+        footer.setBackground(gradient(0xFF163F4A, 0xFF092938, 14, 0x66E1C184));
+        footer.setElevation(dp(4));
         TextView safe = new TextView(activity);
         safe.setText("GAME ZONE ONLY  ·  ADS NEVER APPEAR IN BUSINESS MODULES");
-        safe.setTextColor(0xFF28536B);
+        safe.setTextColor(0xFFFFE7B0);
         safe.setTextSize(8);
         safe.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         safe.setGravity(Gravity.CENTER);
@@ -1839,10 +1852,17 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void addGameUtilityCard(String title,String description,String destination,String icon){
         LinearLayout card=new LinearLayout(activity);card.setOrientation(HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(13),dp(10),dp(13),dp(10));card.setMinimumHeight(dp(68));
-        card.setBackground(gradient(0xFF173C57,0xFF0D2A45,15,0xFF4D9FBE));card.setElevation(dp(2));
+        card.setPadding(dp(14),dp(11),dp(13),dp(11));card.setMinimumHeight(dp(74));
+        GradientDrawable utilityFace=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF194554,0xFF0A2939,0xFF071D2D});
+        utilityFace.setCornerRadius(dp(15));utilityFace.setStroke(dp(1),0x66D8B675);
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44FFFFFF),utilityFace,null));
+        card.setElevation(dp(4));card.setClipToOutline(true);
         TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"game".equals(icon)?"♟":"⚙");
-        emblem.setTextSize(23);emblem.setGravity(Gravity.CENTER);card.addView(emblem,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        emblem.setTextSize(21);emblem.setTextColor(0xFF3B2B1B);emblem.setGravity(Gravity.CENTER);
+        emblem.setBackground(gradient(0xFFFFF0C9,0xFFC89452,11,0xFFFFEBC1));
+        emblem.setElevation(dp(3));card.addView(emblem,new LinearLayout.LayoutParams(dp(44),dp(44)));
         LinearLayout copy=new LinearLayout(activity);copy.setOrientation(VERTICAL);copy.setPadding(dp(10),0,dp(4),0);
         TextView name=new TextView(activity);name.setText(title);name.setTextColor(Color.WHITE);name.setTextSize(12);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         TextView note=new TextView(activity);note.setText(description);note.setTextColor(0xFFD5E5EB);note.setTextSize(9);note.setMaxLines(2);

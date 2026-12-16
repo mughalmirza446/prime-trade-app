@@ -40,18 +40,18 @@ final class PrimeArcadeHubHero extends View {
         float phase=PrimeArcadeCanvas.phase();
         rect.set(0,0,w,h);
         paint.setShader(new LinearGradient(0,0,w,h,
-                new int[]{0xFF081426,0xFF102D49,0xFF124D59},null,Shader.TileMode.CLAMP));
+                new int[]{0xFF071722,0xFF123A46,0xFF0C2A3B},null,Shader.TileMode.CLAMP));
         canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),20),PrimeGameUi.dp(getContext(),20),paint);
         paint.setShader(null);
-        PrimeArcadeCanvas.glow(canvas,paint,w*.16f,h*.23f,h*.92f,0xFF3D9DFF,52);
-        PrimeArcadeCanvas.glow(canvas,paint,w*.83f,h*.77f,h*.88f,0xFF27E0BD,48);
+        PrimeArcadeCanvas.glow(canvas,paint,w*.16f,h*.23f,h*.92f,0xFF397E91,32);
+        PrimeArcadeCanvas.glow(canvas,paint,w*.83f,h*.77f,h*.88f,0xFFD6A85C,34);
 
         float cx=w*.77f, cy=h*.53f, radius=Math.min(h*.39f,w*.21f);
         for(int ring=0;ring<4;ring++){
             float r=radius*(.53f+ring*.20f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(PrimeGameUi.dp(getContext(),ring==0?2.2f:1f));
-            paint.setColor(ring==0?0xB9F7E9BD:0x457DD2EB);
+            paint.setColor(ring==0?0xD6FFE5B4:0x7097B8A2);
             rect.set(cx-r,cy-r*.54f,cx+r,cy+r*.54f);
             canvas.save();
             canvas.rotate((phase*360f*(ring%2==0?1f:-.65f))+ring*27f,cx,cy);
@@ -69,28 +69,59 @@ final class PrimeArcadeHubHero extends View {
             paint.setColor(color);canvas.drawCircle(x,y,PrimeGameUi.dp(getContext(),2.7f),paint);
         }
 
-        // A luminous floating crystal/arcade core.
-        float pulse=.95f+.05f*(float)Math.sin(phase*6.28318f);
-        float core=radius*.42f*pulse;
-        path.reset();
-        path.moveTo(cx,cy-core*1.17f);
-        path.lineTo(cx+core*.82f,cy-core*.45f);
-        path.lineTo(cx+core*.76f,cy+core*.62f);
-        path.lineTo(cx,cy+core*1.08f);
-        path.lineTo(cx-core*.76f,cy+core*.62f);
-        path.lineTo(cx-core*.82f,cy-core*.45f);
-        path.close();
+        // A machined brass medallion with a dark enamel face and raised PRIME TRADE crest.
+        float pulse=.985f+.015f*(float)Math.sin(phase*6.28318f);
+        float core=radius*.51f*pulse;
+        PrimeArcadeCanvas.glow(canvas,paint,cx,cy,core*1.95f,0xFFD8AC63,48);
+        paint.setShader(new android.graphics.RadialGradient(cx-core*.34f,cy-core*.43f,core*1.8f,
+                new int[]{0xFFFFF0C8,0xFFB78345,0xFF50331F,0xFF14232D},
+                new float[]{0f,.44f,.82f,1f},Shader.TileMode.CLAMP));
+        canvas.drawCircle(cx,cy,core*1.23f,paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),3f));
         paint.setShader(new LinearGradient(cx-core,cy-core,cx+core,cy+core,
-                new int[]{0xFFFFE7A7,0xFF4DDCCB,0xFF3D8EF4},null,Shader.TileMode.CLAMP));
+                new int[]{0xFFFFF1C5,0xFF835A32,0xFFE8C98C,0xFF5B4028},null,Shader.TileMode.CLAMP));
+        canvas.drawCircle(cx,cy,core*1.12f,paint);
+        paint.setShader(null);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1f));
+        paint.setColor(0xD8FFF0C4);canvas.drawCircle(cx,cy,core*.99f,paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new android.graphics.RadialGradient(cx-core*.28f,cy-core*.42f,core*1.35f,
+                new int[]{0xFF2F6B70,0xFF174451,0xFF071D2A},null,Shader.TileMode.CLAMP));
+        canvas.drawCircle(cx,cy,core*.91f,paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1.2f));
+        paint.setColor(0xA6EBD09B);canvas.drawCircle(cx,cy,core*.78f,paint);
+        paint.setStyle(Paint.Style.FILL);
+        path.reset();
+        path.moveTo(cx,cy-core*.53f);
+        path.lineTo(cx+core*.40f,cy-core*.13f);
+        path.lineTo(cx+core*.33f,cy+core*.36f);
+        path.lineTo(cx,cy+core*.51f);
+        path.lineTo(cx-core*.33f,cy+core*.36f);
+        path.lineTo(cx-core*.40f,cy-core*.13f);
+        path.close();
+        paint.setShader(new LinearGradient(cx-core*.45f,cy-core*.5f,cx+core*.45f,cy+core*.5f,
+                new int[]{0xFFFFEDB8,0xFFD4A75B,0xFF684127},null,Shader.TileMode.CLAMP));
         canvas.drawPath(path,paint);
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1.5f));
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1f));
         paint.setColor(0xDDFFFFFF);canvas.drawPath(path,paint);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xCCFFFFFF);
-        path.reset();path.moveTo(cx,cy-core*1.14f);path.lineTo(cx,cy+core*1.04f);path.lineTo(cx-core*.76f,cy+core*.62f);path.close();
-        canvas.drawPath(path,paint);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(android.graphics.Typeface.create("serif",android.graphics.Typeface.BOLD));
+        paint.setTextSize(PrimeGameUi.dp(getContext(),18));
+        paint.setColor(0xFF17323B);canvas.drawText("PT",cx,cy+PrimeGameUi.dp(getContext(),6),paint);
+        paint.setTextAlign(Paint.Align.LEFT);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1.2f));
+        paint.setColor(0xAFFFF4D4);
+        float glintX=cx-core*.72f+core*1.44f*phase;
+        canvas.drawLine(glintX,cy-core*1.06f,glintX+PrimeGameUi.dp(getContext(),11),cy-core*1.06f,paint);
+        paint.setStyle(Paint.Style.FILL);
 
         // Micro grid lines in the lower background imply an arcade floor.
         paint.setStyle(Paint.Style.STROKE);
@@ -112,10 +143,12 @@ final class PrimeArcadeHubHero extends View {
         paint.setColor(Color.WHITE);
         paint.setTextSize(PrimeGameUi.dp(getContext(),22));
         canvas.drawText("ARCADE",PrimeGameUi.dp(getContext(),15),PrimeGameUi.dp(getContext(),51),paint);
-        canvas.drawText("PRO",PrimeGameUi.dp(getContext(),15),PrimeGameUi.dp(getContext(),75),paint);
+        paint.setTextSize(PrimeGameUi.dp(getContext(),13));
+        paint.setColor(0xFFE5C58A);
+        canvas.drawText("COMMAND DECK",PrimeGameUi.dp(getContext(),15),PrimeGameUi.dp(getContext(),75),paint);
         paint.setColor(0xFFD1E4F0);
         paint.setTextSize(PrimeGameUi.dp(getContext(),8.5f));
-        canvas.drawText("PUZZLE LABS  ·  3D CHESS ARENA",PrimeGameUi.dp(getContext(),15),
+        canvas.drawText("15 PREMIUM GAMES  ·  PLAYER CENTRE",PrimeGameUi.dp(getContext(),15),
                 PrimeGameUi.dp(getContext(),h/PrimeGameUi.dp(getContext(),1)-13),paint);
 
         paint.setColor(0x9979E4E3);
@@ -123,6 +156,6 @@ final class PrimeArcadeHubHero extends View {
                 w-PrimeGameUi.dp(getContext(),15),h-PrimeGameUi.dp(getContext(),5));
         canvas.drawRoundRect(rect,PrimeGameUi.dp(getContext(),2),PrimeGameUi.dp(getContext(),2),paint);
         PrimeArcadeCanvas.neonFrame(canvas,paint,new RectF(1,1,w-1,h-1),
-                PrimeGameUi.dp(getContext(),20),0xFF58E4DF,0xFFE6C47D,phase);
+                PrimeGameUi.dp(getContext(),20),0xFFDAB77D,0xFF74C8B0,phase);
     }
 }
