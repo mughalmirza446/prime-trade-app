@@ -59,7 +59,7 @@ final class PrimeArcadeCanvas {
 
     static void glow(Canvas canvas, Paint paint, float x, float y, float radius,
             int color, int strength) {
-        if (currentTier == PrimeGamePerformanceProfile.LOW || radius <= 0f) return;
+        if (radius <= 0f) return;
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new RadialGradient(x, y, radius,
                 new int[]{alpha(color, strength), alpha(color, strength / 3), 0x00000000},
@@ -76,26 +76,16 @@ final class PrimeArcadeCanvas {
                 new int[]{top, bottom}, null, Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, width, height, paint);
         paint.setShader(null);
-        if (currentTier == PrimeGamePerformanceProfile.LOW) {
-            // A static gradient and a few fixed highlights preserve the arcade mood
-            // without continuously allocating shaders or redrawing a particle field.
-            for (int i = 0; i < 8; i++) {
-                float x = ((i * 37) % 97) / 96f * width;
-                float y = ((i * 53) % 89) / 88f * height;
-                paint.setColor(alpha(i % 2 == 0 ? accent : secondAccent, 22));
-                canvas.drawCircle(x, y, i % 3 == 0 ? 1.35f : .8f, paint);
-            }
-            return;
-        }
+        
         glow(canvas, paint, width * .17f, height * .18f,
                 Math.max(width, height) * .56f, accent, 34);
-        if (currentTier == PrimeGamePerformanceProfile.HIGH) {
+        
             glow(canvas, paint, width * .86f, height * .78f,
                     Math.max(width, height) * .48f, secondAccent, 28);
-        }
+        
 
         // Keep the moving particle field smaller on mid-range hardware.
-        int starCount = currentTier == PrimeGamePerformanceProfile.BALANCED ? 14 : 38;
+        int starCount = 38;
         for (int i = 0; i < starCount; i++) {
             float x = ((i * 47) % 101) / 100f * width;
             float drift = (phase * (i % 4 + 1) * 19f) % Math.max(1f, height);
@@ -164,25 +154,7 @@ final class PrimeArcadeCanvas {
     static void inlaySurface(Canvas canvas, Paint paint, Path clip, RectF bounds,
             boolean walnut, float detailScale, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
-        if (currentTier == PrimeGamePerformanceProfile.LOW) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(null);
-            paint.setColor(walnut ? 0xFF69452F : 0xFFE8D7B8);
-            canvas.drawRect(bounds, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeCap(Paint.Cap.BUTT);
-            paint.setStrokeWidth(Math.max(.55f, detailScale));
-            paint.setColor(walnut ? 0x557A4E30 : 0x558E7958);
-            float y1 = bounds.top + bounds.height() * .34f;
-            float y2 = bounds.top + bounds.height() * .69f;
-            canvas.drawLine(bounds.left + 1f, y1, bounds.right - 1f, y1, paint);
-            canvas.drawLine(bounds.left + 1f, y2, bounds.right - 1f, y2, paint);
-            paint.setStrokeWidth(Math.max(.5f, detailScale * .7f));
-            paint.setColor(walnut ? 0x668F694A : 0x66FFF7E8);
-            canvas.drawRect(bounds, paint);
-            paint.setStyle(Paint.Style.FILL);
-            return;
-        }
+        
         int save = canvas.save();
         if (clip != null) canvas.clipPath(clip);
         paint.setStyle(Paint.Style.FILL);
@@ -238,24 +210,7 @@ final class PrimeArcadeCanvas {
     static void woodFrame(Canvas canvas, Paint paint, RectF bounds,
             float radius, float density, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
-        if (currentTier == PrimeGamePerformanceProfile.LOW) {
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFF68452F);
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, density));
-            paint.setColor(0xFFD6B17D);
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            float inset = Math.max(2f, density * 2f);
-            paint.setStrokeWidth(Math.max(.7f, density * .65f));
-            paint.setColor(0x887E5738);
-            canvas.drawRoundRect(bounds.left + inset, bounds.top + inset,
-                    bounds.right - inset, bounds.bottom - inset,
-                    Math.max(1f, radius - inset), Math.max(1f, radius - inset), paint);
-            paint.setStyle(Paint.Style.FILL);
-            return;
-        }
+        
         int save = canvas.save();
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
@@ -297,21 +252,7 @@ final class PrimeArcadeCanvas {
     static void polishedDisc(Canvas canvas, Paint paint, float cx, float cy, float radius,
             int highlight, int mid, int dark, int rim, float density, float phase) {
         if (radius <= 0f) return;
-        if (currentTier == PrimeGamePerformanceProfile.LOW) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(alpha(dark, 145));
-            canvas.drawCircle(cx, cy + Math.max(1f, radius * .10f), radius, paint);
-            paint.setColor(mid);
-            canvas.drawCircle(cx, cy, radius, paint);
-            paint.setColor(alpha(highlight, 105));
-            canvas.drawCircle(cx - radius * .22f, cy - radius * .28f, radius * .42f, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(.9f, density));
-            paint.setColor(rim);
-            canvas.drawCircle(cx, cy, radius * .965f, paint);
-            paint.setStyle(Paint.Style.FILL);
-            return;
-        }
+        
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new RadialGradient(cx, cy + radius * .42f, radius * 1.42f,
                 new int[]{0x99000000, 0x4D000000, 0x00000000},
@@ -349,21 +290,7 @@ final class PrimeArcadeCanvas {
             int top, int middle, int lower, int rim, float depth, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
         float safeDepth = Math.max(1f, depth);
-        if (currentTier == PrimeGamePerformanceProfile.LOW) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(alpha(lower, 205));
-            canvas.drawRoundRect(bounds.left, bounds.top + safeDepth, bounds.right,
-                    bounds.bottom + safeDepth, radius, radius, paint);
-            paint.setShader(null);
-            paint.setColor(middle);
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, safeDepth * .22f));
-            paint.setColor(rim);
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            paint.setStyle(Paint.Style.FILL);
-            return;
-        }
+        
         int save = canvas.save();
         RectF base = new RectF(bounds);
         base.offset(0f, safeDepth);
@@ -409,19 +336,7 @@ final class PrimeArcadeCanvas {
 
     static void neonFrame(Canvas canvas, Paint paint, RectF bounds, float radius,
             int accent, int secondary, float phase) {
-        if (currentTier == PrimeGamePerformanceProfile.LOW) {
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(alpha(0xFF020A12, 95));
-            canvas.drawRoundRect(bounds.left, bounds.top + 2f, bounds.right, bounds.bottom + 2f,
-                    radius, radius, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.25f);
-            paint.setColor(alpha(accent, 180));
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            paint.setStyle(Paint.Style.FILL);
-            return;
-        }
+        
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(alpha(0xFF020A12, 105));
@@ -480,31 +395,7 @@ final class PrimeArcadeCanvas {
     /** Faceted 3D glass block with an extruded side wall, bevels and animated specular light. */
     static void crystal(Canvas canvas, Paint paint, RectF bounds, int color, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
-        if (currentTier == PrimeGamePerformanceProfile.LOW) {
-            float size = Math.min(bounds.width(), bounds.height());
-            float depth = Math.max(1f, size * .075f);
-            float radius = size * .20f;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(alpha(PrimeGameUi.blend(color, 0xFF061426, .62f), 255));
-            canvas.drawRoundRect(bounds.left, bounds.top + depth, bounds.right,
-                    bounds.bottom + depth, radius, radius, paint);
-            paint.setColor(color);
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            paint.setColor(alpha(PrimeGameUi.blend(color, Color.WHITE, .42f), 190));
-            canvas.drawRoundRect(bounds.left + size * .12f, bounds.top + size * .10f,
-                    bounds.right - size * .12f, bounds.top + size * .19f,
-                    size * .06f, size * .06f, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, size * .025f));
-            paint.setColor(alpha(Color.WHITE, 180));
-            canvas.drawRoundRect(bounds, radius, radius, paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(alpha(Color.WHITE, 76));
-            canvas.drawRoundRect(bounds.left + size * .18f, bounds.top + size * .13f,
-                    bounds.right - size * .18f, bounds.top + size * .21f,
-                    size * .05f, size * .05f, paint);
-            return;
-        }
+        
         int save = canvas.save();
         float size = Math.min(bounds.width(), bounds.height());
         float radius = size * .20f;
