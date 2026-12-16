@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -999,6 +1000,10 @@ public final class PrimeChessGameView extends LinearLayout {
         private final PointF[][] centers=new PointF[8][8];
         private final float[][] depths=new float[8][8];
         private final ArrayList<Tile> tiles=new ArrayList<>();
+        private Bitmap boardSurfaceBitmap;
+        private int boardSurfaceWidth=-1,boardSurfaceHeight=-1;
+        private float boardSurfaceZoom=-1f;
+        private boolean boardSurfaceFlipped;
         private float pitch=90f,zoom=1f,phase;
         private int geometryWidth=-1, geometryHeight=-1;
         private float geometryZoom=-1f, geometryPitch=-1f;
@@ -1034,6 +1039,7 @@ public final class PrimeChessGameView extends LinearLayout {
         @Override protected void onDetachedFromWindow(){
             cancelMoveAnimation();
             if(ambient!=null){ambient.cancel();ambient=null;}
+            recycleBoardSurface();
             super.onDetachedFromWindow();
         }
 
@@ -1105,9 +1111,9 @@ public final class PrimeChessGameView extends LinearLayout {
             // Ambient arena lights and atmospheric depth.
             PrimeArcadeCanvas.glow(canvas,paint,w*.18f,h*.24f,Math.min(w,h)*.19f,0xFF37CBB5,28);
             PrimeArcadeCanvas.glow(canvas,paint,w*.82f,h*.72f,Math.min(w,h)*.22f,0xFFE0B86F,24);
-            drawArenaFloor(canvas);
             buildTiles();
-            for(Tile tile:tiles)drawTile(canvas,tile);
+            drawBoardSurface(canvas,w,h);
+            drawTileHighlights(canvas);
             drawLegalMarkers(canvas);
             drawPieces(canvas);
             drawHud(canvas);
@@ -1154,13 +1160,49 @@ public final class PrimeChessGameView extends LinearLayout {
             tiles.sort(Comparator.comparingDouble(t->t.depth));
         }
 
-        private void drawTile(Canvas canvas,Tile t){
+        private void drawBoardSurface(Canvas canvas,float width,float height){
+            int pixelWidth=Math.max(1,Math.round(width));
+            int pixelHeight=Math.max(1,Math.round(height));
+            boolean cacheValid=boardSurfaceBitmap!=null
+                    &&boardSurfaceWidth==pixelWidth&&boardSurfaceHeight==pixelHeight
+                    &&Float.compare(boardSurfaceZoom,zoom)==0
+                    &&boardSurfaceFlipped==flipped;
+            if(!cacheValid){
+                recycleBoardSurface();
+                try{
+                    // Cache the expensive, unchanging wood/ivory tile materials at native view
+                    // resolution. Dynamic selection, pieces and move animations stay live.
+                    boardSurfaceBitmap=Bitmap.createBitmap(pixelWidth,pixelHeight,Bitmap.Config.ARGB_8888);
+                    Canvas layer=new Canvas(boardSurfaceBitmap);
+                    layer.drawColor(Color.TRANSPARENT,android.graphics.PorterDuff.Mode.CLEAR);
+                    drawArenaFloor(layer);
+                    for(Tile tile:tiles)drawTileBase(layer,tile);
+                    boardSurfaceWidth=pixelWidth;
+                    boardSurfaceHeight=pixelHeight;
+                    boardSurfaceZoom=zoom;
+                    boardSurfaceFlipped=flipped;
+                }catch(OutOfMemoryError|IllegalArgumentException allocationError){
+                    recycleBoardSurface();
+                    android.util.Log.w("PRIME TRADE","Chess board cache unavailable; using direct Canvas rendering.",allocationError);
+                }
+            }
+            if(boardSurfaceBitmap!=null){
+                canvas.drawBitmap(boardSurfaceBitmap,0f,0f,paint);
+            }else{
+                drawArenaFloor(canvas);
+                for(Tile tile:tiles)drawTileBase(canvas,tile);
+            }
+        }
+
+        private void recycleBoardSurface(){
+            if(boardSurfaceBitmap!=null&&!boardSurfaceBitmap.isRecycled())boardSurfaceBitmap.recycle();
+            boardSurfaceBitmap=null;
+            boardSurfaceWidth=boardSurfaceHeight=-1;
+            boardSurfaceZoom=-1f;
+        }
+
+        private void drawTileBase(Canvas canvas,Tile t){
             boolean light=((t.row+t.col)&1)==0;
-            int base=light?0xFFFFF0D2:0xFF16413E;
-            boolean last=engine.lastMove()!=null&&(
-                    (engine.lastMove().fromRow==t.row&&engine.lastMove().fromCol==t.col)
-                    ||(engine.lastMove().toRow==t.row&&engine.lastMove().toCol==t.col));
-            boolean selected=t.row==selectedRow&&t.col==selectedCol;
             path.reset();path.moveTo(t.p1.x,t.p1.y);path.lineTo(t.p2.x,t.p2.y);
             path.lineTo(t.p3.x,t.p3.y);path.lineTo(t.p4.x,t.p4.y);path.close();
             float minX=Math.min(Math.min(t.p1.x,t.p2.x),Math.min(t.p3.x,t.p4.x));
@@ -1170,7 +1212,6 @@ public final class PrimeChessGameView extends LinearLayout {
             rect.set(minX,minY,maxX,maxY);
             PrimeArcadeCanvas.inlaySurface(canvas,paint,path,rect,!light,
                     PrimeGameUi.dp(context,.65f),phase);
-            // Fine bevels now read as a real wooden/ivory inlaid board rather than neon tiles.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(PrimeGameUi.dp(context,1.05f));
             paint.setColor(light?0xA8FFFFFF:0x99D9B27A);
@@ -1179,16 +1220,6 @@ public final class PrimeChessGameView extends LinearLayout {
             paint.setColor(light?0x665C4229:0x9946291A);
             canvas.drawPath(path,paint);
             paint.setStyle(Paint.Style.FILL);
-            if(last){paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
-                    PrimeGameUi.dp(context,52),new int[]{0xA8F7D98A,0x4479D8C7,0x0079D8C7},
-                    null,Shader.TileMode.CLAMP));canvas.drawPath(path,paint);paint.setShader(null);}
-            if(selected){
-                paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
-                        PrimeGameUi.dp(context,48),new int[]{0xA8FFF0B3,0x6679D8C7,0x0079D8C7},null,Shader.TileMode.CLAMP));
-                canvas.drawPath(path,paint);paint.setShader(null);
-                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,1.6f));
-                paint.setColor(0xD9F8D98F);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
-            }
             int viewRow=flipped?7-t.row:t.row;
             int viewCol=flipped?7-t.col:t.col;
             if(viewRow==7){
@@ -1202,6 +1233,33 @@ public final class PrimeChessGameView extends LinearLayout {
                 paint.setColor(0xB8F3D79D);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                 paint.setTextSize(PrimeGameUi.dp(context,7));paint.setTextAlign(Paint.Align.CENTER);
                 canvas.drawText(String.valueOf(8-t.row),label.x,label.y,paint);
+            }
+        }
+
+        private void drawTileHighlights(Canvas canvas){
+            Move lastMove=engine.lastMove();
+            for(Tile t:tiles){
+                boolean last=lastMove!=null&&(
+                        (lastMove.fromRow==t.row&&lastMove.fromCol==t.col)
+                        ||(lastMove.toRow==t.row&&lastMove.toCol==t.col));
+                boolean selected=t.row==selectedRow&&t.col==selectedCol;
+                if(!last&&!selected)continue;
+                path.reset();path.moveTo(t.p1.x,t.p1.y);path.lineTo(t.p2.x,t.p2.y);
+                path.lineTo(t.p3.x,t.p3.y);path.lineTo(t.p4.x,t.p4.y);path.close();
+                if(last){
+                    paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
+                            PrimeGameUi.dp(context,52),new int[]{0xA8F7D98A,0x4479D8C7,0x0079D8C7},
+                            null,Shader.TileMode.CLAMP));
+                    canvas.drawPath(path,paint);paint.setShader(null);
+                }
+                if(selected){
+                    paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
+                            PrimeGameUi.dp(context,48),new int[]{0xA8FFF0B3,0x6679D8C7,0x0079D8C7},
+                            null,Shader.TileMode.CLAMP));
+                    canvas.drawPath(path,paint);paint.setShader(null);
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(context,1.6f));
+                    paint.setColor(0xD9F8D98F);canvas.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);
+                }
             }
         }
 
