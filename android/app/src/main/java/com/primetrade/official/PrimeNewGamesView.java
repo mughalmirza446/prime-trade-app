@@ -34,6 +34,7 @@ final class PrimeNewGamesView extends LinearLayout {
     private final Random random = new Random();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final BoardView board;
+    private PrimeGameViewport.Tracker viewportTracker;
     private final TextView levelValue, scoreValue, bestValue, tierValue, statusValue, nextButton;
     private int level, unlocked, score, best;
     private boolean finished;
@@ -112,7 +113,7 @@ final class PrimeNewGamesView extends LinearLayout {
         board.setContentDescription(gameTitle() + " playable touch board");
         board.setBackground(PrimeGameUi.gradient(context, 0xFF102B45, 0xFF07192B, 0xFF3C708E, 18));
         LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1,
-                PrimeGameUi.dp(context, "mines".equals(code) ? 410 : 390));
+                PrimeGameUi.dp(context, responsiveBoardHeightDp()));
         boardLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(board, boardLp);
 
@@ -136,6 +137,21 @@ final class PrimeNewGamesView extends LinearLayout {
         addView(nextButton, nextLp);
 
         resetLevel(false);
+        viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveLayout);
+    }
+
+    private int desiredBoardHeightDp() { return "mines".equals(gameCode) ? 410 : 390; }
+
+    private int responsiveBoardHeightDp() {
+        return PrimeGameViewport.adaptiveSquareDp(
+                PrimeGameViewport.widthDp(this), PrimeGameViewport.heightDp(this),
+                220, desiredBoardHeightDp(), 390);
+    }
+
+    private void applyResponsiveLayout() {
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) board.getLayoutParams();
+        int target = PrimeGameUi.dp(getContext(), responsiveBoardHeightDp());
+        if (params.height != target) { params.height = target; board.setLayoutParams(params); }
     }
 
     private int maxLevels() {
