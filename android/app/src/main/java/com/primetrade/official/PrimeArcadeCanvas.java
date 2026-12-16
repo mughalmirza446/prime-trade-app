@@ -14,16 +14,19 @@ import android.view.animation.LinearInterpolator;
 
 /** Shared, lightweight premium arcade rendering effects. Hardware-Canvas friendly. */
 final class PrimeArcadeCanvas {
-    private static final long AMBIENT_FRAME_INTERVAL_MS = 33L;
+    private static volatile int currentTier = PrimeGamePerformanceProfile.HIGH;
 
     private PrimeArcadeCanvas() {}
 
     static int ambientFrameIntervalMillis() {
-        return (int) AMBIENT_FRAME_INTERVAL_MS;
+        return currentTier == PrimeGamePerformanceProfile.HIGH ? 33 : 50;
     }
 
     static ValueAnimator startAmbient(View view) {
-        if (PrimeGameUi.reducedMotionEnabled(view.getContext())) return null;
+        currentTier = PrimeGamePerformanceProfile.tier(view.getContext());
+        if (!PrimeGamePerformanceProfile.allowsAmbient(view.getContext())
+                || PrimeGameUi.reducedMotionEnabled(view.getContext())) return null;
+        final long frameIntervalMs = PrimeGamePerformanceProfile.ambientFrameIntervalMs(view.getContext());
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.setDuration(3600L);
         animator.setRepeatCount(ValueAnimator.INFINITE);
@@ -31,7 +34,7 @@ final class PrimeArcadeCanvas {
         final long[] lastFrameAt = {0L};
         animator.addUpdateListener(value -> {
             long now = android.os.SystemClock.uptimeMillis();
-            if (now - lastFrameAt[0] >= AMBIENT_FRAME_INTERVAL_MS) {
+            if (now - lastFrameAt[0] >= frameIntervalMs) {
                 lastFrameAt[0] = now;
                 view.invalidate();
             }
@@ -41,6 +44,7 @@ final class PrimeArcadeCanvas {
     }
 
     static float phase() {
+        if (currentTier == PrimeGamePerformanceProfile.LOW) return 0f;
         return (android.os.SystemClock.uptimeMillis() % 3600L) / 3600f;
     }
 
@@ -50,7 +54,7 @@ final class PrimeArcadeCanvas {
 
     static void glow(Canvas canvas, Paint paint, float x, float y, float radius,
             int color, int strength) {
-        if (radius <= 0f) return;
+        if (currentTier == PrimeGamePerformanceProfile.LOW || radius <= 0f) return;
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new RadialGradient(x, y, radius,
                 new int[]{alpha(color, strength), alpha(color, strength / 3), 0x00000000},
@@ -67,13 +71,27 @@ final class PrimeArcadeCanvas {
                 new int[]{top, bottom}, null, Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, width, height, paint);
         paint.setShader(null);
+        if (currentTier == PrimeGamePerformanceProfile.LOW) {
+            // A static gradient and a few fixed highlights preserve the arcade mood
+            // without continuously allocating shaders or redrawing a particle field.
+            for (int i = 0; i < 8; i++) {
+                float x = ((i * 37) % 97) / 96f * width;
+                float y = ((i * 53) % 89) / 88f * height;
+                paint.setColor(alpha(i % 2 == 0 ? accent : secondAccent, 22));
+                canvas.drawCircle(x, y, i % 3 == 0 ? 1.35f : .8f, paint);
+            }
+            return;
+        }
         glow(canvas, paint, width * .17f, height * .18f,
                 Math.max(width, height) * .56f, accent, 34);
-        glow(canvas, paint, width * .86f, height * .78f,
-                Math.max(width, height) * .48f, secondAccent, 28);
+        if (currentTier == PrimeGamePerformanceProfile.HIGH) {
+            glow(canvas, paint, width * .86f, height * .78f,
+                    Math.max(width, height) * .48f, secondAccent, 28);
+        }
 
-        // A restrained moving star field adds depth without obscuring puzzle pieces.
-        for (int i = 0; i < 38; i++) {
+        // Keep the moving particle field smaller on mid-range hardware.
+        int starCount = currentTier == PrimeGamePerformanceProfile.BALANCED ? 14 : 38;
+        for (int i = 0; i < starCount; i++) {
             float x = ((i * 47) % 101) / 100f * width;
             float drift = (phase * (i % 4 + 1) * 19f) % Math.max(1f, height);
             float y = (((i * 61) % 97) / 96f * height + drift) % height;
@@ -90,23 +108,21 @@ final class PrimeArcadeCanvas {
             }
         }
 
-        // A restrained perspective floor adds depth without reducing puzzle contrast.
-        drawPerspectiveGrid(canvas, paint, width, height, accent, secondAccent, phase);
-
-        // Slow scanning band; intentionally very subtle.
-        float scanY = (phase * 1.18f % 1f) * height;
-        paint.setShader(new LinearGradient(0f, scanY - 18f, 0f, scanY + 18f,
-                new int[]{0x00000000, alpha(accent, 16), 0x00000000},
-                null, Shader.TileMode.CLAMP));
-        canvas.drawRect(0f, scanY - 18f, width, scanY + 18f, paint);
-        paint.setShader(null);
-
-        // Edge vignette keeps foreground pieces readable on bright phone displays.
-        paint.setShader(new RadialGradient(width * .5f, height * .48f,
-                Math.max(width, height) * .76f,
-                new int[]{0x00000000, 0x16020B19}, null, Shader.TileMode.CLAMP));
-        canvas.drawRect(0f, 0f, width, height, paint);
-        paint.setShader(null);
+        if (currentTier == PrimeGamePerformanceProfile.HIGH) {
+            // Perspective floor, scan band and vignette are reserved for high-tier phones.
+            drawPerspectiveGrid(canvas, paint, width, height, accent, secondAccent, phase);
+            float scanY = (phase * 1.18f % 1f) * height;
+            paint.setShader(new LinearGradient(0f, scanY - 18f, 0f, scanY + 18f,
+                    new int[]{0x00000000, alpha(accent, 16), 0x00000000},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRect(0f, scanY - 18f, width, scanY + 18f, paint);
+            paint.setShader(null);
+            paint.setShader(new RadialGradient(width * .5f, height * .48f,
+                    Math.max(width, height) * .76f,
+                    new int[]{0x00000000, 0x16020B19}, null, Shader.TileMode.CLAMP));
+            canvas.drawRect(0f, 0f, width, height, paint);
+            paint.setShader(null);
+        }
     }
 
     private static void drawPerspectiveGrid(Canvas canvas, Paint paint, float width,
@@ -239,6 +255,22 @@ final class PrimeArcadeCanvas {
     static void polishedDisc(Canvas canvas, Paint paint, float cx, float cy, float radius,
             int highlight, int mid, int dark, int rim, float density, float phase) {
         if (radius <= 0f) return;
+        if (currentTier == PrimeGamePerformanceProfile.LOW) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(alpha(dark, 145));
+            canvas.drawCircle(cx, cy + Math.max(1f, radius * .10f), radius, paint);
+            paint.setShader(new LinearGradient(cx - radius * .45f, cy - radius * .55f,
+                    cx + radius * .55f, cy + radius * .65f,
+                    new int[]{highlight, mid, dark}, null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(.9f, density));
+            paint.setColor(rim);
+            canvas.drawCircle(cx, cy, radius * .965f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            return;
+        }
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new RadialGradient(cx, cy + radius * .42f, radius * 1.42f,
                 new int[]{0x99000000, 0x4D000000, 0x00000000},
@@ -275,9 +307,25 @@ final class PrimeArcadeCanvas {
     static void raisedTile(Canvas canvas, Paint paint, RectF bounds, float radius,
             int top, int middle, int lower, int rim, float depth, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        float safeDepth = Math.max(1f, depth);
+        if (currentTier == PrimeGamePerformanceProfile.LOW) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(alpha(lower, 205));
+            canvas.drawRoundRect(bounds.left, bounds.top + safeDepth, bounds.right,
+                    bounds.bottom + safeDepth, radius, radius, paint);
+            paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    new int[]{top, middle, lower}, null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, safeDepth * .22f));
+            paint.setColor(rim);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setStyle(Paint.Style.FILL);
+            return;
+        }
         int save = canvas.save();
         RectF base = new RectF(bounds);
-        float safeDepth = Math.max(1f, depth);
         base.offset(0f, safeDepth);
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new LinearGradient(base.left, base.top, base.right, base.bottom,
@@ -321,6 +369,19 @@ final class PrimeArcadeCanvas {
 
     static void neonFrame(Canvas canvas, Paint paint, RectF bounds, float radius,
             int accent, int secondary, float phase) {
+        if (currentTier == PrimeGamePerformanceProfile.LOW) {
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(alpha(0xFF020A12, 95));
+            canvas.drawRoundRect(bounds.left, bounds.top + 2f, bounds.right, bounds.bottom + 2f,
+                    radius, radius, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.25f);
+            paint.setColor(alpha(accent, 180));
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setStyle(Paint.Style.FILL);
+            return;
+        }
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(alpha(0xFF020A12, 105));
@@ -379,6 +440,31 @@ final class PrimeArcadeCanvas {
     /** Faceted 3D glass block with an extruded side wall, bevels and animated specular light. */
     static void crystal(Canvas canvas, Paint paint, RectF bounds, int color, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        if (currentTier == PrimeGamePerformanceProfile.LOW) {
+            float size = Math.min(bounds.width(), bounds.height());
+            float depth = Math.max(1f, size * .075f);
+            float radius = size * .20f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(alpha(PrimeGameUi.blend(color, 0xFF061426, .62f), 255));
+            canvas.drawRoundRect(bounds.left, bounds.top + depth, bounds.right,
+                    bounds.bottom + depth, radius, radius, paint);
+            paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    new int[]{PrimeGameUi.blend(color, Color.WHITE, .36f), color,
+                            PrimeGameUi.blend(color, 0xFF06182A, .42f)},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, size * .025f));
+            paint.setColor(alpha(Color.WHITE, 180));
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(alpha(Color.WHITE, 76));
+            canvas.drawRoundRect(bounds.left + size * .18f, bounds.top + size * .13f,
+                    bounds.right - size * .18f, bounds.top + size * .21f,
+                    size * .05f, size * .05f, paint);
+            return;
+        }
         int save = canvas.save();
         float size = Math.min(bounds.width(), bounds.height());
         float radius = size * .20f;
