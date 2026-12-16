@@ -80,7 +80,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 if (destroyed) return;
                 if (error == null && data != null && data.optJSONObject("match") != null) {
                     lastLatencyMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - startedAt);
-                    pollIntervalMs = 900L;
+                    // Keep the request + delay near one second total instead of adding a fixed
+                    // 900 ms on top of a slow server response.
+                    pollIntervalMs = Math.max(250L, 900L - Math.min(650L, lastLatencyMs));
                     acceptChatMessages(data.optJSONArray("chat_messages"));
                     chatHistoryLoaded = true;
                     acceptMatch(data.optJSONObject("match"));
@@ -397,6 +399,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         String incomingId = value.optString("match_id", "");
         if (match != null && incomingId.equals(match.optString("match_id", ""))
                 && value.optInt("version", 0) < match.optInt("version", 0)) return;
+        boolean boardChanged = boardStateChanged(match, value);
         if (!incomingId.equals(chatMatchId)) {
             chatMatchId = incomingId;
             lastChatMessageId = 0;
@@ -405,9 +408,15 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             chatMessages.removeAllViews();
         }
         match = value;
-        selectedRow = selectedCol = -1;
-        board.clearSelection();
-        board.setMatch(match);
+        if (boardChanged) {
+            // A new authoritative version can contain an opponent move; clear an old selection
+            // only then. Repeated 900 ms polls of the same version must not cancel piece picking.
+            selectedRow = selectedCol = -1;
+            board.clearSelection();
+            board.setMatch(match);
+        } else {
+            board.updateMatch(match);
+        }
         boolean waiting = "waiting".equals(match.optString("status", ""));
         boolean active = "active".equals(match.optString("status", ""));
         boolean completed = "completed".equals(match.optString("status", ""));
@@ -416,8 +425,11 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         matchPanel.setVisibility(VISIBLE);
         board.setVisibility(active || completed ? VISIBLE : GONE);
         android.view.ViewGroup.LayoutParams boardLp = board.getLayoutParams();
-        boardLp.height = responsiveBoardHeightPx();
-        board.setLayoutParams(boardLp);
+        int targetBoardHeight = responsiveBoardHeightPx();
+        if (boardLp.height != targetBoardHeight) {
+            boardLp.height = targetBoardHeight;
+            board.setLayoutParams(boardLp);
+        }
         chatPanel.setVisibility(active || completed ? VISIBLE : GONE);
         chatInput.setEnabled(active);
         chatSendButton.setEnabled(active);
@@ -458,6 +470,22 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         chatInput.setEnabled(active);
         chatSendButton.setEnabled(active);
         schedulePoll();
+    }
+
+    static boolean boardStateChanged(JSONObject current, JSONObject incoming) {
+        if (current == null || incoming == null) return true;
+        return !current.optString("match_id", "").equals(incoming.optString("match_id", ""))
+                || current.optInt("version", 0) != incoming.optInt("version", 0)
+                || !current.optString("game_code", "").equals(incoming.optString("game_code", ""))
+                || !current.optString("status", "").equals(incoming.optString("status", ""))
+                || !current.optString("turn_user_id", "").equals(incoming.optString("turn_user_id", ""))
+                || !jsonField(current, "fen").equals(jsonField(incoming, "fen"))
+                || !jsonField(current, "board").equals(jsonField(incoming, "board"));
+    }
+
+    private static String jsonField(JSONObject value, String key) {
+        Object field = value.opt(key);
+        return field == null ? "" : field.toString();
     }
 
     private void schedulePoll() {
@@ -597,7 +625,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     }
 
     private void acceptChatMessages(JSONArray items) {
-        if (match == null || items == null) return;
+        if (match == null || items == null || items.length() == 0) return;
         String activeId = match.optString("match_id", "");
         if (!activeId.equals(chatMatchId)) {
             chatMatchId = activeId;
@@ -606,6 +634,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             chatHistory.clear();
             chatMessages.removeAllViews();
         }
+        java.util.ArrayList<JSONObject> added = new java.util.ArrayList<>();
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
@@ -615,14 +644,21 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             for (JSONObject previous : chatHistory) {
                 if (previous.optInt("id", 0) == id) { exists = true; break; }
             }
-            if (!exists) chatHistory.add(item);
+            if (!exists) added.add(item);
             lastChatMessageId = Math.max(lastChatMessageId, id);
         }
-        chatHistory.sort((left, right) -> Integer.compare(
+        if (added.isEmpty()) return;
+        added.sort((left, right) -> Integer.compare(
                 left.optInt("id", 0), right.optInt("id", 0)));
-        while (chatHistory.size() > 40) chatHistory.remove(0);
-        chatMessages.removeAllViews();
-        for (JSONObject item : chatHistory) appendChatBubble(item);
+        for (JSONObject item : added) {
+            chatHistory.add(item);
+            appendChatBubble(item);
+            while (chatHistory.size() > 40) {
+                chatHistory.remove(0);
+                if (chatMessages.getChildCount() > 0) chatMessages.removeViewAt(0);
+            }
+        }
+        // Do not destroy/recreate the chat tree on every empty poll; only follow new messages.
         chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
@@ -811,6 +847,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         }
 
         void setMatch(JSONObject value) { match = value; invalidate(); }
+        void updateMatch(JSONObject value) { match = value; }
         void setSelection(int row, int col) { selectedRow = row; selectedCol = col; invalidate(); }
         void clearSelection() { selectedRow = selectedCol = -1; invalidate(); }
         private float d(float v) { return v * density; }

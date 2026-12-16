@@ -1818,8 +1818,9 @@ public class MainActivity extends FragmentActivity {
                 String route=path.startsWith("/")?path.substring(1):path;
                 connection=OfficialHttp.open(new URL(new URL(URL),route).toString());
                 connection.setRequestMethod(method);
-                connection.setConnectTimeout(15000);
-                connection.setReadTimeout(20000);
+                boolean liveGameRequest = route.startsWith("api/game-zone-matches");
+                connection.setConnectTimeout(liveGameRequest ? 8000 : 15000);
+                connection.setReadTimeout(liveGameRequest ? 10000 : 20000);
                 connection.setUseCaches(false);
                 connection.setRequestProperty("Accept","application/json");
                 connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
