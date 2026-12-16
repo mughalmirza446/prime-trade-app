@@ -16,6 +16,21 @@ final class PrimeArcadeHubHero extends View {
     private final Path path = new Path();
     private final RectF rect = new RectF();
     private android.animation.ValueAnimator ambient;
+    private static final float[][] PRISM_VERTICES = {
+            {-1f,-1f,-1f},{1f,-1f,-1f},{1f,1f,-1f},{-1f,1f,-1f},
+            {-1f,-1f,1f},{1f,-1f,1f},{1f,1f,1f},{-1f,1f,1f}
+    };
+    private static final int[][] PRISM_FACES = {
+            {0,1,2,3},{4,5,6,7},{0,4,7,3},
+            {1,5,6,2},{0,1,5,4},{3,2,6,7}
+    };
+    private static final int[] PRISM_FACE_COLOURS = {
+            0x5578D6C6,0x66E6C17B,0x554CAFC1,
+            0x665D9DE0,0x5578C5A8,0x66D9A95E
+    };
+    private final float[][] projectedPrism = new float[8][3];
+    private final float[] prismDepth = new float[6];
+    private final int[] prismOrder = {0,1,2,3,4,5};
 
     PrimeArcadeHubHero(Context context) {
         super(context);
@@ -34,54 +49,48 @@ final class PrimeArcadeHubHero extends View {
     }
 
     /** Rotating six-face prism projected in perspective for a genuine arcade-depth accent. */
+    /** Rotating six-face prism projected in perspective with reusable frame buffers. */
     private void drawRotatingPrism(Canvas canvas, float cx, float cy, float radius, float phase) {
-        float[][] vertices = {
-                {-1f,-1f,-1f},{1f,-1f,-1f},{1f,1f,-1f},{-1f,1f,-1f},
-                {-1f,-1f,1f},{1f,-1f,1f},{1f,1f,1f},{-1f,1f,1f}
-        };
-        float[][] projected = new float[8][3];
         float yaw = phase * 6.28318f;
         float pitch = .42f + .19f * (float) Math.sin(phase * 6.28318f);
         float size = radius * .82f;
         float focal = 3.0f;
-        for (int i = 0; i < vertices.length; i++) {
-            float x = vertices[i][0], y = vertices[i][1], z = vertices[i][2];
+        for (int i = 0; i < PRISM_VERTICES.length; i++) {
+            float x = PRISM_VERTICES[i][0], y = PRISM_VERTICES[i][1], z = PRISM_VERTICES[i][2];
             float rx = (float) (x * Math.cos(yaw) - z * Math.sin(yaw));
             float rz = (float) (x * Math.sin(yaw) + z * Math.cos(yaw));
             float ry = (float) (y * Math.cos(pitch) - rz * Math.sin(pitch));
             float depth = (float) (y * Math.sin(pitch) + rz * Math.cos(pitch));
             float perspective = focal / Math.max(1.2f, focal - depth * .42f);
-            projected[i][0] = cx + rx * size * perspective;
-            projected[i][1] = cy + ry * size * perspective;
-            projected[i][2] = depth;
+            projectedPrism[i][0] = cx + rx * size * perspective;
+            projectedPrism[i][1] = cy + ry * size * perspective;
+            projectedPrism[i][2] = depth;
         }
-        int[][] faces = {
-                {0,1,2,3},{4,5,6,7},{0,4,7,3},
-                {1,5,6,2},{0,1,5,4},{3,2,6,7}
-        };
-        int[] order = {0,1,2,3,4,5};
-        float[] depth = new float[faces.length];
-        for (int i = 0; i < faces.length; i++) {
-            for (int index : faces[i]) depth[i] += projected[index][2] * .25f;
+
+        for (int i = 0; i < PRISM_FACES.length; i++) {
+            prismOrder[i] = i;
+            float depth = 0f;
+            for (int index : PRISM_FACES[i]) depth += projectedPrism[index][2] * .25f;
+            prismDepth[i] = depth;
         }
-        for (int i = 0; i < order.length - 1; i++) {
-            for (int j = i + 1; j < order.length; j++) {
-                if (depth[order[i]] > depth[order[j]]) {
-                    int swap = order[i]; order[i] = order[j]; order[j] = swap;
+        for (int i = 0; i < prismOrder.length - 1; i++) {
+            for (int j = i + 1; j < prismOrder.length; j++) {
+                if (prismDepth[prismOrder[i]] > prismDepth[prismOrder[j]]) {
+                    int swap = prismOrder[i]; prismOrder[i] = prismOrder[j]; prismOrder[j] = swap;
                 }
             }
         }
-        int[] faceColours = {0x5578D6C6,0x66E6C17B,0x554CAFC1,
-                0x665D9DE0,0x5578C5A8,0x66D9A95E};
-        for (int faceIndex : order) {
-            int[] face = faces[faceIndex];
+        for (int faceIndex : prismOrder) {
+            int[] face = PRISM_FACES[faceIndex];
             path.reset();
-            path.moveTo(projected[face[0]][0], projected[face[0]][1]);
-            for (int k = 1; k < face.length; k++) path.lineTo(projected[face[k]][0], projected[face[k]][1]);
+            path.moveTo(projectedPrism[face[0]][0], projectedPrism[face[0]][1]);
+            for (int k = 1; k < face.length; k++) {
+                path.lineTo(projectedPrism[face[k]][0], projectedPrism[face[k]][1]);
+            }
             path.close();
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new LinearGradient(cx - size, cy - size, cx + size, cy + size,
-                    new int[]{0x66FFFFFF, faceColours[faceIndex], 0x33101B2A},
+                    new int[]{0x66FFFFFF, PRISM_FACE_COLOURS[faceIndex], 0x33101B2A},
                     null, Shader.TileMode.CLAMP));
             canvas.drawPath(path, paint);
             paint.setShader(null);

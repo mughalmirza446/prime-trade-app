@@ -1229,7 +1229,6 @@ public final class PrimeChessGameView extends LinearLayout {
 
         private void drawPieceAt(Canvas canvas,char piece,int row,int col,
                 float cx,float cy,float lift){
-PointF center=centers[row][col];
             Point3 p0=project(col-3.5f,0,row-3.5f);
             Point3 px=project(col-2.5f,0,row-3.5f);
             float cell=(float)Math.hypot(px.x-p0.x,px.y-p0.y);

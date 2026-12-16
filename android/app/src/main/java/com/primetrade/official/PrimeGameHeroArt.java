@@ -8,8 +8,10 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.view.View;
+import android.view.ViewTreeObserver;
 
 /** Animated premium game emblem artwork for each arcade title. */
 final class PrimeGameHeroArt extends View {
@@ -19,7 +21,10 @@ final class PrimeGameHeroArt extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final Path path = new Path();
+    private final Rect visibleBounds = new Rect();
     private ValueAnimator ambient;
+    private ViewTreeObserver.OnScrollChangedListener scrollListener;
+    private final Runnable visibilityRefresh = this::updateAmbientVisibility;
 
     PrimeGameHeroArt(Context context, String style, int accent, int secondary) {
         super(context);
@@ -32,12 +37,50 @@ final class PrimeGameHeroArt extends View {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (ambient == null) ambient = PrimeArcadeCanvas.startAmbient(this);
+        scrollListener = this::updateAmbientVisibility;
+        getViewTreeObserver().addOnScrollChangedListener(scrollListener);
+        post(visibilityRefresh);
     }
 
     @Override protected void onDetachedFromWindow() {
-        if (ambient != null) { ambient.cancel(); ambient = null; }
+        removeCallbacks(visibilityRefresh);
+        if (scrollListener != null) {
+            ViewTreeObserver observer = getViewTreeObserver();
+            if (observer.isAlive()) observer.removeOnScrollChangedListener(scrollListener);
+            scrollListener = null;
+        }
+        stopAmbient();
         super.onDetachedFromWindow();
+    }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (isAttachedToWindow()) post(visibilityRefresh);
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (isAttachedToWindow()) post(visibilityRefresh);
+    }
+
+    /** Only animate emblems that have a meaningful visible area inside the scrolling deck. */
+    private void updateAmbientVisibility() {
+        boolean visible = isShown()
+                && getGlobalVisibleRect(visibleBounds)
+                && visibleBounds.width() >= PrimeGameUi.dp(getContext(), 18)
+                && visibleBounds.height() >= PrimeGameUi.dp(getContext(), 18);
+        if (visible) {
+            if (ambient == null) ambient = PrimeArcadeCanvas.startAmbient(this);
+        } else {
+            stopAmbient();
+        }
+    }
+
+    private void stopAmbient() {
+        if (ambient != null) {
+            ambient.cancel();
+            ambient = null;
+        }
     }
 
     @Override protected void onDraw(Canvas canvas) {
