@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -794,6 +795,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private static final class ArenaBoard extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Path tilePath = new Path();
         private final BoardTap tap;
         private JSONObject match;
         private int selectedRow = -1, selectedCol = -1;
@@ -847,11 +849,8 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             if (w <= 0 || h <= 0 || match == null) return;
             String game = match.optString("game_code", "");
             canvas.drawRoundRect(0, 0, w, h, d(18), d(18), fill(0xFF0A2034));
-            paint.setShader(new LinearGradient(0, 0, w, h,
-                    new int[]{0xFFE4C58A, 0xFF9A7044, 0xFF432B20}, null, Shader.TileMode.CLAMP));
             rect.set(d(2), d(2), w - d(2), h - d(2));
-            canvas.drawRoundRect(rect, d(16), d(16), paint);
-            paint.setShader(null);
+            PrimeArcadeCanvas.woodFrame(canvas, paint, rect, d(16), density, PrimeArcadeCanvas.phase());
             side = Math.min(w - d(12), h - d(12));
             left = (w - side) / 2f;
             top = (h - side) / 2f;
@@ -870,11 +869,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 float x = left + c * cell, y = top + r * cell;
                 boolean light = ((r + c) & 1) == 0;
                 rect.set(x, y, x + cell, y + cell);
-                paint.setShader(new LinearGradient(x, y, x + cell, y + cell,
-                        light ? new int[]{0xFFF4E8CB, 0xFFCDB78E} : new int[]{0xFF397E77, 0xFF123E48},
-                        null, Shader.TileMode.CLAMP));
-                canvas.drawRect(rect, paint);
-                paint.setShader(null);
+                tilePath.reset();tilePath.addRect(rect,Path.Direction.CW);
+                PrimeArcadeCanvas.inlaySurface(canvas,paint,tilePath,rect,!light,d(.65f),PrimeArcadeCanvas.phase());
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(.55f));
+                paint.setColor(light?0x88FFFFFF:0x99D2A66C);canvas.drawRect(rect,paint);paint.setStyle(Paint.Style.FILL);
                 if (r == selectedRow && c == selectedCol) {
                     paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(3)); paint.setColor(0xFFFFD477);
                     canvas.drawRect(x + d(2), y + d(2), x + cell - d(2), y + cell - d(2), paint); paint.setStyle(Paint.Style.FILL);
@@ -924,8 +922,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
                 float x = left + c * cell, y = top + r * cell;
                 boolean dark = ((r + c) & 1) == 1;
-                paint.setColor(dark ? 0xFF285E61 : 0xFFE9DCC0);
-                canvas.drawRect(x, y, x + cell, y + cell, paint);
+                rect.set(x,y,x+cell,y+cell);tilePath.reset();tilePath.addRect(rect,Path.Direction.CW);
+                PrimeArcadeCanvas.inlaySurface(canvas,paint,tilePath,rect,dark,d(.55f),PrimeArcadeCanvas.phase());
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(.55f));
+                paint.setColor(dark?0x995E3D25:0x88FFFFFF);canvas.drawRect(rect,paint);paint.setStyle(Paint.Style.FILL);
                 if (r == selectedRow && c == selectedCol) {
                     paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(3)); paint.setColor(0xFFFFD477);
                     canvas.drawRect(x + d(2), y + d(2), x + cell - d(2), y + cell - d(2), paint); paint.setStyle(Paint.Style.FILL);
@@ -935,15 +935,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 char piece = pieceAt(actualR, actualC);
                 if (piece != 0) {
                     float radius = cell * .34f, cx = x + cell / 2f, cy = y + cell / 2f;
-                    paint.setShader(new RadialGradient(cx - radius * .25f, cy - radius * .30f, radius * 1.5f,
-                            Character.isUpperCase(piece)
-                                    ? new int[]{0xFFFFFFFF, 0xFFFFE7A8, 0xFF965B1C}
-                                    : new int[]{0xFFFFFFFF, 0xFFFF9FA9, 0xFF8C1D3D},
-                            null, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(cx, cy + d(2), radius, paint);
-                    paint.setShader(null);
-                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(1)); paint.setColor(0xAAFFFFFF);
-                    canvas.drawCircle(cx, cy, radius, paint); paint.setStyle(Paint.Style.FILL);
+                    boolean pale=Character.isUpperCase(piece);
+                    PrimeArcadeCanvas.polishedDisc(canvas,paint,cx,cy,radius,
+                            pale?0xFFFFF8E8:0xFFFFC9CC,
+                            pale?0xFFE0C38E:0xFFB34A55,
+                            pale?0xFF73502C:0xFF5C1A2B,
+                            0xCFEBD5BF,density,PrimeArcadeCanvas.phase());
                     if (Character.isUpperCase(piece)) {
                         paint.setTextAlign(Paint.Align.CENTER); paint.setTypeface(Typeface.DEFAULT_BOLD);
                         paint.setTextSize(cell * .45f); paint.setColor(0xFF6B451D);
@@ -966,17 +963,15 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             float hole = Math.min((gridW - gap * 8) / 7f, (gridH - gap * 7) / 6f) * .33f;
             for (int r = 0; r < 6; r++) for (int c = 0; c < 7; c++) {
                 float cx = x0 + (c + .5f) * cell, cy = y0 + (r + .5f) * gridH / 6f;
-                paint.setColor(0xFF082342); canvas.drawCircle(cx, cy, hole, paint);
+                PrimeArcadeCanvas.polishedDisc(canvas,paint,cx,cy,hole,
+                        0xFF365D7B,0xFF123653,0xFF041321,0xB77E9BB4,density,PrimeArcadeCanvas.phase());
                 String v = "";
                 JSONArray line = rows == null ? null : rows.optJSONArray(r);
                 if (line != null) v = line.optString(c, "");
-                if ("R".equals(v) || "Y".equals(v)) {
-                    paint.setShader(new RadialGradient(cx - hole * .25f, cy - hole * .30f, hole * 1.8f,
-                            "R".equals(v) ? new int[]{0xFFFFFFFF, 0xFFFFA0AA, 0xFFB82D4D}
-                                    : new int[]{0xFFFFFFFF, 0xFFFFE69A, 0xFFC48A26},
-                            null, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(cx, cy, hole * .82f, paint); paint.setShader(null);
-                }
+                if ("R".equals(v)) PrimeArcadeCanvas.polishedDisc(canvas,paint,cx,cy,hole*.82f,
+                        0xFFFFD8C8,0xFFE64B3D,0xFF671C1A,0xFFFFC1A0,density,PrimeArcadeCanvas.phase());
+                else if ("Y".equals(v)) PrimeArcadeCanvas.polishedDisc(canvas,paint,cx,cy,hole*.82f,
+                        0xFFFFF5CE,0xFFE9B43F,0xFF69400F,0xFFFFE3A0,density,PrimeArcadeCanvas.phase());
             }
         }
 
