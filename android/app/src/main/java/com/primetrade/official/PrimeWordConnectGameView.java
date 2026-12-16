@@ -533,10 +533,8 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                     0xFF09182B, 0xFF123C51, 0xFF35DDBB, 0xFF62B8FF, phase);
             float pad = PrimeGameUi.dp(getContext(), 7);
             rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
-            paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                    0xEE19435F, 0xEE0C2B45, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rect, PrimeGameUi.dp(getContext(), 14), PrimeGameUi.dp(getContext(), 14), paint);
-            paint.setShader(null);
+            PrimeArcadeCanvas.woodFrame(canvas,paint,rect,PrimeGameUi.dp(getContext(),14),
+                    getResources().getDisplayMetrics().density,PrimeArcadeCanvas.phase());
             int columns = 2;
             int rows = (engine.words.length + 1) / 2;
             float colWidth = (getWidth() - pad * 3) / 2f;
@@ -682,25 +680,26 @@ public final class PrimeWordConnectGameView extends LinearLayout {
                     PrimeArcadeCanvas.glow(canvas, paint, x, y, token * .62f, 0xFF66BFFF, 24);
                 }
                 rect.set(x - token / 2, y - token / 2, x + token / 2, y + token / 2);
-                paint.setColor(0x66202B42);
-                RectF shadow = new RectF(rect);
-                shadow.offset(0, PrimeGameUi.dp(getContext(), 3));
-                canvas.drawRoundRect(shadow, token * .32f, token * .32f, paint);
-                paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                        selected ? 0xFF9CFFE7 : 0xFFFFFFFF,
-                        selected ? 0xFF0D9C82 : 0xFFE7C98E, Shader.TileMode.CLAMP));
-                canvas.drawRoundRect(rect, token * .32f, token * .32f, paint);
-                paint.setShader(null);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(PrimeGameUi.dp(getContext(), 1.4f));
-                paint.setColor(selected ? 0xFFCBFFF2 : 0xFFFFF2CB);
-                canvas.drawRoundRect(rect, token * .32f, token * .32f, paint);
+                float coinRadius=token*.48f;
+                paint.setColor(0x7720170B);
+                canvas.drawOval(x-coinRadius,y-coinRadius+PrimeGameUi.dp(getContext(),3),
+                        x+coinRadius,y+coinRadius+PrimeGameUi.dp(getContext(),3),paint);
+                paint.setShader(new RadialGradient(x-coinRadius*.32f,y-coinRadius*.42f,
+                        coinRadius*1.8f,
+                        selected?new int[]{0xFFFFFFF0,0xFFD4AC56,0xFF80501C}
+                                :new int[]{0xFFFFFBE7,0xFFE9CF8B,0xFF9B672B},
+                        null,Shader.TileMode.CLAMP));
+                canvas.drawCircle(x,y,coinRadius,paint);paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(PrimeGameUi.dp(getContext(),1.5f));
+                paint.setColor(selected?0xFFFFF0B5:0xFFD8B46E);canvas.drawCircle(x,y,coinRadius*.94f,paint);
+                paint.setStrokeWidth(PrimeGameUi.dp(getContext(),.7f));
+                paint.setColor(0x99FFFFFF);canvas.drawCircle(x,y,coinRadius*.80f,paint);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0x88FFFFFF);
-                rect.set(x - token * .31f, y - token * .34f,
-                        x + token * .31f, y - token * .23f);
-                canvas.drawRoundRect(rect, token * .06f, token * .06f, paint);
-                rect.set(x - token / 2, y - token / 2, x + token / 2, y + token / 2);
+                paint.setShader(new LinearGradient(x-coinRadius*.7f,y-coinRadius*.7f,
+                        x+coinRadius*.25f,y,
+                        new int[]{0x88FFFFFF,0x22FFFFFF,0x00FFFFFF},null,Shader.TileMode.CLAMP));
+                canvas.drawOval(x-coinRadius*.58f,y-coinRadius*.72f,
+                        x+coinRadius*.10f,y-coinRadius*.34f,paint);paint.setShader(null);
                 paint.setColor(selected ? 0xFF083D37 : 0xFF24415A);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
