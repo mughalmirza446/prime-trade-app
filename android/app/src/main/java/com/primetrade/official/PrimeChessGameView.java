@@ -1001,6 +1001,8 @@ public final class PrimeChessGameView extends LinearLayout {
         private final float[][] depths=new float[8][8];
         private final ArrayList<Tile> tiles=new ArrayList<>();
         private Bitmap boardSurfaceBitmap;
+        private final Paint boardBitmapPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        private boolean boardSurfaceCacheUnavailable;
         private int boardSurfaceWidth=-1,boardSurfaceHeight=-1;
         private float boardSurfaceZoom=-1f;
         private boolean boardSurfaceFlipped;
@@ -1163,31 +1165,39 @@ public final class PrimeChessGameView extends LinearLayout {
         private void drawBoardSurface(Canvas canvas,float width,float height){
             int pixelWidth=Math.max(1,Math.round(width));
             int pixelHeight=Math.max(1,Math.round(height));
-            boolean cacheValid=boardSurfaceBitmap!=null
-                    &&boardSurfaceWidth==pixelWidth&&boardSurfaceHeight==pixelHeight
+            boolean sameSurfaceKey=boardSurfaceWidth==pixelWidth
+                    &&boardSurfaceHeight==pixelHeight
                     &&Float.compare(boardSurfaceZoom,zoom)==0
                     &&boardSurfaceFlipped==flipped;
-            if(!cacheValid){
+            if(!sameSurfaceKey){
                 recycleBoardSurface();
+                boardSurfaceWidth=pixelWidth;
+                boardSurfaceHeight=pixelHeight;
+                boardSurfaceZoom=zoom;
+                boardSurfaceFlipped=flipped;
+                boardSurfaceCacheUnavailable=false;
+            }
+            if(boardSurfaceBitmap==null&&!boardSurfaceCacheUnavailable){
                 try{
-                    // Cache the expensive, unchanging wood/ivory tile materials at native view
+                    // Cache the expensive, unchanging wood/ivory materials at native view
                     // resolution. Dynamic selection, pieces and move animations stay live.
                     boardSurfaceBitmap=Bitmap.createBitmap(pixelWidth,pixelHeight,Bitmap.Config.ARGB_8888);
                     Canvas layer=new Canvas(boardSurfaceBitmap);
                     layer.drawColor(Color.TRANSPARENT,android.graphics.PorterDuff.Mode.CLEAR);
                     drawArenaFloor(layer);
                     for(Tile tile:tiles)drawTileBase(layer,tile);
+                }catch(OutOfMemoryError|IllegalArgumentException allocationError){
+                    recycleBoardSurface();
                     boardSurfaceWidth=pixelWidth;
                     boardSurfaceHeight=pixelHeight;
                     boardSurfaceZoom=zoom;
                     boardSurfaceFlipped=flipped;
-                }catch(OutOfMemoryError|IllegalArgumentException allocationError){
-                    recycleBoardSurface();
+                    boardSurfaceCacheUnavailable=true;
                     android.util.Log.w("PRIME TRADE","Chess board cache unavailable; using direct Canvas rendering.",allocationError);
                 }
             }
             if(boardSurfaceBitmap!=null){
-                canvas.drawBitmap(boardSurfaceBitmap,0f,0f,paint);
+                canvas.drawBitmap(boardSurfaceBitmap,0f,0f,boardBitmapPaint);
             }else{
                 drawArenaFloor(canvas);
                 for(Tile tile:tiles)drawTileBase(canvas,tile);
@@ -1199,6 +1209,7 @@ public final class PrimeChessGameView extends LinearLayout {
             boardSurfaceBitmap=null;
             boardSurfaceWidth=boardSurfaceHeight=-1;
             boardSurfaceZoom=-1f;
+            boardSurfaceCacheUnavailable=false;
         }
 
         private void drawTileBase(Canvas canvas,Tile t){
