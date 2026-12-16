@@ -146,13 +146,7 @@ final class PrimeGameUi {
         if (root.isClickable() || root.isLongClickable()) {
             if (android.os.Build.VERSION.SDK_INT >= 21) {
                 Context context = root.getContext();
-                int profile = PrimeGamePerformanceProfile.tier(context);
-                root.setElevation(Math.max(root.getElevation(),
-                        dp(context, profile == PrimeGamePerformanceProfile.LOW ? 1.5f : 2.5f)));
-                // Avoid allocating a StateListAnimator for every puzzle tile on low-end devices.
-                if (profile == PrimeGamePerformanceProfile.LOW) {
-                    root.setStateListAnimator(null);
-                } else {
+                root.setElevation(Math.max(root.getElevation(), dp(context, 2.5f)));
                 StateListAnimator states = new StateListAnimator();
                 ObjectAnimator pressed = ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 7f));
                 pressed.setDuration(105L);
@@ -167,7 +161,6 @@ final class PrimeGameUi {
                 states.addState(new int[]{android.R.attr.state_focused}, focused);
                 states.addState(new int[]{}, idle);
                 root.setStateListAnimator(states);
-                }
             }
         }
         if (root instanceof ViewGroup) {
