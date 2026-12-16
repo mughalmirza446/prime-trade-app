@@ -53,6 +53,7 @@ final class PrimeExpandedGamesView extends LinearLayout {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random random;
     private final BoardView boardView;
+    private PrimeGameViewport.Tracker viewportTracker;
     private final TextView levelValue;
     private final TextView scoreValue;
     private final TextView bestValue;
@@ -141,11 +142,11 @@ final class PrimeExpandedGamesView extends LinearLayout {
 
         boardView = new BoardView(context);
         boardView.setFocusable(true);
-        boardView.setMinimumHeight(PrimeGameUi.dp(context, "tetris".equals(code) ? 410 : 310));
+        boardView.setMinimumHeight(PrimeGameUi.dp(context, "tetris".equals(code) ? 240 : 220));
         boardView.setContentDescription(boardDescription());
         boardView.setBackground(PrimeGameUi.gradient(context, 0xFF102B45, 0xFF07192B, 0xFF3C708E, 18));
         LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1,
-                PrimeGameUi.dp(context, "tetris".equals(code) ? 410 : "memory".equals(code) ? 365 : 335));
+                PrimeGameUi.dp(context, responsiveBoardHeightDp()));
         boardLp.topMargin = PrimeGameUi.dp(context, 10);
         addView(boardView, boardLp);
 
@@ -170,6 +171,23 @@ final class PrimeExpandedGamesView extends LinearLayout {
 
         resetLevel(false);
         updateHud();
+        viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveLayout);
+    }
+
+    private int desiredBoardHeightDp() {
+        return "tetris".equals(gameCode) ? 410 : "memory".equals(gameCode) ? 365 : 335;
+    }
+
+    private int responsiveBoardHeightDp() {
+        return PrimeGameViewport.adaptiveSquareDp(
+                PrimeGameViewport.widthDp(this), PrimeGameViewport.heightDp(this),
+                220, desiredBoardHeightDp(), 390);
+    }
+
+    private void applyResponsiveLayout() {
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) boardView.getLayoutParams();
+        int target = PrimeGameUi.dp(getContext(), responsiveBoardHeightDp());
+        if (params.height != target) { params.height = target; boardView.setLayoutParams(params); }
     }
 
     static int campaignLevelCount() { return MAX_LEVEL; }
