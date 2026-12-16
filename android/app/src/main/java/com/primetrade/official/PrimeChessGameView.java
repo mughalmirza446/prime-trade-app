@@ -633,7 +633,11 @@ public final class PrimeChessGameView extends LinearLayout {
 
         boardView=new BoardView(context);
         boardView.setContentDescription("PRIME TRADE 90-degree top-down chessboard with raised 3D pieces. Tap a piece and then a highlighted square to move. Drag a piece onto a legal square or pinch to resize the board.");
-        LayoutParams boardLp=new LayoutParams(-1,PrimeGameUi.dp(context,430));
+        LayoutParams boardLp=new LayoutParams(-1,PrimeGameUi.dp(context,
+                PrimeGameViewport.adaptiveSquareDp(
+                        context.getResources().getConfiguration().screenWidthDp,
+                        context.getResources().getConfiguration().screenHeightDp,
+                        220,430,400)));
         boardLp.topMargin=PrimeGameUi.dp(context,5);addView(boardView,boardLp);
 
         TextView zoomLabel=PrimeGameUi.text(context,"BOARD SIZE  ·  PINCH OR SLIDE",8,0xFFAED6E5,true);
@@ -647,7 +651,7 @@ public final class PrimeChessGameView extends LinearLayout {
         zoomControl.setThumbTintList(android.content.res.ColorStateList.valueOf(LIGHT_GOLD));
         zoomControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar seekBar,int progress,boolean fromUser){
-                if(fromUser){boardView.zoom=.72f+progress/100f*.95f;boardView.invalidate();}
+                if(fromUser){boardView.zoom=.72f+progress/100f*.95f;boardView.geometryWidth=-1;boardView.invalidate();}
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar){}
             @Override public void onStopTrackingTouch(SeekBar seekBar){}
@@ -865,9 +869,11 @@ public final class PrimeChessGameView extends LinearLayout {
     private void applyResponsiveLayout(){
         int width=PrimeGameViewport.widthDp(this),height=PrimeGameViewport.heightDp(this);
         LayoutParams boardLp=(LayoutParams)boardView.getLayoutParams();
-        boardLp.height=PrimeGameUi.dp(context,PrimeGameViewport.clamp(
-                Math.min(width+90,height-210),320,470));
-        boardView.setLayoutParams(boardLp);
+        int target=PrimeGameViewport.adaptiveSquareDp(width,height,220,430,400);
+        if(boardLp.height!=PrimeGameUi.dp(context,target)){
+            boardLp.height=PrimeGameUi.dp(context,target);
+            boardView.setLayoutParams(boardLp);
+        }
         setPadding(PrimeGameUi.dp(context,6),PrimeGameUi.dp(context,5),
                 PrimeGameUi.dp(context,6),PrimeGameUi.dp(context,10));
     }
@@ -994,6 +1000,9 @@ public final class PrimeChessGameView extends LinearLayout {
         private final float[][] depths=new float[8][8];
         private final ArrayList<Tile> tiles=new ArrayList<>();
         private float pitch=90f,zoom=1f,phase;
+        private int geometryWidth=-1, geometryHeight=-1;
+        private float geometryZoom=-1f, geometryPitch=-1f;
+        private boolean geometryFlipped;
         private float downX,downY;
         private boolean flipped;
         private int downRow=-1,downCol=-1;
@@ -1011,6 +1020,7 @@ public final class PrimeChessGameView extends LinearLayout {
             scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
                 @Override public boolean onScale(ScaleGestureDetector detector){
                     zoom=Math.max(.72f,Math.min(1.67f,zoom*detector.getScaleFactor()));
+                    geometryWidth=-1;
                     zoomControl.setProgress(Math.round((zoom-.72f)/.95f*100f));
                     invalidate();
                     return true;
@@ -1070,7 +1080,7 @@ public final class PrimeChessGameView extends LinearLayout {
             moveProgress=1f;
         }
 
-        void toggleBoardOrientation(){flipped=!flipped;invalidate();}
+        void toggleBoardOrientation(){flipped=!flipped;geometryWidth=-1;invalidate();}
 
         private Point3 project(float x,float y,float z){
             double a=Math.toRadians(BOARD_YAW),p=Math.toRadians(pitch);
@@ -1097,7 +1107,6 @@ public final class PrimeChessGameView extends LinearLayout {
             PrimeArcadeCanvas.glow(canvas,paint,w*.82f,h*.72f,Math.min(w,h)*.22f,0xFFE0B86F,24);
             drawArenaFloor(canvas);
             buildTiles();
-            tiles.sort(Comparator.comparingDouble(t->t.depth));
             for(Tile tile:tiles)drawTile(canvas,tile);
             drawLegalMarkers(canvas);
             drawPieces(canvas);
@@ -1121,6 +1130,14 @@ public final class PrimeChessGameView extends LinearLayout {
         }
 
         private void buildTiles(){
+            int width=getWidth(),height=getHeight();
+            if(width<=0||height<=0)return;
+            if(geometryWidth==width&&geometryHeight==height
+                    &&Float.compare(geometryZoom,zoom)==0
+                    &&Float.compare(geometryPitch,pitch)==0
+                    &&geometryFlipped==flipped)return;
+            geometryWidth=width;geometryHeight=height;
+            geometryZoom=zoom;geometryPitch=pitch;geometryFlipped=flipped;
             tiles.clear();
             for(int r=0;r<8;r++)for(int c=0;c<8;c++){
                 int viewRow=flipped?7-r:r;
@@ -1134,6 +1151,7 @@ public final class PrimeChessGameView extends LinearLayout {
                 depths[r][c]=dep;
                 tiles.add(new Tile(r,c,p1,p2,p3,p4,dep));
             }
+            tiles.sort(Comparator.comparingDouble(t->t.depth));
         }
 
         private void drawTile(Canvas canvas,Tile t){
@@ -1204,15 +1222,14 @@ public final class PrimeChessGameView extends LinearLayout {
         }
 
         private void drawPieces(Canvas canvas){
-            ArrayList<int[]> order=new ArrayList<>();
             boolean animating=moveAnimator!=null&&movingToRow>=0&&movingToCol>=0&&moveProgress<1f;
-            for(int r=0;r<8;r++)for(int c=0;c<8;c++){
+            // Tiles are already depth-sorted when geometry is rebuilt; reuse that order every frame.
+            for(Tile tile:tiles){
+                int r=tile.row,c=tile.col;
                 if(engine.pieceAt(r,c)==0)continue;
                 if(animating&&r==movingToRow&&c==movingToCol)continue;
-                order.add(new int[]{r,c});
+                drawPiece(canvas,engine.pieceAt(r,c),r,c);
             }
-            order.sort(Comparator.comparingDouble(s->depths[s[0]][s[1]]));
-            for(int[] sq:order)drawPiece(canvas,engine.pieceAt(sq[0],sq[1]),sq[0],sq[1]);
             if(animating){
                 PointF from=centers[movingFromRow][movingFromCol];
                 PointF to=centers[movingToRow][movingToCol];
