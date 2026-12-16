@@ -58,25 +58,22 @@ final class PrimeGamePerformanceProfile {
     }
 
     static boolean allowsAmbient(Context context) {
-        return tier(context) != LOW;
+        // Same visible ambient treatment on every device; optimize the renderer, not the artwork.
+        return true;
     }
 
     static long ambientFrameIntervalMs(Context context) {
-        return tier(context) == HIGH ? 33L : 50L;
+        return 33L;
     }
 
     /** Limit redraw work on entry-level phones while preserving responsive piece motion. */
     static long animationFrameIntervalMs(Context context) {
-        int profile = tier(context);
-        if (profile == LOW) return 34L;       // about 29–30 redraws per second
-        if (profile == BALANCED) return 25L;  // about 40 redraws per second
-        return 16L;                           // near 60 redraws per second
+        // One animation cadence across devices. Slower devices may naturally miss a vsync,
+        // but they never receive a slower game rule or a different piece-animation duration.
+        return 16L;
     }
 
     static long moveAnimationDurationMs(Context context, long highQualityDurationMs) {
-        int profile = tier(context);
-        if (profile == LOW) return Math.max(200L, Math.min(240L, highQualityDurationMs));
-        if (profile == BALANCED) return Math.max(260L, Math.min(310L, highQualityDurationMs));
         return highQualityDurationMs;
     }
 }
