@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -136,6 +137,138 @@ final class PrimeArcadeCanvas {
                 Math.min(width, sweep + width * .07f), horizon + 2f, paint);
         paint.setStrokeCap(Paint.Cap.BUTT);
         paint.setStyle(Paint.Style.FILL);
+    }
+
+    /** Real wood / ivory inlay texture clipped to the exact tile silhouette. */
+    static void inlaySurface(Canvas canvas, Paint paint, Path clip, RectF bounds,
+            boolean walnut, float detailScale, float phase) {
+        if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        int save = canvas.save();
+        if (clip != null) canvas.clipPath(clip);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                walnut
+                        ? new int[]{0xFF936443, 0xFF69442D, 0xFF3B261B}
+                        : new int[]{0xFFFFF8E8, 0xFFEAD9B9, 0xFFC8AD82},
+                new float[]{0f, .57f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(bounds, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        float width = Math.max(.55f, detailScale);
+        if (walnut) {
+            // Fine, irregular grain lines follow the long axis of real walnut boards.
+            for (int i = 0; i < 6; i++) {
+                float y = bounds.top + bounds.height() * (i + 1f) / 7f;
+                float wave = (float) Math.sin(phase * 6.28318f + i * 1.41f)
+                        * bounds.height() * .018f;
+                paint.setStrokeWidth(width * (i % 3 == 0 ? 1.3f : .65f));
+                paint.setColor(i % 2 == 0 ? 0x247B4B2B : 0x1DFFE0B0);
+                canvas.drawLine(bounds.left - 1f, y + wave,
+                        bounds.right + 1f, y - wave * .45f, paint);
+            }
+            paint.setStrokeWidth(width * .55f);
+            paint.setColor(0x1B1A0E08);
+            float knotX = bounds.left + bounds.width() * (.28f + .42f * ((phase + .35f) % 1f));
+            float knotY = bounds.top + bounds.height() * .52f;
+            canvas.drawOval(knotX - bounds.width() * .10f, knotY - bounds.height() * .045f,
+                    knotX + bounds.width() * .10f, knotY + bounds.height() * .045f, paint);
+        } else {
+            // Ivory stone receives quiet mineral veins rather than a synthetic glow.
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < 3; i++) {
+                float y = bounds.top + bounds.height() * (.22f + i * .27f);
+                float bend = bounds.width() * (.08f + .02f * i);
+                paint.setStrokeWidth(width * .7f);
+                paint.setColor(0x1D8D7758);
+                canvas.drawLine(bounds.left - 1f, y, bounds.left + bounds.width() * .42f,
+                        y - bend, paint);
+                canvas.drawLine(bounds.left + bounds.width() * .42f, y - bend,
+                        bounds.right + 1f, y + bend * .35f, paint);
+            }
+        }
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.restoreToCount(save);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    /** Carved walnut cabinet face with layered bevels and softly lit grain. */
+    static void woodFrame(Canvas canvas, Paint paint, RectF bounds,
+            float radius, float density, float phase) {
+        if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        int save = canvas.save();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                new int[]{0xFFDAB27D, 0xFF855832, 0xFF3E271A, 0xFF9B6A3F},
+                new float[]{0f, .20f, .72f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(bounds, radius, radius, paint);
+        paint.setShader(null);
+        Path clip = new Path();
+        clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+        canvas.clipPath(clip);
+        paint.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i < 9; i++) {
+            float y = bounds.top + bounds.height() * (i + 1f) / 10f;
+            float w = Math.max(.6f, density * (i % 3 == 0 ? 1.1f : .55f));
+            paint.setStrokeWidth(w);
+            paint.setColor(i % 2 == 0 ? 0x2BFFE2B0 : 0x2830180D);
+            float drift = (float) Math.sin(phase * 6.28318f + i) * radius * .13f;
+            canvas.drawLine(bounds.left - 2f, y + drift,
+                    bounds.right + 2f, y - drift * .5f, paint);
+        }
+        paint.setColor(0x9DF8E4B8);
+        paint.setStrokeWidth(Math.max(1f, density * 1.2f));
+        RectF inner = new RectF(bounds);
+        inner.inset(Math.max(2f, density * 2f), Math.max(2f, density * 2f));
+        canvas.drawRoundRect(inner, Math.max(1f, radius - density * 2f),
+                Math.max(1f, radius - density * 2f), paint);
+        paint.setColor(0x880A0806);
+        paint.setStrokeWidth(Math.max(1f, density * 1.4f));
+        inner.inset(Math.max(2f, density * 2f), Math.max(2f, density * 2f));
+        canvas.drawRoundRect(inner, Math.max(1f, radius - density * 4f),
+                Math.max(1f, radius - density * 4f), paint);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.restoreToCount(save);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    /** Weighty enamel / stone disc with contact shadow, polished rim and specular reflection. */
+    static void polishedDisc(Canvas canvas, Paint paint, float cx, float cy, float radius,
+            int highlight, int mid, int dark, int rim, float density, float phase) {
+        if (radius <= 0f) return;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new RadialGradient(cx, cy + radius * .42f, radius * 1.42f,
+                new int[]{0x99000000, 0x4D000000, 0x00000000},
+                new float[]{0f, .62f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawOval(cx - radius * 1.08f, cy - radius * .38f,
+                cx + radius * 1.08f, cy + radius * 1.12f, paint);
+        paint.setShader(new RadialGradient(cx - radius * .34f, cy - radius * .43f,
+                radius * 1.75f, new int[]{highlight, mid, dark},
+                new float[]{0f, .46f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawCircle(cx, cy, radius, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(.9f, density));
+        paint.setColor(rim);
+        canvas.drawCircle(cx, cy, radius * .965f, paint);
+        paint.setStrokeWidth(Math.max(.6f, density * .55f));
+        paint.setColor(0x66FFFFFF);
+        canvas.drawCircle(cx, cy, radius * .79f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new LinearGradient(cx - radius * .62f, cy - radius * .62f,
+                cx + radius * .15f, cy - radius * .08f,
+                new int[]{0x77FFFFFF, 0x20FFFFFF, 0x00FFFFFF},
+                null, Shader.TileMode.CLAMP));
+        canvas.drawOval(cx - radius * .66f, cy - radius * .72f,
+                cx + radius * .10f, cy - radius * .30f, paint);
+        paint.setShader(null);
+        float sparkle = .5f + .5f * (float) Math.sin(phase * 6.28318f);
+        paint.setColor(alpha(Color.WHITE, 28 + Math.round(sparkle * 50f)));
+        canvas.drawCircle(cx - radius * .36f, cy - radius * .47f,
+                Math.max(.7f, density * .7f), paint);
     }
 
     static void neonFrame(Canvas canvas, Paint paint, RectF bounds, float radius,
