@@ -1064,7 +1064,7 @@ public final class PrimeChessGameView extends LinearLayout {
                     Math.min(Math.min(a.y,b.y),Math.min(c.y,d.y)),
                     Math.max(Math.max(a.x,b.x),Math.max(c.x,d.x)),
                     Math.max(Math.max(a.y,b.y),Math.max(c.y,d.y))),
-                    PrimeGameUi.dp(context,12),0xFF42C5B0,0xFFE6BD75,phase);
+                    PrimeGameUi.dp(context,12),0xFFB47B43,0xFFEAD09A,phase);
         }
 
         private void buildTiles(){
@@ -1092,20 +1092,20 @@ public final class PrimeChessGameView extends LinearLayout {
             boolean selected=t.row==selectedRow&&t.col==selectedCol;
             path.reset();path.moveTo(t.p1.x,t.p1.y);path.lineTo(t.p2.x,t.p2.y);
             path.lineTo(t.p3.x,t.p3.y);path.lineTo(t.p4.x,t.p4.y);path.close();
-            int[] tileColours=light
-                    ?new int[]{0xFFFFF7E7,0xFFE9D8B7,0xFFC5A77A}
-                    :new int[]{0xFF4D8078,0xFF24564F,0xFF0D302F};
-            paint.setShader(new LinearGradient(t.p1.x,t.p1.y,t.p3.x,t.p3.y,
-                    tileColours,new float[]{0f,.58f,1f},Shader.TileMode.CLAMP));
-            canvas.drawPath(path,paint);
-            paint.setShader(null);
-            // Fine bevel and a second inner edge make every square read as a solid inlaid tile.
+            float minX=Math.min(Math.min(t.p1.x,t.p2.x),Math.min(t.p3.x,t.p4.x));
+            float maxX=Math.max(Math.max(t.p1.x,t.p2.x),Math.max(t.p3.x,t.p4.x));
+            float minY=Math.min(Math.min(t.p1.y,t.p2.y),Math.min(t.p3.y,t.p4.y));
+            float maxY=Math.max(Math.max(t.p1.y,t.p2.y),Math.max(t.p3.y,t.p4.y));
+            rect.set(minX,minY,maxX,maxY);
+            PrimeArcadeCanvas.inlaySurface(canvas,paint,path,rect,!light,
+                    PrimeGameUi.dp(context,.65f),phase);
+            // Fine bevels now read as a real wooden/ivory inlaid board rather than neon tiles.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(PrimeGameUi.dp(context,1.05f));
-            paint.setColor(light?0x99FFFFFF:0x665FE0C5);
+            paint.setColor(light?0xA8FFFFFF:0x99D9B27A);
             canvas.drawPath(path,paint);
             paint.setStrokeWidth(PrimeGameUi.dp(context,.65f));
-            paint.setColor(light?0x665C4229:0x775CBAA7);
+            paint.setColor(light?0x665C4229:0x9946291A);
             canvas.drawPath(path,paint);
             paint.setStyle(Paint.Style.FILL);
             if(last){paint.setShader(new RadialGradient(centers[t.row][t.col].x,centers[t.row][t.col].y,
