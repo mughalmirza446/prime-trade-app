@@ -1,6 +1,7 @@
 package com.primetrade.official;
 
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -22,8 +23,12 @@ final class PrimeArcadeCanvas {
         return currentTier == PrimeGamePerformanceProfile.HIGH ? 33 : 50;
     }
 
+    static void configure(Context context) {
+        if (context != null) currentTier = PrimeGamePerformanceProfile.tier(context);
+    }
+
     static ValueAnimator startAmbient(View view) {
-        currentTier = PrimeGamePerformanceProfile.tier(view.getContext());
+        configure(view.getContext());
         if (!PrimeGamePerformanceProfile.allowsAmbient(view.getContext())
                 || PrimeGameUi.reducedMotionEnabled(view.getContext())) return null;
         final long frameIntervalMs = PrimeGamePerformanceProfile.ambientFrameIntervalMs(view.getContext());
@@ -159,6 +164,25 @@ final class PrimeArcadeCanvas {
     static void inlaySurface(Canvas canvas, Paint paint, Path clip, RectF bounds,
             boolean walnut, float detailScale, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        if (currentTier == PrimeGamePerformanceProfile.LOW) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(null);
+            paint.setColor(walnut ? 0xFF69452F : 0xFFE8D7B8);
+            canvas.drawRect(bounds, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.BUTT);
+            paint.setStrokeWidth(Math.max(.55f, detailScale));
+            paint.setColor(walnut ? 0x557A4E30 : 0x558E7958);
+            float y1 = bounds.top + bounds.height() * .34f;
+            float y2 = bounds.top + bounds.height() * .69f;
+            canvas.drawLine(bounds.left + 1f, y1, bounds.right - 1f, y1, paint);
+            canvas.drawLine(bounds.left + 1f, y2, bounds.right - 1f, y2, paint);
+            paint.setStrokeWidth(Math.max(.5f, detailScale * .7f));
+            paint.setColor(walnut ? 0x668F694A : 0x66FFF7E8);
+            canvas.drawRect(bounds, paint);
+            paint.setStyle(Paint.Style.FILL);
+            return;
+        }
         int save = canvas.save();
         if (clip != null) canvas.clipPath(clip);
         paint.setStyle(Paint.Style.FILL);
@@ -214,6 +238,24 @@ final class PrimeArcadeCanvas {
     static void woodFrame(Canvas canvas, Paint paint, RectF bounds,
             float radius, float density, float phase) {
         if (bounds == null || bounds.width() <= 0f || bounds.height() <= 0f) return;
+        if (currentTier == PrimeGamePerformanceProfile.LOW) {
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF68452F);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, density));
+            paint.setColor(0xFFD6B17D);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            float inset = Math.max(2f, density * 2f);
+            paint.setStrokeWidth(Math.max(.7f, density * .65f));
+            paint.setColor(0x887E5738);
+            canvas.drawRoundRect(bounds.left + inset, bounds.top + inset,
+                    bounds.right - inset, bounds.bottom - inset,
+                    Math.max(1f, radius - inset), Math.max(1f, radius - inset), paint);
+            paint.setStyle(Paint.Style.FILL);
+            return;
+        }
         int save = canvas.save();
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
@@ -259,11 +301,10 @@ final class PrimeArcadeCanvas {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(alpha(dark, 145));
             canvas.drawCircle(cx, cy + Math.max(1f, radius * .10f), radius, paint);
-            paint.setShader(new LinearGradient(cx - radius * .45f, cy - radius * .55f,
-                    cx + radius * .55f, cy + radius * .65f,
-                    new int[]{highlight, mid, dark}, null, Shader.TileMode.CLAMP));
+            paint.setColor(mid);
             canvas.drawCircle(cx, cy, radius, paint);
-            paint.setShader(null);
+            paint.setColor(alpha(highlight, 105));
+            canvas.drawCircle(cx - radius * .22f, cy - radius * .28f, radius * .42f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(.9f, density));
             paint.setColor(rim);
@@ -313,10 +354,9 @@ final class PrimeArcadeCanvas {
             paint.setColor(alpha(lower, 205));
             canvas.drawRoundRect(bounds.left, bounds.top + safeDepth, bounds.right,
                     bounds.bottom + safeDepth, radius, radius, paint);
-            paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
-                    new int[]{top, middle, lower}, null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(bounds, radius, radius, paint);
             paint.setShader(null);
+            paint.setColor(middle);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, safeDepth * .22f));
             paint.setColor(rim);
@@ -448,12 +488,12 @@ final class PrimeArcadeCanvas {
             paint.setColor(alpha(PrimeGameUi.blend(color, 0xFF061426, .62f), 255));
             canvas.drawRoundRect(bounds.left, bounds.top + depth, bounds.right,
                     bounds.bottom + depth, radius, radius, paint);
-            paint.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
-                    new int[]{PrimeGameUi.blend(color, Color.WHITE, .36f), color,
-                            PrimeGameUi.blend(color, 0xFF06182A, .42f)},
-                    null, Shader.TileMode.CLAMP));
+            paint.setColor(color);
             canvas.drawRoundRect(bounds, radius, radius, paint);
-            paint.setShader(null);
+            paint.setColor(alpha(PrimeGameUi.blend(color, Color.WHITE, .42f), 190));
+            canvas.drawRoundRect(bounds.left + size * .12f, bounds.top + size * .10f,
+                    bounds.right - size * .12f, bounds.top + size * .19f,
+                    size * .06f, size * .06f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, size * .025f));
             paint.setColor(alpha(Color.WHITE, 180));
