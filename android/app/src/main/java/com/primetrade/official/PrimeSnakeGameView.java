@@ -745,7 +745,7 @@ public final class PrimeSnakeGameView extends LinearLayout {
     static int calculateBoardSizeDp(int widthDp, int heightDp) {
         // heightDp is the actual ScrollView viewport when available, not nominal device resolution.
         // Keep a square playfield while reserving room for the level HUD, status and touch controls.
-        return PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 190, 326, 420);
+        return PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 190, 326, 500);
     }
 
     /** Smaller D-pad keys preserve comfortable touch targets without pushing the board away. */
