@@ -60,6 +60,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private int selectedRow = -1, selectedCol = -1;
     private int lastChatMessageId = 0;
     private long pollIntervalMs = 900L;
+    private PrimeGameViewport.Tracker viewportTracker;
     private long lastLatencyMs = -1L;
     private String chatMatchId = "";
     private final Runnable poll = new Runnable() {
@@ -305,6 +306,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         chatSendButton.setEnabled(false);
         chatInput.setEnabled(false);
         fetchProfile();
+        viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveBoardSize);
     }
 
     private void fetchProfile() {
@@ -620,9 +622,19 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     // LayoutParams heights are physical pixels; convert the screen-width-derived dp size here.
     private int responsiveBoardHeightPx() {
-        float density = getResources().getDisplayMetrics().density;
-        int screenWidthDp = Math.round(getResources().getDisplayMetrics().widthPixels / density);
-        return dp(Math.max(320, Math.min(620, screenWidthDp - 10)));
+        int widthDp = PrimeGameViewport.widthDp(this);
+        int heightDp = PrimeGameViewport.heightDp(this);
+        return dp(PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 320, 620, 360));
+    }
+
+    private void applyResponsiveBoardSize() {
+        if (board == null) return;
+        android.view.ViewGroup.LayoutParams params = board.getLayoutParams();
+        int target = responsiveBoardHeightPx();
+        if (params != null && params.height != target) {
+            params.height = target;
+            board.setLayoutParams(params);
+        }
     }
 
     private void acceptChatMessages(JSONArray items) {
@@ -937,24 +949,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         private void drawChessPiece(Canvas canvas, char piece, float cx, float baseline, float box) {
             float radius = box * .36f;
             float cy = baseline - box * .28f;
-            if (PrimeGamePerformanceProfile.isLowRam(getContext())) {
-                paint.setShader(null);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Character.isUpperCase(piece) ? 0xFFE8D5B3 : 0xFF26384B);
-                canvas.drawOval(cx - radius, cy - radius * .40f, cx + radius, cy + radius * .55f, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(d(1.1f));
-                paint.setColor(Character.isUpperCase(piece) ? 0xFF9B754A : 0xFF8297AA);
-                canvas.drawOval(cx - radius, cy - radius * .40f, cx + radius, cy + radius * .55f, paint);
-                paint.setStyle(Paint.Style.FILL);
-                String lowGlyph = chessGlyph(piece);
-                paint.setTypeface(Typeface.create("serif", Typeface.BOLD));
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTextSize(box * .72f);
-                paint.setColor(Character.isUpperCase(piece) ? 0xFF352719 : 0xFFE8EFF7);
-                canvas.drawText(lowGlyph, cx, baseline, paint);
-                return;
-            }
+            
             paint.setShader(new RadialGradient(cx - radius * .32f, cy - radius * .45f, radius * 1.8f,
                     Character.isUpperCase(piece)
                             ? new int[]{0xFFFFFFFF, 0xFFF1E0BE, 0xFF9C7549}
