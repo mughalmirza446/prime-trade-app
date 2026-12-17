@@ -99,6 +99,7 @@ final class PrimeNativeTournamentHub {
             addTop(note, 6);
             status = text("SYNCED · SERVER-VALIDATED TOURNAMENTS", 9, 0xFF176A59, true);
             addTop(status, 10);
+            root.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
             Button create = actionButton("＋  CREATE TOURNAMENT", true);
             addTop(create, 10);
