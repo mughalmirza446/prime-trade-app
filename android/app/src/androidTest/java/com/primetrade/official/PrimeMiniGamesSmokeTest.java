@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 
+import org.json.JSONObject;
+
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -27,6 +29,15 @@ public final class PrimeMiniGamesSmokeTest {
 
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(launch)) {
             scenario.onActivity(activity -> {
+                NativeWorkspaceView.RemoteAction localFakeRemote = (path, method, body, callback) ->
+                        callback.complete(new JSONObject(), null);
+                PrimeFriendlyArenaView arena = new PrimeFriendlyArenaView(activity, localFakeRemote, () -> { });
+                activity.setContentView(arena);
+                assertNotNull("Android Quick Match control should render",
+                        findByDescription(arena, "Quick Match. Find the fastest available PRIME TRADE opponent for the selected game."));
+                assertNotNull("Android Ranked Match control should render",
+                        findByDescription(arena, "Ranked Match. Find a PRIME TRADE opponent with a closer skill rating."));
+
                 PrimeBlockPuzzleGameView block = new PrimeBlockPuzzleGameView(activity);
                 activity.setContentView(block);
                 View blockBoard = findByDescription(block,
