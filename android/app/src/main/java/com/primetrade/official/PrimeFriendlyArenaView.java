@@ -46,7 +46,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private final TextView status, roomTitle, roomCode, turnInfo, opponentInfo, chatStatus;
     private final EditText joinCode, chatInput;
     private final Spinner gamePicker;
-    private final Button createButton, joinButton, refreshButton, resignButton, cancelButton, shareButton, chatSendButton;
+    private final Button createButton, joinButton, quickMatchButton, rankedMatchButton, refreshButton, resignButton, cancelButton, shareButton, chatSendButton;
+    private android.net.ConnectivityManager connectivityManager;
+    private android.net.ConnectivityManager.NetworkCallback networkCallback;
+    private boolean networkValidated = true;
     private final ArenaBoard board;
     private final LinearLayout heroPanel, pickerPanel, matchPanel, roomActions, chatPanel, chatMessages;
     private final ScrollView chatScroll;
@@ -65,7 +68,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private String chatMatchId = "";
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (destroyed || match == null) return;
+            if (destroyed || match == null || !networkValidated) return;
             if (requestBusy || pollBusy) {
                 handler.postDelayed(this, 300L);
                 return;
@@ -81,16 +84,15 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 if (destroyed) return;
                 if (error == null && data != null && data.optJSONObject("match") != null) {
                     lastLatencyMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - startedAt);
-                    // Keep healthy links near a 500 ms end-to-end refresh cadence.
-                    // The request duration is subtracted so a slow response does not get
-                    // another full fixed delay added after it.
-                    pollIntervalMs = Math.max(160L, 500L - Math.min(340L, lastLatencyMs));
+                    // Keep Android data use predictable on slower handsets while still
+                    // reacting quickly to turns. The poll delay is reduced by request latency.
+                    pollIntervalMs = Math.max(700L, 900L - Math.min(200L, lastLatencyMs));
                     acceptChatMessages(data.optJSONArray("chat_messages"));
                     chatHistoryLoaded = true;
                     acceptMatch(data.optJSONObject("match"));
                 } else if (error != null) {
-                    pollIntervalMs = Math.min(8000L, Math.max(1200L, pollIntervalMs * 2L));
-                    turnInfo.setText("Reconnecting · " + shortText(error, 90));
+                    pollIntervalMs = Math.min(10000L, Math.max(1800L, pollIntervalMs * 2L));
+                    turnInfo.setText("RECONNECTING · " + shortText(error, 90));
                     chatStatus.setText("RECONNECTING · MESSAGES WILL RETRY");
                 }
                 schedulePoll();
@@ -136,6 +138,21 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         LayoutParams pickerLp = new LayoutParams(-1, dp(48));
         pickerLp.topMargin = dp(5);
         pickerPanel.addView(gamePicker, pickerLp);
+
+        LinearLayout quickButtons = new LinearLayout(context);
+        quickButtons.setOrientation(HORIZONTAL);
+        quickButtons.setGravity(Gravity.CENTER);
+        quickMatchButton = button(context, "⚡ QUICK MATCH", true);
+        rankedMatchButton = button(context, "🏆 RANKED MATCH", false);
+        quickMatchButton.setContentDescription("Quick Match. Find the fastest available PRIME TRADE opponent for the selected game.");
+        rankedMatchButton.setContentDescription("Ranked Match. Find a PRIME TRADE opponent with a closer skill rating.");
+        quickButtons.addView(quickMatchButton, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        LinearLayout.LayoutParams rankedLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        rankedLp.leftMargin = dp(8);
+        quickButtons.addView(rankedMatchButton, rankedLp);
+        LayoutParams quickLp = new LayoutParams(-1, -2);
+        quickLp.topMargin = dp(8);
+        pickerPanel.addView(quickButtons, quickLp);
 
         LinearLayout buttons = new LinearLayout(context);
         buttons.setOrientation(HORIZONTAL);
@@ -286,6 +303,8 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
         createButton.setOnClickListener(v -> createRoom());
         joinButton.setOnClickListener(v -> joinRoom());
+        quickMatchButton.setOnClickListener(v -> startMatchmaking("quick"));
+        rankedMatchButton.setOnClickListener(v -> startMatchmaking("ranked"));
         shareButton.setOnClickListener(v -> copyRoomCode());
         cancelButton.setOnClickListener(v -> cancelRoom());
         refreshButton.setOnClickListener(v -> refreshMatch());
@@ -308,6 +327,58 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         chatInput.setEnabled(false);
         fetchProfile();
         viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveBoardSize);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        registerNetworkMonitor();
+    }
+
+    private void registerNetworkMonitor() {
+        if (networkCallback != null) return;
+        Object service = getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (!(service instanceof android.net.ConnectivityManager)) return;
+        connectivityManager = (android.net.ConnectivityManager) service;
+        networkCallback = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onLost(android.net.Network network) {
+                handler.post(() -> {
+                    if (destroyed) return;
+                    networkValidated = false;
+                    stopPolling();
+                    status.setText("INTERNET LOST · Your current room is saved. Reconnecting automatically…");
+                    if (match != null) {
+                        turnInfo.setText("OFFLINE · RECONNECTING");
+                        chatStatus.setText("OFFLINE · MESSAGES WILL RETRY");
+                    }
+                });
+            }
+
+            @Override public void onCapabilitiesChanged(android.net.Network network,
+                    android.net.NetworkCapabilities capabilities) {
+                boolean validated = capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        && capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                handler.post(() -> {
+                    if (destroyed) return;
+                    boolean wasValidated = networkValidated;
+                    networkValidated = validated;
+                    if (validated && !wasValidated) {
+                        pollIntervalMs = 900L;
+                        status.setText("INTERNET RESTORED · Restoring your current room…");
+                        if (match != null) refreshMatch(); else fetchProfile();
+                    } else if (!validated) {
+                        stopPolling();
+                        status.setText("NETWORK FOUND · Waiting for validated internet access…");
+                    }
+                });
+            }
+        };
+        try {
+            connectivityManager.registerDefaultNetworkCallback(networkCallback);
+        } catch (RuntimeException error) {
+            networkCallback = null;
+            connectivityManager = null;
+            // Keep the existing request-and-retry path if the OS does not expose network callbacks.
+        }
     }
 
     private void fetchProfile() {
@@ -339,6 +410,41 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             }
             acceptMatch(data.optJSONObject("match"));
             status.setText("ROOM CREATED · Share the six-character code with your opponent.");
+        });
+    }
+
+    private void startMatchmaking(String mode) {
+        if (requestBusy || match != null) return;
+        if (!networkValidated) {
+            status.setText("Internet is reconnecting. Quick Match will be available when the connection is validated.");
+            return;
+        }
+        JSONObject body = new JSONObject();
+        try {
+            body.put("action", "matchmake");
+            body.put("game_code", selectedGameCode());
+            body.put("mode", "ranked".equals(mode) ? "ranked" : "quick");
+        } catch (Exception ignored) {}
+        requestBusy = true;
+        setLobbyBusy(true);
+        status.setText("ranked".equals(mode)
+                ? "Finding a closer-rated PRIME TRADE opponent…"
+                : "Searching for the fastest available PRIME TRADE opponent…");
+        remote.request(API, "POST", body, (data, error) -> {
+            requestBusy = false;
+            setLobbyBusy(false);
+            if (destroyed) return;
+            if (error != null || data == null || data.optJSONObject("match") == null) {
+                status.setText("Matchmaking could not start · " + shortText(error, 130)
+                        + " · You can retry without losing your account or game progress.");
+                return;
+            }
+            acceptMatch(data.optJSONObject("match"));
+            if (data.optBoolean("matched", false)) {
+                status.setText("OPPONENT FOUND · " + ("ranked".equals(mode) ? "Ranked" : "Quick") + " Match is ready.");
+            } else {
+                status.setText("SEARCH ACTIVE · Keep this screen open. You can cancel the search at any time.");
+            }
         });
     }
 
@@ -422,6 +528,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             board.updateMatch(match);
         }
         boolean waiting = "waiting".equals(match.optString("status", ""));
+        boolean matchmaking = waiting && match.optBoolean("is_matchmaking", false);
         boolean active = "active".equals(match.optString("status", ""));
         boolean completed = "completed".equals(match.optString("status", ""));
         heroPanel.setVisibility(active || completed ? GONE : VISIBLE);
@@ -441,19 +548,24 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         roomTitle.setText(match.optString("game_code", "GAME").toUpperCase(Locale.ROOT)
                 + "  ·  " + match.optString("status", "").toUpperCase(Locale.ROOT));
         roomCode.setText(code);
-        roomCode.setVisibility(waiting ? VISIBLE : GONE);
+        roomCode.setVisibility(waiting && !matchmaking ? VISIBLE : GONE);
         roomActions.setVisibility(waiting ? VISIBLE : GONE);
+        shareButton.setVisibility(waiting && !matchmaking ? VISIBLE : GONE);
+        cancelButton.setText(matchmaking ? "CANCEL SEARCH" : "CANCEL ROOM");
         JSONObject host = match.optJSONObject("host");
         JSONObject guest = match.optJSONObject("guest");
         String hostName = host == null ? "Player 1" : host.optString("display_name", "Player 1");
         String guestName = guest == null ? "Waiting for opponent" : guest.optString("display_name", "Player 2");
         opponentInfo.setText(hostName + "   VS   " + guestName);
         String statusText;
-        if ("waiting".equals(match.optString("status"))) statusText = "WAITING FOR OPPONENT · Share the code above.";
+        if ("waiting".equals(match.optString("status"))) statusText = matchmaking
+                ? "QUICK MATCH SEARCH · Looking for a compatible PRIME TRADE player. Cancel whenever you like."
+                : "WAITING FOR OPPONENT · Share the private room code above.";
         else if ("completed".equals(match.optString("status"))) statusText = match.optString("result", "MATCH COMPLETE");
         else if ("active".equals(match.optString("status"))) statusText = myTurn() ? "YOUR TURN · Make a move on the board." : "OPPONENT'S TURN · Waiting for the other player.";
         else statusText = "ROOM " + match.optString("status", "").toUpperCase(Locale.ROOT);
-        String latency = lastLatencyMs < 0 ? "LINK READY" : "LIVE LINK · " + lastLatencyMs + " ms";
+        String latency = !networkValidated ? "OFFLINE · RECONNECTING"
+                : lastLatencyMs < 0 ? "LINK READY" : "SYNC RTT · " + lastLatencyMs + " ms";
         turnInfo.setText(statusText + "   ·   " + latency);
         turnInfo.setVisibility(VISIBLE);
         status.setText(statusText);
@@ -463,6 +575,8 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         gamePicker.setEnabled(!occupied);
         createButton.setEnabled(!occupied);
         joinButton.setEnabled(!occupied);
+        quickMatchButton.setEnabled(!occupied && networkValidated);
+        rankedMatchButton.setEnabled(!occupied && networkValidated);
         joinCode.setEnabled(!occupied);
         cancelButton.setVisibility(waiting && isHost() ? VISIBLE : GONE);
         cancelButton.setEnabled(waiting && isHost());
@@ -494,9 +608,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     private void schedulePoll() {
         handler.removeCallbacks(poll);
-        if (destroyed || match == null) return;
+        if (destroyed || match == null || !networkValidated) return;
         String state = match.optString("status", "");
-        if ("waiting".equals(state)) handler.postDelayed(poll, Math.max(1200L, pollIntervalMs));
+        if (!networkValidated) return;
+        if ("waiting".equals(state)) handler.postDelayed(poll, Math.max(1800L, pollIntervalMs));
         else if ("active".equals(state)) handler.postDelayed(poll, pollIntervalMs);
     }
 
@@ -774,10 +889,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     }
 
     private void setLobbyBusy(boolean busy) {
-        createButton.setEnabled(!busy);
-        joinButton.setEnabled(!busy);
+        createButton.setEnabled(!busy && match == null);
+        joinButton.setEnabled(!busy && match == null);
+        quickMatchButton.setEnabled(!busy && match == null && networkValidated);
+        rankedMatchButton.setEnabled(!busy && match == null && networkValidated);
         gamePicker.setEnabled(!busy && match == null);
-        joinCode.setEnabled(!busy);
+        joinCode.setEnabled(!busy && match == null);
     }
 
     private static String shortText(String value, int max) {
@@ -837,6 +954,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     @Override protected void onDetachedFromWindow() {
         destroyed = true;
         handler.removeCallbacksAndMessages(null);
+        if (connectivityManager != null && networkCallback != null) {
+            try { connectivityManager.unregisterNetworkCallback(networkCallback); }
+            catch (RuntimeException ignored) {}
+            networkCallback = null;
+            connectivityManager = null;
+        }
         super.onDetachedFromWindow();
     }
 
