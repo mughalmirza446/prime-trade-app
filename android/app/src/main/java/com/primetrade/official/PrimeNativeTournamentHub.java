@@ -108,6 +108,7 @@ final class PrimeNativeTournamentHub {
             cards.setOrientation(LinearLayout.VERTICAL);
             addTop(cards, 10);
             root.addView(text("TOURNAMENT LIST", 10, 0xFF1E5971, true));
+            root.addView(cards, new LinearLayout.LayoutParams(-1, -2));
             JSONArray tournaments = dashboard == null ? null : dashboard.optJSONArray("tournaments");
             if (tournaments == null || tournaments.length() == 0) {
                 TextView empty = text("No tournament has been created yet. Create a cup and invite approved PRIME TRADE Game Zone players.", 11, 0xFF536B7B, false);
