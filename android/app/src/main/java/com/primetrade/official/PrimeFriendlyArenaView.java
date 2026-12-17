@@ -46,7 +46,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private final TextView status, roomTitle, roomCode, turnInfo, opponentInfo, chatStatus;
     private final EditText joinCode, chatInput;
     private final Spinner gamePicker;
-    private final Button createButton, joinButton, quickMatchButton, rankedMatchButton, refreshButton, resignButton, cancelButton, shareButton, chatSendButton;
+    private final Button createButton, joinButton, quickMatchButton, rankedMatchButton, tournamentButton, refreshButton, resignButton, cancelButton, shareButton, chatSendButton;
     private android.net.ConnectivityManager connectivityManager;
     private android.net.ConnectivityManager.NetworkCallback networkCallback;
     private boolean networkValidated = true;
@@ -153,6 +153,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         LayoutParams quickLp = new LayoutParams(-1, -2);
         quickLp.topMargin = dp(8);
         pickerPanel.addView(quickButtons, quickLp);
+
+        tournamentButton = button(context, "🏆  TOURNAMENT HUB", false);
+        tournamentButton.setContentDescription("Open PRIME TRADE Tournament Hub to create tournaments, join events and manage round brackets.");
+        LayoutParams tournamentLp = new LayoutParams(-1, dp(44));
+        tournamentLp.topMargin = dp(8);
+        pickerPanel.addView(tournamentButton, tournamentLp);
 
         LinearLayout buttons = new LinearLayout(context);
         buttons.setOrientation(HORIZONTAL);
@@ -305,6 +311,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         joinButton.setOnClickListener(v -> joinRoom());
         quickMatchButton.setOnClickListener(v -> startMatchmaking("quick"));
         rankedMatchButton.setOnClickListener(v -> startMatchmaking("ranked"));
+        tournamentButton.setOnClickListener(v -> PrimeNativeTournamentHub.open(getContext(), remote));
         shareButton.setOnClickListener(v -> copyRoomCode());
         cancelButton.setOnClickListener(v -> cancelRoom());
         refreshButton.setOnClickListener(v -> refreshMatch());
@@ -344,6 +351,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 handler.post(() -> {
                     if (destroyed) return;
                     networkValidated = false;
+                    quickMatchButton.setEnabled(false);
+                    rankedMatchButton.setEnabled(false);
+                    tournamentButton.setEnabled(false);
                     stopPolling();
                     status.setText("INTERNET LOST · Your current room is saved. Reconnecting automatically…");
                     if (match != null) {
@@ -361,6 +371,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     if (destroyed) return;
                     boolean wasValidated = networkValidated;
                     networkValidated = validated;
+                    quickMatchButton.setEnabled(validated && match == null && !requestBusy);
+                    rankedMatchButton.setEnabled(validated && match == null && !requestBusy);
+                    tournamentButton.setEnabled(validated && !requestBusy);
                     if (validated && !wasValidated) {
                         pollIntervalMs = 900L;
                         status.setText("INTERNET RESTORED · Restoring your current room…");
@@ -577,6 +590,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         joinButton.setEnabled(!occupied);
         quickMatchButton.setEnabled(!occupied && networkValidated);
         rankedMatchButton.setEnabled(!occupied && networkValidated);
+        tournamentButton.setEnabled(!occupied && networkValidated);
         joinCode.setEnabled(!occupied);
         cancelButton.setVisibility(waiting && isHost() ? VISIBLE : GONE);
         cancelButton.setEnabled(waiting && isHost());
@@ -893,6 +907,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         joinButton.setEnabled(!busy && match == null);
         quickMatchButton.setEnabled(!busy && match == null && networkValidated);
         rankedMatchButton.setEnabled(!busy && match == null && networkValidated);
+        tournamentButton.setEnabled(!busy && match == null && networkValidated);
         gamePicker.setEnabled(!busy && match == null);
         joinCode.setEnabled(!busy && match == null);
     }
