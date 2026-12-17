@@ -37,6 +37,8 @@ public final class PrimeMiniGamesSmokeTest {
                         findByDescription(arena, "Quick Match. Find the fastest available PRIME TRADE opponent for the selected game."));
                 assertNotNull("Android Ranked Match control should render",
                         findByDescription(arena, "Ranked Match. Find a PRIME TRADE opponent with a closer skill rating."));
+                assertNotNull("Android Tournament Hub control should render",
+                        findByDescription(arena, "Open PRIME TRADE Tournament Hub to create tournaments, join events and manage round brackets."));
 
                 PrimeBlockPuzzleGameView block = new PrimeBlockPuzzleGameView(activity);
                 activity.setContentView(block);
