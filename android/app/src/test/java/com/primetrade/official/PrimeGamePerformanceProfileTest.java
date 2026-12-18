@@ -22,6 +22,21 @@ public final class PrimeGamePerformanceProfileTest {
     }
 
     @Test
+    public void usesAdaptiveAmbientRefreshBudgets() {
+        assertEquals(66L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.LOW));
+        assertEquals(40L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.BALANCED));
+        assertEquals(33L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.HIGH));
+    }
+
+    @Test
+    public void detectsLowRamFlagAndLargePremiumDevices() {
+        assertEquals(PrimeGamePerformanceProfile.LOW,
+                PrimeGamePerformanceProfile.tierFor(8L * GIB, true, 512L * MIB));
+        assertEquals(PrimeGamePerformanceProfile.HIGH,
+                PrimeGamePerformanceProfile.tierFor(6L * GIB, false, 512L * MIB));
+    }
+
+    @Test
     public void keepsMoveAnimationResponsiveAcrossDeviceTiers() {
         long[] ram = {GIB, 2L * GIB, 4L * GIB, 8L * GIB};
         for (long bytes : ram) {
@@ -30,7 +45,7 @@ public final class PrimeGamePerformanceProfileTest {
             assertTrue(PrimeGamePerformanceProfile.allowsAmbient(null));
             long expectedAmbient = tier == PrimeGamePerformanceProfile.LOW ? 66L
                     : tier == PrimeGamePerformanceProfile.BALANCED ? 40L : 33L;
-            assertEquals(expectedAmbient, PrimeGamePerformanceProfile.ambientFrameIntervalMs(null));
+            assertEquals(expectedAmbient, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(tier));
             assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMs(null));
             assertEquals(390L, PrimeGamePerformanceProfile.moveAnimationDurationMs(null, 390L));
         }
