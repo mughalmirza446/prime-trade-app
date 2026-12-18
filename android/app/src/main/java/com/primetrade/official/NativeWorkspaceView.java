@@ -696,6 +696,8 @@ public class NativeWorkspaceView extends LinearLayout {
             case "invoices": return "cash_memos";
             case "settings": return "settings";
             case "game": return "game";
+            case "game_store": return "game";
+            case "game_tournaments": return "game";
             case "customers": return "customers";
             case "products": return "products";
             case "payments": return "payments";
