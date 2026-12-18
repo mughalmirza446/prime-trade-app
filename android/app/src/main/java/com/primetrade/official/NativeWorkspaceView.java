@@ -596,6 +596,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_online": renderGameOnline(); break;
                 case "game_store": renderGameStore(); break;
                 case "game_tournaments": renderNativeTournamentCenter(); break;
+                case "game_analytics": renderNativeGameAnalytics(); break;
                 case "game_training": renderNexusTrainingCircuit(); break;
                 case "game_files": renderGameFiles(); break;
                 case "game_settings": renderGameSettings(); break;
@@ -699,6 +700,7 @@ public class NativeWorkspaceView extends LinearLayout {
             case "game": return "game";
             case "game_store": return "game";
             case "game_tournaments": return "game";
+            case "game_analytics": return "game";
             case "game_training": return "game";
             case "customers": return "customers";
             case "products": return "products";
@@ -1835,13 +1837,9 @@ public class NativeWorkspaceView extends LinearLayout {
             int remainingItems=Math.max(0,limits.optInt("remaining_monthly_items",monthlyItems));
             cardTitle("YOUR GAME CREDITS WALLET");
             addListRow("Available Game Credits",String.format(Locale.ROOT,"%d CR",balance),"NO CASH VALUE · NO CASHOUT");
-            addListRow("Active Game Zone membership",membership.optString("name","Arcade"),"OPTIONAL PLAYER TIER");
+            addListRow("Membership services","Temporarily paused. Existing records are preserved.","NEW REQUESTS CLOSED");
             addListRow("Monthly Store allowance",String.format(Locale.ROOT,"%d / %d credits remaining",remainingCredits,cap),"MONTHLY SPEND LIMIT");
-            addListRow("Monthly item limit",String.format(Locale.ROOT,"%d / %d item slots remaining",remainingItems,monthlyItems),"ITEM COLLECTION LIMIT");
-            Button membershipButton=actionButton("View Game Zone Memberships");
-            membershipButton.setOnClickListener(v->openNativeGameMembershipPicker());
-            LinearLayout.LayoutParams membershipLp=new LinearLayout.LayoutParams(-1,dp(46));
-            membershipLp.topMargin=dp(5);membershipLp.bottomMargin=dp(9);body.addView(membershipButton,membershipLp);
+            addListRow("Monthly item limit",String.format(Locale.ROOT,"%d / %d item slots remaining",remainingItems,monthlyItems),"COLLECTION LIMIT");
             cardTitle("SELECT A GAME · OPEN ITS STORE");
             JSONArray items=data.optJSONArray("items"),owned=data.optJSONArray("owned_items");
             if(items==null)items=new JSONArray();if(owned==null)owned=new JSONArray();
@@ -1874,7 +1872,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 @Override public void onNothingSelected(AdapterView<?> parent){}
             });
             TextView note=new TextView(activity);
-            note.setText("Store items are cosmetic only. They do not increase game strength, alter match rules or affect tournament outcomes. Purchases use earned Game Credits only; online payments and cash withdrawals are not enabled.");
+            note.setText("Membership plans are temporarily paused. Store items remain available through earned Game Credits. Equipment, themes, frames and victory effects are cosmetic only and never change game strength, match rules or tournament outcomes. Online payments and cash withdrawals are not enabled.");
             note.setTextColor(0xFF637785);note.setTextSize(9);note.setLineSpacing(dp(2),1f);
             LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
             noteLp.topMargin=dp(12);body.addView(note,noteLp);
@@ -2201,7 +2199,8 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameUtilityCard("Online Friendly Arena","Play live chess, checkers, Connect Four and Tic-Tac-Toe with another approved PRIME TRADE player.","game_online","game");
         addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
         addGameUtilityCard("Game App Settings","Game controls, app lock and app updates only.","game_settings","settings");
-        addGameUtilityCard("Game Store & Membership","Game Credits, 15 game collections, monthly limits and optional player memberships.","game_store","store");
+        addGameUtilityCard("Game Store & Collection","Game Credits and cosmetic equipment for every game. Membership plans are temporarily paused.","game_store","store");
+        addGameUtilityCard("Game Analytics & Records","Live charts for completed rounds, verified wins, reward points and personal bests.","game_analytics","chart");
         addGameUtilityCard("Tournament Center","Create events, invite players, lock registration, check in and run seeded brackets.","game_tournaments","trophy");
 
         LinearLayout footer = new LinearLayout(activity);
@@ -2221,6 +2220,75 @@ public class NativeWorkspaceView extends LinearLayout {
         footerLp.topMargin = dp(2);
         body.addView(footer, footerLp);
         addGameAdsPrivacyOption();
+    }
+
+    private void renderNativeGameAnalytics(){
+        heading("GAME ZONE ANALYTICS","Calculated from your saved PRIME TRADE game records. Charts update after verified game activity syncs.");
+        if(!androidOnline()||remoteAction==null){
+            empty("Connect to PRIME TRADE Official to load your latest verified Game Zone statistics. Offline personal-best records remain on this device.");
+            Button back=primaryButton("←  RETURN TO GAME ZONE");back.setOnClickListener(v->render("game"));body.addView(back,new LinearLayout.LayoutParams(-1,dp(48)));return;
+        }
+        LinearLayout loading=new LinearLayout(activity);loading.setOrientation(VERTICAL);loading.setPadding(dp(12),dp(16),dp(12),dp(16));
+        TextView wait=new TextView(activity);wait.setText("Calculating your saved Game Zone statistics…");wait.setTextColor(0xFF607887);wait.setTextSize(10);loading.addView(wait);body.addView(loading,new LinearLayout.LayoutParams(-1,-2));
+        remoteAction.request("/api/game-zone-progress","GET",null,(data,error)->activity.runOnUiThread(()->{
+            if(!"game_analytics".equals(section))return;
+            body.removeView(loading);
+            if(error!=null&&!error.trim().isEmpty()||data==null){empty(error==null?"Game analytics are temporarily unavailable.":error);return;}
+            JSONObject totals=data.optJSONObject("totals");if(totals==null)totals=new JSONObject();
+            metricGrid(new String[][]{
+                {"Rounds completed",String.valueOf(totals.optInt("games_completed",0))},
+                {"Verified wins",String.valueOf(totals.optInt("games_won",0))},
+                {"Games started",String.valueOf(totals.optInt("games_started",0))},
+                {"Reward points",String.valueOf(totals.optLong("reward_points",0))},
+                {"Personal best",String.valueOf(totals.optLong("best_score",0))}
+            });
+            JSONArray stats=data.optJSONArray("stats");if(stats==null)stats=new JSONArray();
+            ArrayList<JSONObject> rows=new ArrayList<>();
+            for(int i=0;i<stats.length();i++){JSONObject item=stats.optJSONObject(i);if(item!=null)rows.add(item);}
+            rows.sort((a,b)->Integer.compare(b.optInt("games_completed",0),a.optInt("games_completed",0)));
+            cardTitle("VERIFIED COMPLETIONS BY GAME");
+            int maxCompleted=1;for(JSONObject item:rows)maxCompleted=Math.max(maxCompleted,item.optInt("games_completed",0));
+            int count=0;
+            for(JSONObject item:rows){
+                int value=Math.max(0,item.optInt("games_completed",0));
+                if(value<=0)continue;
+                addNativeGameAnalyticsBar(item.optString("game_title",gameStoreGameName(item.optString("game_code",""))),value,maxCompleted,0xFF2B9B91);
+                count++;
+            }
+            if(count==0)empty("No verified completed game rounds are recorded for this account yet. These bars will appear after the first saved result.");
+            cardTitle("PERSONAL BEST BY GAME");
+            ArrayList<JSONObject> bestRows=new ArrayList<>(rows);
+            bestRows.sort((a,b)->Long.compare(b.optLong("best_score",0),a.optLong("best_score",0)));
+            int maxBest=1;for(JSONObject item:bestRows)maxBest=(int)Math.min(Integer.MAX_VALUE,Math.max(maxBest,item.optLong("best_score",0)));
+            int bestCount=0;
+            for(JSONObject item:bestRows){
+                long value=Math.max(0,item.optLong("best_score",0));if(value<=0)continue;
+                addNativeGameAnalyticsBar(item.optString("game_title",gameStoreGameName(item.optString("game_code",""))),value,maxBest,0xFFC49A59);bestCount++;
+            }
+            if(bestCount==0)empty("No personal-best scores are recorded yet.");
+            TextView note=new TextView(activity);
+            note.setText("REAL DATA ONLY  ·  Lifetime statistics from the signed-in player's saved Game Zone records. Practice paths never add wins, XP, points or scores.");
+            note.setTextColor(0xFF748995);note.setTextSize(8);note.setLineSpacing(dp(2),1f);note.setPadding(dp(5),dp(10),dp(5),dp(8));body.addView(note);
+            Button back=primaryButton("←  RETURN TO GAME ZONE");back.setOnClickListener(v->render("game"));LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(48));backLp.topMargin=dp(7);body.addView(back,backLp);
+        }));
+    }
+
+    private void addNativeGameAnalyticsBar(String label,long value,long maximum,int accent){
+        LinearLayout row=new LinearLayout(activity);row.setOrientation(HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(9),dp(7),dp(9),dp(7));
+        row.setBackground(outlined(0xFFF9FBFB,12,0xFFDDE7E9));
+        TextView title=new TextView(activity);title.setText(label);title.setTextColor(0xFF2D4655);title.setTextSize(9);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(title,new LinearLayout.LayoutParams(dp(112),-2));
+        ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setMax((int)Math.min(Integer.MAX_VALUE,Math.max(1,maximum)));
+        bar.setProgress((int)Math.min(Integer.MAX_VALUE,Math.max(0,value)));
+        if(android.os.Build.VERSION.SDK_INT>=21){
+            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE5ECEB));
+        }
+        LinearLayout.LayoutParams barLp=new LinearLayout.LayoutParams(0,dp(12),1f);barLp.leftMargin=dp(7);barLp.rightMargin=dp(8);row.addView(bar,barLp);
+        TextView number=new TextView(activity);number.setText(String.format(Locale.ROOT,"%,d",value));number.setTextColor(NAVY);number.setTextSize(9);number.setTypeface(Typeface.DEFAULT,Typeface.BOLD);number.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        row.addView(number,new LinearLayout.LayoutParams(dp(55),-2));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);body.addView(row,lp);
     }
 
     private void renderNexusTrainingCircuit() {
@@ -2289,7 +2357,7 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x44FFFFFF),utilityFace,null));
         card.setElevation(dp(4));card.setClipToOutline(true);
-        TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"game".equals(icon)?"♟":"⚙");
+        TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"game".equals(icon)?"♟":"chart".equals(icon)?"▥":"⚙");
         emblem.setTextSize(21);emblem.setTextColor(0xFF3B2B1B);emblem.setGravity(Gravity.CENTER);
         emblem.setBackground(gradient(0xFFFFF0C9,0xFFC89452,11,0xFFFFEBC1));
         emblem.setElevation(dp(3));card.addView(emblem,new LinearLayout.LayoutParams(dp(44),dp(44)));
