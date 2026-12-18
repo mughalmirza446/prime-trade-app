@@ -595,6 +595,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_notifications": renderGameNotifications(); break;
                 case "game_online": renderGameOnline(); break;
                 case "game_store": renderGameStore(); break;
+                case "game_tournaments": renderNativeTournamentCenter(); break;
                 case "game_files": renderGameFiles(); break;
                 case "game_settings": renderGameSettings(); break;
                 case "game_snake": renderPrimeSnake(); break;
@@ -1996,6 +1997,165 @@ public class NativeWorkspaceView extends LinearLayout {
         }));
     }
 
+
+    private void renderNativeTournamentCenter(){
+        heading("NEXUS TOURNAMENT CENTER","A verified tournament workflow: create registration, invite players, lock the roster, check in, start the seeded bracket and confirm each result.");
+        if(!androidOnline()||remoteAction==null){
+            empty("Connect to PRIME TRADE Official to create or join a tournament. Your local single-player games remain available offline.");
+            Button back=primaryButton("←  Return to Game Zone");back.setOnClickListener(v->render("game"));body.addView(back,new LinearLayout.LayoutParams(-1,dp(48)));return;
+        }
+        LinearLayout controls=new LinearLayout(activity);controls.setOrientation(HORIZONTAL);controls.setGravity(Gravity.CENTER_VERTICAL);
+        Button create=primaryButton("＋  CREATE TOURNAMENT");
+        Button join=actionButton("JOIN BY CODE");
+        LinearLayout.LayoutParams half=new LinearLayout.LayoutParams(0,dp(46),1);half.rightMargin=dp(5);
+        controls.addView(create,half);LinearLayout.LayoutParams half2=new LinearLayout.LayoutParams(0,dp(46),1);half2.leftMargin=dp(5);controls.addView(join,half2);
+        body.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+        Button refresh=actionButton("↻  Refresh tournament list");
+        LinearLayout.LayoutParams refreshLp=new LinearLayout.LayoutParams(-1,dp(42));refreshLp.topMargin=dp(8);body.addView(refresh,refreshLp);
+        LinearLayout host=new LinearLayout(activity);host.setOrientation(VERTICAL);LinearLayout.LayoutParams hostLp=new LinearLayout.LayoutParams(-1,-2);hostLp.topMargin=dp(12);body.addView(host,hostLp);
+        create.setOnClickListener(v->showNativeTournamentCreateDialog());
+        join.setOnClickListener(v->showNativeTournamentJoinDialog());
+        refresh.setOnClickListener(v->loadNativeTournamentCenter(host));
+        loadNativeTournamentCenter(host);
+        Button back=primaryButton("←  Return to Game Zone");back.setOnClickListener(v->render("game"));LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(48));backLp.topMargin=dp(13);body.addView(back,backLp);
+    }
+
+    private void loadNativeTournamentCenter(LinearLayout host){
+        if(host==null||remoteAction==null)return;
+        host.removeAllViews();
+        TextView loading=new TextView(activity);loading.setText("Loading tournament registration and live brackets…");loading.setTextColor(0xFF718592);loading.setTextSize(10);loading.setGravity(Gravity.CENTER);loading.setPadding(dp(10),dp(18),dp(10),dp(18));host.addView(loading);
+        remoteAction.request("/api/game-zone-hub","GET",null,(data,error)->activity.runOnUiThread(()->{
+            if(!"game_tournaments".equals(section))return;
+            host.removeAllViews();
+            if(error!=null&&!error.trim().isEmpty()||data==null){
+                TextView fail=new TextView(activity);fail.setText(error==null?"Tournament service returned no data.":error);fail.setTextColor(0xFFB04E43);fail.setTextSize(10);host.addView(fail);
+                Button retry=actionButton("Retry");retry.setOnClickListener(v->loadNativeTournamentCenter(host));host.addView(retry);return;
+            }
+            JSONArray tournaments=data.optJSONArray("tournaments");if(tournaments==null)tournaments=new JSONArray();
+            JSONObject player=data.optJSONObject("player");if(player==null)player=new JSONObject();
+            addNativeTournamentSummary(host,tournaments);
+            if(tournaments.length()==0){
+                TextView none=new TextView(activity);none.setText("No tournaments have been created in this Game Zone yet. Create the first event and share its invite code.");none.setTextColor(0xFF6F8290);none.setTextSize(10);none.setGravity(Gravity.CENTER);none.setPadding(dp(12),dp(20),dp(12),dp(20));host.addView(none);
+            }else{
+                for(int i=0;i<tournaments.length();i++){JSONObject event=tournaments.optJSONObject(i);if(event!=null)addNativeTournamentCard(host,event,player);}
+            }
+        }));
+    }
+
+    private void addNativeTournamentSummary(LinearLayout host,JSONArray events){
+        int open=0,check=0,live=0,done=0;
+        for(int i=0;i<events.length();i++){JSONObject t=events.optJSONObject(i);if(t==null)continue;switch(t.optString("status","")){case "open":open++;break;case "check_in":check++;break;case "live":live++;break;case "completed":done++;break;}}
+        TextView summary=new TextView(activity);summary.setText("REGISTRATION  "+open+"     CHECK-IN  "+check+"     LIVE  "+live+"     COMPLETED  "+done);summary.setTextColor(0xFF9B743C);summary.setTextSize(8);summary.setTypeface(Typeface.DEFAULT,Typeface.BOLD);summary.setGravity(Gravity.CENTER);summary.setPadding(dp(8),dp(11),dp(8),dp(11));summary.setBackground(outlined(0xFFFFFAEF,12,0xFFE2D2B3));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);host.addView(summary,lp);
+    }
+
+    private void addNativeTournamentCard(LinearLayout host,JSONObject tournament,JSONObject player){
+        String id=tournament.optString("id",""),code=tournament.optString("code",""),title=tournament.optString("title","PRIME TRADE Tournament"),status=tournament.optString("status","open"),game=tournament.optString("game_code","chess"),myId=player.optString("user_id",currentStaffProfile().optString("user_id",""));
+        JSONArray participants=tournament.optJSONArray("participants");if(participants==null)participants=new JSONArray();
+        boolean joined=false,checkedIn=false,organizer=tournament.optString("organizer_user_id","").equals(myId),manager=organizer||isOwner();
+        int checked=0;for(int i=0;i<participants.length();i++){JSONObject p=participants.optJSONObject(i);if(p==null)continue;if(p.optBoolean("checked_in",false))checked++;if(p.optString("user_id","").equals(myId)){joined=true;checkedIn=p.optBoolean("checked_in",false);}}
+        LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);card.setPadding(dp(13),dp(12),dp(13),dp(12));card.setBackground(gradient(0xFF13384F,0xFF08283A,15,0x66D7B875));card.setElevation(dp(3));
+        TextView name=new TextView(activity);name.setText(title);name.setTextColor(Color.WHITE);name.setTextSize(13);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(name);
+        String gameName=gameStoreGameName(game);
+        String scheduled=tournament.optString("scheduled_at","");
+        String time=scheduled.isEmpty()?"Start when ready":"Scheduled · "+scheduled;
+        TextView detail=new TextView(activity);detail.setText(gameName+"  ·  "+status.replace("_"," ").toUpperCase(Locale.ROOT)+"\nInvite code: "+code+"\n"+participants.length()+"/"+tournament.optInt("max_players",8)+" registered  ·  "+checked+" checked in\n"+time);detail.setTextColor(0xFFD6E4EA);detail.setTextSize(9);detail.setLineSpacing(dp(2),1f);LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-1,-2);dlp.topMargin=dp(6);card.addView(detail,dlp);
+        TextView roster=new TextView(activity);StringBuilder rosterText=new StringBuilder("PLAYER ROSTER\n");
+        for(int i=0;i<participants.length();i++){JSONObject p=participants.optJSONObject(i);if(p==null)continue;rosterText.append("• ").append(p.optString("display_name","Player")).append("  ·  ").append(p.optBoolean("checked_in",false)?"CHECKED IN":p.optString("status","REGISTERED").replace("_"," ").toUpperCase(Locale.ROOT)).append("\n");}
+        roster.setText(rosterText.toString());roster.setTextColor(0xFFBBD0D9);roster.setTextSize(8.5f);LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);rlp.topMargin=dp(8);card.addView(roster,rlp);
+        if(manager&&(status.equals("open")||status.equals("check_in"))){
+            for(int i=0;i<participants.length();i++){
+                JSONObject p=participants.optJSONObject(i);if(p==null||p.optString("user_id","").equals(tournament.optString("organizer_user_id","")))continue;
+                String target=p.optString("user_id","");
+                Button remove=actionButton("Remove "+p.optString("display_name","player"));
+                remove.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_remove_player");req.put("id",id);req.put("user_id",target);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Player removed from the roster.");});
+                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(37));rp.topMargin=dp(4);card.addView(remove,rp);
+            }
+        }
+        if(status.equals("open")&&!joined){
+            Button join=primaryButton("JOIN EVENT");join.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_join");req.put("code",code);}catch(JSONException ignored){}submitNativeTournamentAction(req,"You joined the tournament.");});addNativeTournamentButton(card,join);
+        }
+        if(status.equals("check_in")&&joined&&!checkedIn){
+            Button check=primaryButton("✓  CHECK IN");check.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_checkin");req.put("id",id);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Your tournament check-in is confirmed.");});addNativeTournamentButton(card,check);
+        }else if(status.equals("check_in")&&joined){
+            TextView ready=new TextView(activity);ready.setText("✓  YOU ARE CHECKED IN");ready.setTextColor(0xFF86E0B9);ready.setTextSize(8);ready.setTypeface(Typeface.DEFAULT,Typeface.BOLD);ready.setGravity(Gravity.CENTER);ready.setPadding(dp(8),dp(9),dp(8),dp(9));card.addView(ready);
+        }
+        if(manager&&status.equals("open")&&participants.length()>=2){
+            Button lock=primaryButton("LOCK REGISTRATION · OPEN CHECK-IN");lock.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_lock_registration");req.put("id",id);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Registration locked. Players can check in.");});addNativeTournamentButton(card,lock);
+        }
+        if(manager&&status.equals("check_in")&&checked>=2){
+            Button start=primaryButton("🏁  START SEEDED TOURNAMENT");start.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_start");req.put("id",id);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Tournament started. The seeded bracket is live.");});addNativeTournamentButton(card,start);
+        }
+        if(manager&&(status.equals("open")||status.equals("check_in"))){
+            Button cancel=actionButton("CANCEL TOURNAMENT");cancel.setOnClickListener(v->new AlertDialog.Builder(activity).setTitle("Cancel tournament?").setMessage("Registration and check-in will close. No entry fee or prize money is involved.").setNegativeButton("Keep event",null).setPositiveButton("Cancel event",(dialog,which)->{JSONObject req=new JSONObject();try{req.put("action","tournament_cancel");req.put("id",id);req.put("reason","Cancelled by organizer from Android");}catch(JSONException ignored){}submitNativeTournamentAction(req,"Tournament cancelled.");}).show());addNativeTournamentButton(card,cancel);
+        }
+        if(status.equals("live"))renderNativeTournamentBracket(card,tournament,manager);
+        if(status.equals("completed")){TextView champion=new TextView(activity);champion.setText("🏆  CHAMPION  ·  "+tournament.optString("winner_name","Winner"));champion.setTextColor(0xFFFFD58C);champion.setTextSize(10);champion.setTypeface(Typeface.DEFAULT,Typeface.BOLD);champion.setPadding(0,dp(9),0,0);card.addView(champion);}
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);host.addView(card,lp);
+    }
+
+    private void renderNativeTournamentBracket(LinearLayout card,JSONObject tournament,boolean manager){
+        JSONArray rounds=tournament.optJSONArray("bracket");if(rounds==null)return;
+        TextView title=new TextView(activity);title.setText("LIVE SEEDED BRACKET");title.setTextColor(0xFFFFD88E);title.setTextSize(9);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);tlp.topMargin=dp(12);card.addView(title,tlp);
+        for(int r=0;r<rounds.length();r++){
+            JSONObject round=rounds.optJSONObject(r);if(round==null)continue;JSONArray pairs=round.optJSONArray("pairs");if(pairs==null)continue;
+            TextView heading=new TextView(activity);heading.setText(round.optString("title","Round "+(r+1)));heading.setTextColor(Color.WHITE);heading.setTextSize(9);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(-1,-2);hlp.topMargin=dp(8);card.addView(heading,hlp);
+            for(int p=0;p<pairs.length();p++){
+                JSONObject pair=pairs.optJSONObject(p);if(pair==null)continue;JSONObject a=pair.optJSONObject("player_a"),b=pair.optJSONObject("player_b");
+                String aName=a==null?"TBD":a.optString("display_name","Player"),bName=b==null?"BYE":b.optString("display_name","Player");
+                TextView line=new TextView(activity);line.setText(aName+"   VS   "+bName+"   ·   "+pair.optString("status","pending").toUpperCase(Locale.ROOT));line.setTextColor(0xFFD9E6EB);line.setTextSize(8.5f);line.setPadding(0,dp(4),0,dp(4));card.addView(line);
+                if(manager&&"pending".equals(pair.optString("status",""))&&a!=null&&b!=null){
+                    String pairId=pair.optString("pair_id",""),roundNo=String.valueOf(round.optInt("round",r+1));
+                    Button confirm=actionButton("CONFIRM MATCH WINNER · "+aName+" / "+bName);
+                    confirm.setOnClickListener(v->showNativeTournamentWinnerDialog(tournament.optString("id",""),pairId,Integer.parseInt(roundNo),a,b));
+                    addNativeTournamentButton(card,confirm);
+                }
+            }
+        }
+    }
+
+    private void showNativeTournamentWinnerDialog(String tournamentId,String pairId,int round,JSONObject a,JSONObject b){
+        String[] names={a.optString("display_name","Player 1"),b.optString("display_name","Player 2")};
+        new AlertDialog.Builder(activity).setTitle("Confirm verified match winner").setItems(names,(dialog,which)->{
+            JSONObject req=new JSONObject();try{req.put("action","tournament_pair_result");req.put("id",tournamentId);req.put("pair_id",pairId);req.put("round",round);req.put("winner_user_id",which==0?a.optString("user_id",""):b.optString("user_id",""));}catch(JSONException ignored){}
+            submitNativeTournamentAction(req,"Match result confirmed. Tournament bracket refreshed.");
+        }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void addNativeTournamentButton(LinearLayout host,Button button){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));lp.topMargin=dp(7);host.addView(button,lp);
+    }
+
+    private void submitNativeTournamentAction(JSONObject request,String successMessage){
+        if(remoteAction==null||!androidOnline()){Toast.makeText(activity,"Connect to PRIME TRADE Official to update this tournament.",Toast.LENGTH_LONG).show();return;}
+        remoteAction.request("/api/game-zone-hub","POST",request,(data,error)->activity.runOnUiThread(()->{
+            if(error!=null&&!error.trim().isEmpty()||data==null){Toast.makeText(activity,error==null?"Tournament request failed.":error,Toast.LENGTH_LONG).show();return;}
+            Toast.makeText(activity,data.optString("message",successMessage),Toast.LENGTH_LONG).show();render("game_tournaments");
+        }));
+    }
+
+    private void showNativeTournamentCreateDialog(){
+        LinearLayout form=new LinearLayout(activity);form.setOrientation(VERTICAL);form.setPadding(dp(8),dp(6),dp(8),dp(2));
+        EditText title=new EditText(activity);title.setSingleLine(true);title.setHint("Tournament title");title.setTextSize(12);form.addView(title);
+        Spinner game=new Spinner(activity);String[] gameNames={"Chess Pro","Checkers Pro","Connect Four","Tic-Tac-Toe Arena"};
+        ArrayAdapter<String> gameAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,gameNames);gameAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);game.setAdapter(gameAdapter);LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(-1,dp(45));glp.topMargin=dp(8);form.addView(game,glp);
+        Spinner size=new Spinner(activity);String[] caps={"4 players","8 players","16 players","32 players"};ArrayAdapter<String> sizeAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,caps);sizeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);size.setAdapter(sizeAdapter);size.setSelection(1);LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,dp(45));slp.topMargin=dp(6);form.addView(size,slp);
+        new AlertDialog.Builder(activity).setTitle("CREATE PRIME TRADE TOURNAMENT").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Create registration",(dialog,which)->{
+            if(title.getText().toString().trim().length()<3){Toast.makeText(activity,"Tournament title needs at least 3 characters.",Toast.LENGTH_LONG).show();return;}
+            String[] codes={"chess","checkers","connect","tictactoe"};int[] players={4,8,16,32};JSONObject req=new JSONObject();
+            try{req.put("action","tournament_create");req.put("title",title.getText().toString().trim());req.put("game_code",codes[Math.max(0,game.getSelectedItemPosition())]);req.put("max_players",players[Math.max(0,Math.min(players.length-1,size.getSelectedItemPosition()))]);}
+            catch(JSONException ignored){}
+            submitNativeTournamentAction(req,"Tournament created.");
+        }).show();
+    }
+
+    private void showNativeTournamentJoinDialog(){
+        EditText code=new EditText(activity);code.setSingleLine(true);code.setHint("Enter invite code · TXXXXXXXX");code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        new AlertDialog.Builder(activity).setTitle("JOIN TOURNAMENT").setView(code).setNegativeButton("Cancel",null).setPositiveButton("Join",(dialog,which)->{
+            JSONObject req=new JSONObject();try{req.put("action","tournament_join");req.put("code",code.getText().toString().trim().toUpperCase(Locale.ROOT));}catch(JSONException ignored){}
+            submitNativeTournamentAction(req,"You joined the tournament.");
+        }).show();
+    }
+
     private void renderGameZone() {
         heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with fifteen games, personal-best records and a dedicated player centre.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
@@ -2037,6 +2197,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
         addGameUtilityCard("Game App Settings","Game controls, app lock and app updates only.","game_settings","settings");
         addGameUtilityCard("Game Store & Membership","Game Credits, 15 game collections, monthly limits and optional player memberships.","game_store","store");
+        addGameUtilityCard("Tournament Center","Create events, invite players, lock registration, check in and run seeded brackets.","game_tournaments","trophy");
 
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(VERTICAL);
