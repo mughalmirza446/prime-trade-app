@@ -2084,8 +2084,7 @@ public class NativeWorkspaceView extends LinearLayout {
         if(manager&&status.equals("open")&&participants.length()>=2){
             Button lock=primaryButton("LOCK REGISTRATION · OPEN CHECK-IN");lock.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_lock_registration");req.put("id",id);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Registration locked. Players can check in.");});addNativeTournamentButton(card,lock);
         }
-        boolean legacyCanStart=status.equals("open")&&!tournament.optBoolean("checkin_enabled",false)&&participants.length()>=2;
-        if(manager&&((status.equals("check_in")&&checked>=2)||legacyCanStart)){
+        if(manager&&status.equals("check_in")&&checked>=2){
             Button start=primaryButton("🏁  START SEEDED TOURNAMENT");start.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_start");req.put("id",id);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Tournament started. The seeded bracket is live.");});addNativeTournamentButton(card,start);
         }
         if(manager&&(status.equals("open")||status.equals("check_in"))){
@@ -2152,7 +2151,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void showNativeTournamentJoinDialog(){
-        EditText code=new EditText(activity);code.setSingleLine(true);code.setHint("Enter invite code · TXXXXXXXX");code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        EditText code=new EditText(activity);code.setSingleLine(true);code.setHint("Enter invite code · TXXXXX");code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         new AlertDialog.Builder(activity).setTitle("JOIN TOURNAMENT").setView(code).setNegativeButton("Cancel",null).setPositiveButton("Join",(dialog,which)->{
             JSONObject req=new JSONObject();try{req.put("action","tournament_join");req.put("code",code.getText().toString().trim().toUpperCase(Locale.ROOT));}catch(JSONException ignored){}
             submitNativeTournamentAction(req,"You joined the tournament.");
