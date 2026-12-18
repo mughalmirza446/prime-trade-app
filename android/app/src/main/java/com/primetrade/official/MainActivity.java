@@ -162,6 +162,12 @@ public class MainActivity extends FragmentActivity {
                     return;
                 }
                 if(nativeMode){
+                    if(nativeWorkspace!=null&&nativeWorkspace.hasProtectedOnlineMatch()){
+                        Toast.makeText(MainActivity.this,
+                                "A live PRIME TRADE match is in progress. Cancel or finish the match before leaving.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     if(nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
                         if(nativeSection==null||!"game".equals(nativeSection)){nativeSection="game";nativeWorkspace.render(nativeSection);}
                         else finish();
@@ -2057,7 +2063,6 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onResume(){
         super.onResume();
-        boolean returnedFromInterstitial=pausedForInterstitial;
         pausedForInterstitial=false;
         if(backgroundedAtElapsed>0L){
             long awayFor=SystemClock.elapsedRealtime()-backgroundedAtElapsed;
@@ -2070,8 +2075,13 @@ public class MainActivity extends FragmentActivity {
             if(!locked&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
                 trackGameZoneSection(nativeSection);
             }else if(!locked&&locationVerifiedThisLaunch)activateVerifiedNativeSession();
-            // Keep the active game view alive so its session resumes after an interstitial closes.
-            if(nativeWorkspace!=null&&!returnedFromInterstitial)nativeWorkspace.render(nativeSection);
+            // Do not re-render NativeWorkspaceView on resume. Re-rendering detaches the
+            // Online Arena and loses its in-memory match handle; the Arena now restores
+            // unfinished state from the server when it is newly created.
+            boolean gameActive = !locked && ("game".equals(nativeSection)
+                    || (nativeSection != null && nativeSection.startsWith("game_")));
+            PrimeTradeAds.setGameSectionActive(gameActive);
+            if(gameActive)PrimeTradeAds.refreshConsentAndPrepare(this);
             if(!locked&&nativeWorkspace!=null){
                 nativeWorkspace.refreshAuthorizationProfile(true);
                 scheduleAuthorizationProfileHeartbeat();

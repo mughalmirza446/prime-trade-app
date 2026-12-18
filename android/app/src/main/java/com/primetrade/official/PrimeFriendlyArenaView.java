@@ -60,6 +60,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private boolean chatBusy;
     private boolean chatHistoryLoaded;
     private boolean destroyed;
+    private boolean recoveryPending = true;
     private int selectedRow = -1, selectedCol = -1;
     private int lastChatMessageId = 0;
     private long pollIntervalMs = 500L;
@@ -303,6 +304,11 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         backLp.topMargin = dp(10);
         addView(back, backLp);
         back.setOnClickListener(v -> {
+            if (hasProtectedMatch()) {
+                status.setText("MATCH IN PROGRESS · Cancel or complete the match before leaving this arena.");
+                Toast.makeText(getContext(), "Your live match is saved. Cancel the match first to leave.", Toast.LENGTH_LONG).show();
+                return;
+            }
             stopPolling();
             if (backAction != null) backAction.run();
         });
@@ -314,7 +320,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         tournamentButton.setOnClickListener(v -> PrimeNativeTournamentHub.open(getContext(), remote));
         shareButton.setOnClickListener(v -> copyRoomCode());
         cancelButton.setOnClickListener(v -> cancelRoom());
-        refreshButton.setOnClickListener(v -> refreshMatch());
+        refreshButton.setOnClickListener(v -> {
+            if (match == null) restoreCurrentMatch();
+            else refreshMatch();
+        });
         resignButton.setOnClickListener(v -> resign());
         chatSendButton.setOnClickListener(v -> sendChat());
         chatInput.setOnEditorActionListener((view, actionId, event) -> {
@@ -377,7 +386,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     if (validated && !wasValidated) {
                         pollIntervalMs = 900L;
                         status.setText("INTERNET RESTORED · Restoring your current room…");
-                        if (match != null) refreshMatch(); else fetchProfile();
+                        if (match != null) refreshMatch(); else restoreCurrentMatch();
                     } else if (!validated) {
                         stopPolling();
                         status.setText("NETWORK FOUND · Waiting for validated internet access…");
@@ -402,6 +411,49 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             } else {
                 status.setText("SECURE ACCOUNT LINK READY · Your Owner-approved Game Zone access is checked on every server request.");
             }
+            restoreCurrentMatch();
+        });
+    }
+
+    private void restoreCurrentMatch() {
+        if (destroyed) return;
+        if (!networkValidated) {
+            recoveryPending = true;
+            status.setText("OFFLINE · Your unfinished match will be restored when the connection returns.");
+            return;
+        }
+        if (requestBusy || pollBusy) {
+            handler.postDelayed(this::restoreCurrentMatch, 350L);
+            return;
+        }
+        recoveryPending = true;
+        setLobbyBusy(true);
+        refreshButton.setEnabled(false);
+        status.setText("RESTORING YOUR SAVED MATCH · Checking PRIME TRADE server…");
+        requestBusy = true;
+        remote.request(API + "?current=1", "GET", null, (data, error) -> {
+            requestBusy = false;
+            if (destroyed) return;
+            if (error != null || data == null) {
+                recoveryPending = false;
+                setLobbyBusy(false);
+                refreshButton.setEnabled(true);
+                status.setText("MATCH RESTORE NEEDS A RETRY · " + shortText(error, 110));
+                return;
+            }
+            JSONObject restored = data.optJSONObject("current_match");
+            if (restored != null && ("waiting".equals(restored.optString("status"))
+                    || "active".equals(restored.optString("status")))) {
+                acceptMatch(restored);
+                chatHistoryLoaded = true;
+                acceptChatMessages(data.optJSONArray("chat_messages"));
+                status.setText("✓  SAVED MATCH RESTORED · " + restored.optString("game_code", "GAME").toUpperCase(Locale.ROOT));
+                return;
+            }
+            recoveryPending = false;
+            setLobbyBusy(false);
+            refreshButton.setEnabled(true);
+            status.setText("NO UNFINISHED MATCH · Choose a game and start a new room or Quick Match.");
         });
     }
 
@@ -531,6 +583,14 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             chatMessages.removeAllViews();
         }
         match = value;
+        recoveryPending = false;
+        String restoredGame = match.optString("game_code", "");
+        for (int i = 0; i < GAME_CODES.length; i++) {
+            if (GAME_CODES[i].equals(restoredGame)) {
+                gamePicker.setSelection(i, false);
+                break;
+            }
+        }
         if (boardChanged) {
             // A new authoritative version can contain an opponent move; clear an old selection
             // only then. Repeated 900 ms polls of the same version must not cancel piece picking.
@@ -544,6 +604,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         boolean matchmaking = waiting && match.optBoolean("is_matchmaking", false);
         boolean active = "active".equals(match.optString("status", ""));
         boolean completed = "completed".equals(match.optString("status", ""));
+        setKeepScreenOn(active);
         heroPanel.setVisibility(active || completed ? GONE : VISIBLE);
         pickerPanel.setVisibility(active || completed ? GONE : VISIBLE);
         matchPanel.setVisibility(VISIBLE);
@@ -562,9 +623,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 + "  ·  " + match.optString("status", "").toUpperCase(Locale.ROOT));
         roomCode.setText(code);
         roomCode.setVisibility(waiting && !matchmaking ? VISIBLE : GONE);
-        roomActions.setVisibility(waiting ? VISIBLE : GONE);
+        roomActions.setVisibility(waiting || active ? VISIBLE : GONE);
         shareButton.setVisibility(waiting && !matchmaking ? VISIBLE : GONE);
-        cancelButton.setText(matchmaking ? "CANCEL SEARCH" : "CANCEL ROOM");
+        cancelButton.setText(active ? "CANCEL MATCH" : matchmaking ? "CANCEL SEARCH" : "CANCEL ROOM");
         JSONObject host = match.optJSONObject("host");
         JSONObject guest = match.optJSONObject("guest");
         String hostName = host == null ? "Player 1" : host.optString("display_name", "Player 1");
@@ -592,12 +653,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         rankedMatchButton.setEnabled(!occupied && networkValidated);
         tournamentButton.setEnabled(!occupied && networkValidated);
         joinCode.setEnabled(!occupied);
-        cancelButton.setVisibility(waiting && isHost() ? VISIBLE : GONE);
-        cancelButton.setEnabled(waiting && isHost());
+        cancelButton.setVisibility((waiting && isHost()) || active ? VISIBLE : GONE);
+        cancelButton.setEnabled((waiting && isHost()) || active);
         shareButton.setEnabled(waiting || active);
         refreshButton.setEnabled(waiting || active);
         resignButton.setVisibility(active ? VISIBLE : GONE);
-        resignButton.setEnabled(active && myTurn());
+        resignButton.setEnabled(active);
         board.setEnabled(active && myTurn());
         chatInput.setEnabled(active);
         chatSendButton.setEnabled(active);
@@ -651,8 +712,33 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     }
 
     private void cancelRoom() {
-        if (match == null || requestBusy || pollBusy || !"waiting".equals(match.optString("status"))) return;
-        sendAction("cancel", null);
+        if (match == null || requestBusy || pollBusy) return;
+        String state = match.optString("status", "");
+        if ("waiting".equals(state)) {
+            if (!isHost()) return;
+            new android.app.AlertDialog.Builder(getContext())
+                    .setTitle(match.optBoolean("is_matchmaking", false) ? "Cancel Quick Match search?" : "Cancel this waiting room?")
+                    .setMessage("The invitation/search will close. No game result or ranking change will be recorded.")
+                    .setNegativeButton("KEEP WAITING", null)
+                    .setPositiveButton("CANCEL", (dialog, which) -> sendAction("cancel", null))
+                    .show();
+        } else if ("active".equals(state)) {
+            new android.app.AlertDialog.Builder(getContext())
+                    .setTitle("Cancel the live match?")
+                    .setMessage("Both players will see that the match was cancelled. The saved move history remains available; no winner or loss will be awarded.")
+                    .setNegativeButton("KEEP PLAYING", null)
+                    .setPositiveButton("CANCEL MATCH", (dialog, which) -> sendAction("cancel_match", null))
+                    .show();
+        }
+    }
+
+    static boolean shouldProtectExit(String state, boolean recoveryPending) {
+        return recoveryPending || "waiting".equals(state) || "active".equals(state);
+    }
+
+    boolean hasProtectedMatch() {
+        String state = match == null ? "" : match.optString("status", "");
+        return shouldProtectExit(state, recoveryPending);
     }
 
     private void resign() {
@@ -968,6 +1054,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         destroyed = true;
+        setKeepScreenOn(false);
         handler.removeCallbacksAndMessages(null);
         if (connectivityManager != null && networkCallback != null) {
             try { connectivityManager.unregisterNetworkCallback(networkCallback); }

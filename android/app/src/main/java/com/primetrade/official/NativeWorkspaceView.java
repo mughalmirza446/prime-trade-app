@@ -727,6 +727,17 @@ public class NativeWorkspaceView extends LinearLayout {
                 ||"applicant".equalsIgnoreCase(role)
                 ||(!"owner".equalsIgnoreCase(role)&&!profile.optBoolean("permissions_owner_confirmed",false));
     }
+
+    public boolean hasProtectedOnlineMatch() {
+        if (!"game_online".equals(section)) return false;
+        for (int i = 0; i < body.getChildCount(); i++) {
+            View child = body.getChildAt(i);
+            if (child instanceof PrimeFriendlyArenaView) {
+                return ((PrimeFriendlyArenaView) child).hasProtectedMatch();
+            }
+        }
+        return false;
+    }
     private boolean isOwner(){return "owner".equalsIgnoreCase(currentStaffProfile().optString("role",""));}
     private boolean canViewBusinessRecords(String type) {
         JSONObject profile=currentStaffProfile();
