@@ -19,7 +19,10 @@ final class PrimeArcadeCanvas {
 
     private PrimeArcadeCanvas() {}
 
-    static int ambientFrameIntervalMillis() { return 33; }
+    static int ambientFrameIntervalMillis() {
+        return currentTier == PrimeGamePerformanceProfile.LOW ? 66
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 40 : 33;
+    }
 
     static void configure(Context context) {
         if (context != null) currentTier = PrimeGamePerformanceProfile.tier(context);
@@ -75,14 +78,17 @@ final class PrimeArcadeCanvas {
         paint.setShader(null);
         
         glow(canvas, paint, width * .17f, height * .18f,
-                Math.max(width, height) * .56f, accent, 34);
-        
+                Math.max(width, height) * .56f, accent,
+                currentTier == PrimeGamePerformanceProfile.LOW ? 24 : 34);
+        if (currentTier != PrimeGamePerformanceProfile.LOW) {
             glow(canvas, paint, width * .86f, height * .78f,
                     Math.max(width, height) * .48f, secondAccent, 28);
+        }
         
 
         // Keep the moving particle field smaller on mid-range hardware.
-        int starCount = 38;
+        int starCount = currentTier == PrimeGamePerformanceProfile.LOW ? 12
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 24 : 38;
         for (int i = 0; i < starCount; i++) {
             float x = ((i * 47) % 101) / 100f * width;
             float drift = (phase * (i % 4 + 1) * 19f) % Math.max(1f, height);
@@ -103,17 +109,21 @@ final class PrimeArcadeCanvas {
         
             // Shared premium perspective floor, scan band and vignette across every device tier.
             drawPerspectiveGrid(canvas, paint, width, height, accent, secondAccent, phase);
-            float scanY = (phase * 1.18f % 1f) * height;
-            paint.setShader(new LinearGradient(0f, scanY - 18f, 0f, scanY + 18f,
-                    new int[]{0x00000000, alpha(accent, 16), 0x00000000},
-                    null, Shader.TileMode.CLAMP));
-            canvas.drawRect(0f, scanY - 18f, width, scanY + 18f, paint);
-            paint.setShader(null);
-            paint.setShader(new RadialGradient(width * .5f, height * .48f,
-                    Math.max(width, height) * .76f,
-                    new int[]{0x00000000, 0x16020B19}, null, Shader.TileMode.CLAMP));
-            canvas.drawRect(0f, 0f, width, height, paint);
-            paint.setShader(null);
+            if (currentTier != PrimeGamePerformanceProfile.LOW) {
+                float scanY = (phase * 1.18f % 1f) * height;
+                paint.setShader(new LinearGradient(0f, scanY - 18f, 0f, scanY + 18f,
+                        new int[]{0x00000000, alpha(accent, 16), 0x00000000},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawRect(0f, scanY - 18f, width, scanY + 18f, paint);
+                paint.setShader(null);
+            }
+            if (currentTier == PrimeGamePerformanceProfile.HIGH) {
+                paint.setShader(new RadialGradient(width * .5f, height * .48f,
+                        Math.max(width, height) * .76f,
+                        new int[]{0x00000000, 0x16020B19}, null, Shader.TileMode.CLAMP));
+                canvas.drawRect(0f, 0f, width, height, paint);
+                paint.setShader(null);
+            }
         
     }
 
@@ -124,15 +134,19 @@ final class PrimeArcadeCanvas {
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        for (int i = 0; i <= 10; i++) {
-            float edgeX = width * i / 10f;
+        int verticalLines = currentTier == PrimeGamePerformanceProfile.LOW ? 5
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 7 : 10;
+        for (int i = 0; i <= verticalLines; i++) {
+            float edgeX = width * i / (float) verticalLines;
             paint.setStrokeWidth(i % 5 == 0 ? 1f : .65f);
             paint.setColor(alpha(i % 5 == 0 ? secondary : accent,
                     i % 5 == 0 ? 22 : 11));
             canvas.drawLine(width * .5f, horizon, edgeX, height, paint);
         }
-        for (int i = 1; i <= 6; i++) {
-            float t = i / 6f;
+        int horizontalLines = currentTier == PrimeGamePerformanceProfile.LOW ? 3
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 4 : 6;
+        for (int i = 1; i <= horizontalLines; i++) {
+            float t = i / (float) horizontalLines;
             float y = horizon + (height - horizon) * t * t;
             paint.setStrokeWidth(i == 6 ? 1f : .7f);
             paint.setColor(alpha(i % 2 == 0 ? secondary : accent, 9 + i * 2));
@@ -167,8 +181,10 @@ final class PrimeArcadeCanvas {
         float width = Math.max(.55f, detailScale);
         if (walnut) {
             // Fine, irregular grain lines follow the long axis of real walnut boards.
-            for (int i = 0; i < 6; i++) {
-                float y = bounds.top + bounds.height() * (i + 1f) / 7f;
+            int grainCount = currentTier == PrimeGamePerformanceProfile.LOW ? 3
+                    : currentTier == PrimeGamePerformanceProfile.BALANCED ? 4 : 6;
+            for (int i = 0; i < grainCount; i++) {
+                float y = bounds.top + bounds.height() * (i + 1f) / (grainCount + 1f);
                 float wave = (float) Math.sin(phase * 6.28318f + i * 1.41f)
                         * bounds.height() * .018f;
                 paint.setStrokeWidth(width * (i % 3 == 0 ? 1.3f : .65f));
@@ -178,14 +194,17 @@ final class PrimeArcadeCanvas {
             }
             paint.setStrokeWidth(width * .55f);
             paint.setColor(0x1B1A0E08);
-            float knotX = bounds.left + bounds.width() * (.28f + .42f * ((phase + .35f) % 1f));
-            float knotY = bounds.top + bounds.height() * .52f;
-            canvas.drawOval(knotX - bounds.width() * .10f, knotY - bounds.height() * .045f,
-                    knotX + bounds.width() * .10f, knotY + bounds.height() * .045f, paint);
+            if (currentTier == PrimeGamePerformanceProfile.HIGH) {
+                float knotX = bounds.left + bounds.width() * (.28f + .42f * ((phase + .35f) % 1f));
+                float knotY = bounds.top + bounds.height() * .52f;
+                canvas.drawOval(knotX - bounds.width() * .10f, knotY - bounds.height() * .045f,
+                        knotX + bounds.width() * .10f, knotY + bounds.height() * .045f, paint);
+            }
         } else {
             // Ivory stone receives quiet mineral veins rather than a synthetic glow.
             paint.setStrokeCap(Paint.Cap.ROUND);
-            for (int i = 0; i < 3; i++) {
+            int veinCount = currentTier == PrimeGamePerformanceProfile.HIGH ? 3 : 2;
+            for (int i = 0; i < veinCount; i++) {
                 float y = bounds.top + bounds.height() * (.22f + i * .27f);
                 float bend = bounds.width() * (.08f + .02f * i);
                 paint.setStrokeWidth(width * .7f);
@@ -219,8 +238,10 @@ final class PrimeArcadeCanvas {
         clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
         canvas.clipPath(clip);
         paint.setStyle(Paint.Style.STROKE);
-        for (int i = 0; i < 9; i++) {
-            float y = bounds.top + bounds.height() * (i + 1f) / 10f;
+        int grainCount = currentTier == PrimeGamePerformanceProfile.LOW ? 4
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 6 : 9;
+        for (int i = 0; i < grainCount; i++) {
+            float y = bounds.top + bounds.height() * (i + 1f) / (grainCount + 1f);
             float w = Math.max(.6f, density * (i % 3 == 0 ? 1.1f : .55f));
             paint.setStrokeWidth(w);
             paint.setColor(i % 2 == 0 ? 0x2BFFE2B0 : 0x2830180D);
