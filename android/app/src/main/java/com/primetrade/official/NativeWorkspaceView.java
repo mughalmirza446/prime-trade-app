@@ -596,6 +596,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_online": renderGameOnline(); break;
                 case "game_store": renderGameStore(); break;
                 case "game_tournaments": renderNativeTournamentCenter(); break;
+                case "game_training": renderNexusTrainingCircuit(); break;
                 case "game_files": renderGameFiles(); break;
                 case "game_settings": renderGameSettings(); break;
                 case "game_snake": renderPrimeSnake(); break;
@@ -698,6 +699,7 @@ public class NativeWorkspaceView extends LinearLayout {
             case "game": return "game";
             case "game_store": return "game";
             case "game_tournaments": return "game";
+            case "game_training": return "game";
             case "customers": return "customers";
             case "products": return "products";
             case "payments": return "payments";
@@ -2194,6 +2196,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("LIGHTS OUT", "60 solvable levels · Logic grid · Progressive difficulty", "LIGHT LAB 15", "game_lights", 0xFFFFD477);
 
         cardTitle("PLAYER CENTER");
+        addGameUtilityCard("NEXUS TRAINING CIRCUIT","Three focused practice routes for logic, strategy and reflex. Each opens the existing native game.","game_training","game");
         addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
         addGameUtilityCard("Online Friendly Arena","Play live chess, checkers, Connect Four and Tic-Tac-Toe with another approved PRIME TRADE player.","game_online","game");
         addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
@@ -2218,6 +2221,57 @@ public class NativeWorkspaceView extends LinearLayout {
         footerLp.topMargin = dp(2);
         body.addView(footer, footerLp);
         addGameAdsPrivacyOption();
+    }
+
+    private void renderNexusTrainingCircuit() {
+        heading("NEXUS TRAINING CIRCUIT","Three structured practice paths. Choose a skill area and launch one of the existing PRIME TRADE games.");
+        LinearLayout intro = new LinearLayout(activity);
+        intro.setOrientation(VERTICAL);
+        intro.setPadding(dp(16),dp(15),dp(16),dp(15));
+        intro.setBackground(gradient(0xFF102E47,0xFF0A1F35,18,0x66D8B675));
+        TextView kicker = new TextView(activity);
+        kicker.setText("PLAYER DEVELOPMENT  ·  PRACTICE HUB");
+        kicker.setTextColor(0xFFFFDFA1);
+        kicker.setTextSize(8);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        kicker.setLetterSpacing(.12f);
+        TextView title = new TextView(activity);
+        title.setText("Train with purpose.");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(23);
+        title.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        TextView note = new TextView(activity);
+        note.setText("Each path is a curated shortcut into the actual game engine. Scores, achievements and competitive results continue to use their normal game-specific verification rules.");
+        note.setTextColor(0xFFD5E4EB);
+        note.setTextSize(10);
+        note.setLineSpacing(dp(3),1f);
+        intro.addView(kicker);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1,-2);
+        titleLp.topMargin=dp(6);
+        intro.addView(title,titleLp);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin=dp(7);
+        intro.addView(note,noteLp);
+        LinearLayout.LayoutParams introLp = new LinearLayout.LayoutParams(-1,-2);
+        introLp.bottomMargin=dp(11);
+        body.addView(intro,introLp);
+
+        cardTitle("PATH 01  ·  LOGIC MASTERY");
+        addGameCard("LOGIC MASTERY","Sudoku Pro · Block Puzzle · Lights Out. Strengthen pattern recognition and structured problem-solving.","NEXUS PATH 01","game_sudoku",0xFF79D8E7);
+        cardTitle("PATH 02  ·  STRATEGY MINDSET");
+        addGameCard("STRATEGY MINDSET","Chess Pro · Checkers Pro · Connect Four. Practice planning and tactical decisions.","NEXUS PATH 02","game_chess",0xFFE9C77F);
+        cardTitle("PATH 03  ·  REFLEX & ARCADE");
+        addGameCard("REFLEX & ARCADE","Tap Rush Reflex · Prime Snake · Tetris Pro. Focus on timing, control and consistency.","NEXUS PATH 03","game_reflex",0xFF8DE0B9);
+
+        cardTitle("FAIR-PLAY TRAINING RULES");
+        addListRow("Real game engines","Every path opens a game already included in PRIME TRADE.");
+        addListRow("Verified achievements","No practice shortcut creates fake wins, XP, Game Credits or tournament results.");
+        addListRow("Membership fairness","Memberships do not increase game strength or change multiplayer rules.");
+        Button back=primaryButton("←  RETURN TO GAME ZONE");
+        back.setOnClickListener(v->render("game"));
+        LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(48));
+        backLp.topMargin=dp(8);
+        body.addView(back,backLp);
     }
 
     private void addGameUtilityCard(String title,String description,String destination,String icon){
