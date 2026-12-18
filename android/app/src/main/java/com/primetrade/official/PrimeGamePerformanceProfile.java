@@ -63,7 +63,10 @@ final class PrimeGamePerformanceProfile {
     }
 
     static long ambientFrameIntervalMs(Context context) {
-        int deviceTier = tier(context);
+        return ambientFrameIntervalMsForTier(tier(context));
+    }
+
+    static long ambientFrameIntervalMsForTier(int deviceTier) {
         return deviceTier == LOW ? 66L : deviceTier == BALANCED ? 40L : 33L;
     }
 
