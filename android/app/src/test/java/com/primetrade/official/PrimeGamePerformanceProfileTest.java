@@ -22,13 +22,15 @@ public final class PrimeGamePerformanceProfileTest {
     }
 
     @Test
-    public void keepsPremiumAnimationAndAmbientBudgetIdenticalAcrossDevices() {
+    public void keepsMoveAnimationResponsiveAcrossDeviceTiers() {
         long[] ram = {GIB, 2L * GIB, 4L * GIB, 8L * GIB};
         for (long bytes : ram) {
             int tier = PrimeGamePerformanceProfile.tierFor(bytes, false, 512L * MIB);
             assertTrue(tier >= PrimeGamePerformanceProfile.LOW);
             assertTrue(PrimeGamePerformanceProfile.allowsAmbient(null));
-            assertEquals(33L, PrimeGamePerformanceProfile.ambientFrameIntervalMs(null));
+            long expectedAmbient = tier == PrimeGamePerformanceProfile.LOW ? 66L
+                    : tier == PrimeGamePerformanceProfile.BALANCED ? 40L : 33L;
+            assertEquals(expectedAmbient, PrimeGamePerformanceProfile.ambientFrameIntervalMs(null));
             assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMs(null));
             assertEquals(390L, PrimeGamePerformanceProfile.moveAnimationDurationMs(null, 390L));
         }
