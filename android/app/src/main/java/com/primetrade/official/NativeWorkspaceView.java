@@ -97,7 +97,7 @@ public class NativeWorkspaceView extends LinearLayout {
     public interface ProfilePhotoCallback { void complete(String avatarUrl,String error); }
     public interface ProfilePhotoAction { void choose(ProfilePhotoCallback callback); }
     public interface SectionChangeAction { void changed(String section); }
-    private static final int NAVY=0xFF112B3D, GOLD=0xFFD6AA61, BG=0xFFF3F6FA, MUTED=0xFF6F7F90;
+    private static final int NAVY=0xFF0C263A, GOLD=0xFFD7B477, BG=0xFFF0F4F6, MUTED=0xFF687D8A;
     private final FragmentActivity activity;
     private final OfflineStore store;
     private final Runnable syncAction;
@@ -367,7 +367,7 @@ public class NativeWorkspaceView extends LinearLayout {
         appBar.setOrientation(HORIZONTAL);
         appBar.setGravity(Gravity.CENTER_VERTICAL);
         appBar.setPadding(dp(12),dp(7),dp(12),dp(7));
-        appBar.setBackground(gradient(0xFF071A2D,0xFF17645E,0,0));
+        appBar.setBackground(gradient(0xFF06192D,0xFF0F5964,0,0));
         appBar.setElevation(dp(4));
 
         SmartIconView menu=new SmartIconView(activity,"menu",Color.WHITE,0x22FFFFFF);
@@ -467,7 +467,7 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.setOrientation(HORIZONTAL);
         bottomNav.setGravity(Gravity.CENTER);
         bottomNav.setPadding(dp(8),dp(5),dp(8),dp(5));
-        bottomNav.setBackground(gradient(0xFF091D31,0xFF183F4D,20,0xFFD4B06E));
+        bottomNav.setBackground(gradient(0xFF071B30,0xFF154657,20,0xFFD9B878));
         bottomNav.setElevation(dp(8));
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
@@ -2257,11 +2257,17 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(intro,introLp);
 
         cardTitle("PATH 01  ·  LOGIC MASTERY");
-        addGameCard("LOGIC MASTERY","Sudoku Pro · Block Puzzle · Lights Out. Strengthen pattern recognition and structured problem-solving.","NEXUS PATH 01","game_sudoku",0xFF79D8E7);
+        addGameCard("SUDOKU PRO","Logic grids · Progressive difficulty · Focused reasoning.","LOGIC PATH 01","game_sudoku",0xFF79D8E7);
+        addGameCard("BLOCK PUZZLE","Spatial reasoning · Crystal blocks · Combo clears.","LOGIC PATH 02","game_block",0xFF67BFF0);
+        addGameCard("LIGHTS OUT","Switch-pattern logic · Solvable stages · Efficient moves.","LOGIC PATH 03","game_lights",0xFF90A6F0);
         cardTitle("PATH 02  ·  STRATEGY MINDSET");
-        addGameCard("STRATEGY MINDSET","Chess Pro · Checkers Pro · Connect Four. Practice planning and tactical decisions.","NEXUS PATH 02","game_chess",0xFFE9C77F);
+        addGameCard("CHESS PRO","Plan ahead · Tactical play · Classic strategy.","STRATEGY PATH 01","game_chess",0xFFE9C77F);
+        addGameCard("CHECKERS PRO","Mandatory captures · Multi-jumps · King promotion.","STRATEGY PATH 02","game_checkers",0xFF70D6B1);
+        addGameCard("CONNECT FOUR","Pattern planning · Two-player tactics · Smart choices.","STRATEGY PATH 03","game_connect",0xFFFF9EA8);
         cardTitle("PATH 03  ·  REFLEX & ARCADE");
-        addGameCard("REFLEX & ARCADE","Tap Rush Reflex · Prime Snake · Tetris Pro. Focus on timing, control and consistency.","NEXUS PATH 03","game_reflex",0xFF8DE0B9);
+        addGameCard("TAP RUSH REFLEX","Reaction timing · Five rounds · Personal best.","REFLEX PATH 01","game_reflex",0xFF8DE0B9);
+        addGameCard("PRIME SNAKE","Twenty stages · Precision movement · Survival.","REFLEX PATH 02","game_snake",0xFF62D4A5);
+        addGameCard("TETRIS PRO","Stacking rhythm · Faster stages · Combo clears.","REFLEX PATH 03","game_tetris",0xFF76AFFF);
 
         cardTitle("FAIR-PLAY TRAINING RULES");
         addListRow("Real game engines","Every path opens a game already included in PRIME TRADE.","NO NEW GAME ENGINE REQUIRED");
