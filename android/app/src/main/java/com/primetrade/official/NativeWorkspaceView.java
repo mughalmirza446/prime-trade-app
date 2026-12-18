@@ -34,6 +34,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -593,6 +594,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game": renderGameZone(); break;
                 case "game_notifications": renderGameNotifications(); break;
                 case "game_online": renderGameOnline(); break;
+                case "game_store": renderGameStore(); break;
                 case "game_files": renderGameFiles(); break;
                 case "game_settings": renderGameSettings(); break;
                 case "game_snake": renderPrimeSnake(); break;
@@ -1792,6 +1794,208 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(game, gameLp);
     }
 
+
+    private void renderGameStore() {
+        heading("GAME STORE · PLAYER COLLECTION","A separate collection for each Game Zone title. Credits, purchase limits and ownership are checked by PRIME TRADE Official.");
+        if(!androidOnline()||remoteAction==null){
+            empty("Connect to PRIME TRADE Official to load your wallet, Game Store collections and membership limits. Your offline games remain available.");
+            Button back=primaryButton("←  Return to Game Zone");
+            back.setOnClickListener(v->render("game"));
+            body.addView(back,new LinearLayout.LayoutParams(-1,dp(48)));
+            return;
+        }
+        TextView loading=new TextView(activity);
+        loading.setText("Connecting securely to your Game Store…");
+        loading.setTextColor(0xFF4E6676);
+        loading.setTextSize(11);
+        loading.setGravity(Gravity.CENTER);
+        loading.setPadding(dp(12),dp(20),dp(12),dp(20));
+        body.addView(loading,new LinearLayout.LayoutParams(-1,-2));
+        remoteAction.request("/api/game-zone-store","GET",null,(data,error)->activity.runOnUiThread(()->{
+            if(!"game_store".equals(section))return;
+            body.removeView(loading);
+            if(error!=null&&!error.trim().isEmpty()||data==null){
+                empty(error==null||error.trim().isEmpty()?"The Game Store returned no data. Please retry.":error);
+                Button retry=primaryButton("↻  Retry Game Store");
+                retry.setOnClickListener(v->render("game_store"));
+                body.addView(retry,new LinearLayout.LayoutParams(-1,dp(48)));
+                return;
+            }
+            JSONObject wallet=data.optJSONObject("wallet"),membership=data.optJSONObject("membership"),limits=data.optJSONObject("limits");
+            if(wallet==null)wallet=new JSONObject();if(membership==null)membership=new JSONObject();if(limits==null)limits=new JSONObject();
+            long balance=Math.max(0,wallet.optLong("balance",0));
+            long cap=Math.max(0,membership.optLong("monthly_store_credit_cap",250));
+            long remainingCredits=Math.max(0,limits.optLong("remaining_monthly_credits",cap));
+            int monthlyItems=Math.max(0,limits.optInt("monthly_item_limit",2));
+            int remainingItems=Math.max(0,limits.optInt("remaining_monthly_items",monthlyItems));
+            cardTitle("YOUR GAME CREDITS WALLET");
+            addListRow("Available Game Credits",String.format(Locale.ROOT,"%d CR",balance),"NO CASH VALUE · NO CASHOUT");
+            addListRow("Active Game Zone membership",membership.optString("name","Arcade"),"OPTIONAL PLAYER TIER");
+            addListRow("Monthly Store allowance",String.format(Locale.ROOT,"%d / %d credits remaining",remainingCredits,cap),"MONTHLY SPEND LIMIT");
+            addListRow("Monthly item limit",String.format(Locale.ROOT,"%d / %d item slots remaining",remainingItems,monthlyItems),"ITEM COLLECTION LIMIT");
+            Button membershipButton=actionButton("View Game Zone Memberships");
+            membershipButton.setOnClickListener(v->openNativeGameMembershipPicker());
+            LinearLayout.LayoutParams membershipLp=new LinearLayout.LayoutParams(-1,dp(46));
+            membershipLp.topMargin=dp(5);membershipLp.bottomMargin=dp(9);body.addView(membershipButton,membershipLp);
+            cardTitle("SELECT A GAME · OPEN ITS STORE");
+            JSONArray items=data.optJSONArray("items"),owned=data.optJSONArray("owned_items");
+            if(items==null)items=new JSONArray();if(owned==null)owned=new JSONArray();
+            ArrayList<String> gameCodes=new ArrayList<>(),gameLabels=new ArrayList<>();
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.optJSONObject(i);if(item==null)continue;
+                String code=item.optString("game_code","").trim();
+                if(code.isEmpty()||gameCodes.contains(code))continue;
+                gameCodes.add(code);gameLabels.add(gameStoreGameName(code));
+            }
+            if(gameCodes.isEmpty()){
+                empty("No Game Store items are available yet. The Owner can publish items from the Official Game Zone Store.");
+                return;
+            }
+            Spinner gamePicker=new Spinner(activity);
+            ArrayAdapter<String> gameAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,gameLabels);
+            gameAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            gamePicker.setAdapter(gameAdapter);
+            LinearLayout.LayoutParams pickerLp=new LinearLayout.LayoutParams(-1,dp(48));
+            pickerLp.bottomMargin=dp(10);body.addView(gamePicker,pickerLp);
+            LinearLayout gameItems=new LinearLayout(activity);gameItems.setOrientation(VERTICAL);
+            body.addView(gameItems,new LinearLayout.LayoutParams(-1,-2));
+            renderNativeGameStoreItems(gameItems,items,owned,gameCodes.get(0),balance,remainingCredits,remainingItems);
+            final JSONArray itemRows=items,ownedRows=owned;
+            gamePicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+                @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+                    if(position>=0&&position<gameCodes.size())
+                        renderNativeGameStoreItems(gameItems,itemRows,ownedRows,gameCodes.get(position),balance,remainingCredits,remainingItems);
+                }
+                @Override public void onNothingSelected(AdapterView<?> parent){}
+            });
+            TextView note=new TextView(activity);
+            note.setText("Store items are cosmetic only. They do not increase game strength, alter match rules or affect tournament outcomes. Purchases use earned Game Credits only; online payments and cash withdrawals are not enabled.");
+            note.setTextColor(0xFF637785);note.setTextSize(9);note.setLineSpacing(dp(2),1f);
+            LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
+            noteLp.topMargin=dp(12);body.addView(note,noteLp);
+            Button back=primaryButton("←  Return to Game Zone");
+            back.setOnClickListener(v->render("game"));
+            LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(48));
+            backLp.topMargin=dp(12);body.addView(back,backLp);
+        }));
+    }
+
+    private String gameStoreGameName(String code){
+        switch(code){
+            case "chess":return "CHESS PRO";
+            case "checkers":return "CHECKERS PRO";
+            case "connect":return "CONNECT FOUR";
+            case "tictactoe":return "TIC-TAC-TOE ARENA";
+            case "block":return "BLOCK PUZZLE";
+            case "sort":return "SORT PUZZLE";
+            case "merge":return "2048 MERGE";
+            case "word":return "WORD CONNECT";
+            case "sudoku":return "SUDOKU PRO";
+            case "memory":return "MEMORY MATCH";
+            case "snake":return "PRIME SNAKE";
+            case "tetris":return "TETRIS PRO";
+            case "reflex":return "TAP RUSH REFLEX";
+            case "mines":return "MINESWEEPER PRO";
+            case "lights":return "LIGHTS OUT";
+            default:return code.toUpperCase(Locale.ROOT);
+        }
+    }
+
+    private void renderNativeGameStoreItems(LinearLayout host,JSONArray items,JSONArray owned,String gameCode,long balance,long remainingCredits,int remainingItems){
+        if(host==null)return;
+        host.removeAllViews();
+        int count=0;
+        for(int i=0;i<items.length();i++){
+            JSONObject item=items.optJSONObject(i);if(item==null||!gameCode.equals(item.optString("game_code","")))continue;
+            count++;
+            String itemCode=item.optString("item_code",""),name=item.optString("item_name","Game Store item"),description=item.optString("description","Cosmetic collection item");
+            long price=Math.max(0,item.optLong("credit_price",0));
+            JSONObject purchase=null;
+            for(int j=0;j<owned.length();j++){
+                JSONObject row=owned.optJSONObject(j);
+                if(row!=null&&itemCode.equals(row.optString("item_code",""))){purchase=row;break;}
+            }
+            boolean isOwned=purchase!=null,isEquipped=isOwned&&purchase.optBoolean("is_equipped",false);
+            LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);card.setPadding(dp(13),dp(12),dp(13),dp(12));
+            card.setBackground(gradient(0xFF143B50,0xFF09283A,14,0x66D7B36F));card.setElevation(dp(3));
+            TextView title=new TextView(activity);title.setText(name);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            card.addView(title);
+            TextView detail=new TextView(activity);detail.setText(description+"\n"+price+" Game Credits");detail.setTextColor(0xFFD5E4E9);detail.setTextSize(9);detail.setLineSpacing(dp(2),1f);
+            LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);detailLp.topMargin=dp(5);card.addView(detail,detailLp);
+            Button action;
+            if(isEquipped){
+                action=actionButton("✓  EQUIPPED");
+                action.setEnabled(false);
+            }else if(isOwned){
+                action=primaryButton("EQUIP ITEM");
+            }else{
+                String label=balance<price?"NEED MORE CREDITS":remainingItems<=0?"MONTHLY ITEM LIMIT":remainingCredits<price?"MONTHLY CREDIT LIMIT":"UNLOCK · "+price+" CR";
+                action=primaryButton(label);
+                action.setEnabled(balance>=price&&remainingItems>0&&remainingCredits>=price);
+            }
+            action.setOnClickListener(v->{
+                if(remoteAction==null||!androidOnline()){Toast.makeText(activity,"Connect to PRIME TRADE Official to update your collection.",Toast.LENGTH_LONG).show();return;}
+                JSONObject request=new JSONObject();
+                try{request.put("action",isOwned?"equip_item":"purchase");request.put("item_code",itemCode);}catch(JSONException exception){Toast.makeText(activity,"Could not prepare the store request.",Toast.LENGTH_LONG).show();return;}
+                action.setEnabled(false);
+                remoteAction.request("/api/game-zone-store","POST",request,(result,error)->activity.runOnUiThread(()->{
+                    if(!"game_store".equals(section))return;
+                    if(error!=null&&!error.trim().isEmpty()||result==null){
+                        Toast.makeText(activity,error==null||error.trim().isEmpty()?"The Store returned no result.":error,Toast.LENGTH_LONG).show();
+                        action.setEnabled(true);return;
+                    }
+                    Toast.makeText(activity,result.optString("message",isOwned?"Item equipped in your collection.":"Item unlocked in your collection."),Toast.LENGTH_LONG).show();
+                    render("game_store");
+                }));
+            });
+            LinearLayout.LayoutParams actionLp=new LinearLayout.LayoutParams(-1,dp(42));
+            actionLp.topMargin=dp(9);card.addView(action,actionLp);
+            LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+            cardLp.bottomMargin=dp(9);host.addView(card,cardLp);
+        }
+        if(count==0)emptyNativeStore(host,gameStoreGameName(gameCode));
+    }
+
+    private void emptyNativeStore(LinearLayout host,String gameName){
+        TextView empty=new TextView(activity);
+        empty.setText("No items are currently available in the "+gameName+" Store.");
+        empty.setTextColor(0xFF647987);empty.setTextSize(10);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(12),dp(18),dp(12),dp(18));
+        host.addView(empty,new LinearLayout.LayoutParams(-1,-2));
+    }
+
+    private void openNativeGameMembershipPicker(){
+        if(remoteAction==null||!androidOnline()){Toast.makeText(activity,"Connect to PRIME TRADE Official to view player memberships.",Toast.LENGTH_LONG).show();return;}
+        remoteAction.request("/api/plans","GET",null,(data,error)->activity.runOnUiThread(()->{
+            if(error!=null&&!error.trim().isEmpty()||data==null){Toast.makeText(activity,error==null?"Membership plans are unavailable.":error,Toast.LENGTH_LONG).show();return;}
+            JSONArray plans=data.optJSONArray("plans");
+            if(plans==null||plans.length()==0){Toast.makeText(activity,"No Game Zone memberships are available.",Toast.LENGTH_LONG).show();return;}
+            ArrayList<JSONObject> choices=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+            for(int i=0;i<plans.length();i++){
+                JSONObject plan=plans.optJSONObject(i);if(plan==null||!"game_zone".equals(plan.optString("category",""))||"gz_arcade".equals(plan.optString("plan_code","")))continue;
+                choices.add(plan);
+                labels.add(plan.optString("name","Game Zone member")+"  ·  PKR "+String.format(Locale.ROOT,"%.0f",plan.optDouble("price",0))+"/month  ·  "+plan.optInt("store_monthly_cap",0)+" CR  ·  "+plan.optInt("store_monthly_item_limit",0)+" items");
+            }
+            if(choices.isEmpty()){Toast.makeText(activity,"Only the free Arcade membership is currently available.",Toast.LENGTH_LONG).show();return;}
+            new AlertDialog.Builder(activity)
+                .setTitle("GAME ZONE MEMBERSHIPS")
+                .setItems(labels.toArray(new String[0]),(dialog,which)->{
+                    if(which<0||which>=choices.size())return;
+                    JSONObject selected=choices.get(which),request=new JSONObject();
+                    try{request.put("action","request");request.put("plan_code",selected.optString("plan_code",""));request.put("note","Requested from PRIME TRADE Android Game Store.");}
+                    catch(JSONException exception){Toast.makeText(activity,"Could not prepare the membership request.",Toast.LENGTH_LONG).show();return;}
+                    remoteAction.request("/api/plans","POST",request,(result,requestError)->activity.runOnUiThread(()->{
+                        if(requestError!=null&&!requestError.trim().isEmpty()||result==null){
+                            Toast.makeText(activity,requestError==null?"Membership request failed.":requestError,Toast.LENGTH_LONG).show();return;
+                        }
+                        Toast.makeText(activity,result.optString("message","Membership request sent to the Owner for review."),Toast.LENGTH_LONG).show();
+                        render("game_store");
+                    }));
+                })
+                .setNegativeButton("Close",null)
+                .show();
+        }));
+    }
+
     private void renderGameZone() {
         heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with fifteen games, personal-best records and a dedicated player centre.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
@@ -1832,6 +2036,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameUtilityCard("Online Friendly Arena","Play live chess, checkers, Connect Four and Tic-Tac-Toe with another approved PRIME TRADE player.","game_online","game");
         addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
         addGameUtilityCard("Game App Settings","Game controls, app lock and app updates only.","game_settings","settings");
+        addGameUtilityCard("Game Store & Membership","Game Credits, 15 game collections, monthly limits and optional player memberships.","game_store","store");
 
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(VERTICAL);
