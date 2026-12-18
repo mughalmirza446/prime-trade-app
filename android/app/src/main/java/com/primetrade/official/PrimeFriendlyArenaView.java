@@ -61,6 +61,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private boolean chatHistoryLoaded;
     private boolean destroyed;
     private boolean recoveryPending = true;
+    private boolean queueRetryBusy;
+    private long lastQueueRetryAt;
+
     private int selectedRow = -1, selectedCol = -1;
     private int lastChatMessageId = 0;
     private long pollIntervalMs = 500L;
@@ -91,6 +94,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     acceptChatMessages(data.optJSONArray("chat_messages"));
                     chatHistoryLoaded = true;
                     acceptMatch(data.optJSONObject("match"));
+                    retryMatchmakingQueueIfDue();
                 } else if (error != null) {
                     pollIntervalMs = Math.min(10000L, Math.max(1800L, pollIntervalMs * 2L));
                     turnInfo.setText("RECONNECTING · " + shortText(error, 90));
@@ -688,6 +692,60 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         if (!networkValidated) return;
         if ("waiting".equals(state)) handler.postDelayed(poll, Math.max(1800L, pollIntervalMs));
         else if ("active".equals(state)) handler.postDelayed(poll, pollIntervalMs);
+    }
+
+    static boolean shouldRetryMatchmaking(boolean waiting, boolean matchmaking,
+            boolean network, boolean requestBusy, boolean retryBusy,
+            long nowMs, long lastAttemptMs) {
+        return waiting && matchmaking && network && !requestBusy && !retryBusy
+                && nowMs - lastAttemptMs >= 6500L;
+    }
+
+    private void retryMatchmakingQueueIfDue() {
+        if (destroyed || match == null) return;
+        String state = match.optString("status", "");
+        if (!shouldRetryMatchmaking("waiting".equals(state),
+                match.optBoolean("is_matchmaking", false), networkValidated,
+                requestBusy, queueRetryBusy, android.os.SystemClock.elapsedRealtime(),
+                lastQueueRetryAt)) return;
+
+        final String requestedMatchId = match.optString("match_id", "");
+        final String gameCode = match.optString("game_code", "chess");
+        final String mode = match.optString("matchmaking_mode", "quick");
+        JSONObject body = new JSONObject();
+        try {
+            body.put("action", "matchmake");
+            body.put("game_code", gameCode);
+            body.put("mode", mode);
+        } catch (Exception ignored) {}
+
+        lastQueueRetryAt = android.os.SystemClock.elapsedRealtime();
+        queueRetryBusy = true;
+        requestBusy = true;
+        status.setText("SEARCH ACTIVE · Checking the shared PRIME TRADE player queue…");
+        remote.request(API, "POST", body, (data, error) -> {
+            queueRetryBusy = false;
+            requestBusy = false;
+            if (destroyed) return;
+            if (match == null || !requestedMatchId.equals(match.optString("match_id", ""))) {
+                schedulePoll();
+                return;
+            }
+            JSONObject updated = data == null ? null : data.optJSONObject("match");
+            if (error != null || updated == null) {
+                status.setText("MATCH SEARCH RETRY · " + shortText(error, 100));
+                schedulePoll();
+                return;
+            }
+            boolean found = data.optBoolean("matched", false);
+            acceptMatch(updated);
+            if (found) {
+                status.setText("✓  OPPONENT FOUND · " + gameCode.toUpperCase(Locale.ROOT) + " MATCH READY");
+            } else if ("waiting".equals(updated.optString("status", ""))) {
+                status.setText("SEARCH ACTIVE · Your saved queue will keep checking automatically.");
+            }
+            schedulePoll();
+        });
     }
 
     private void stopPolling() { handler.removeCallbacks(poll); }

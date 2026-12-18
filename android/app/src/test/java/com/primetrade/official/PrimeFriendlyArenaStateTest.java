@@ -26,4 +26,28 @@ public final class PrimeFriendlyArenaStateTest {
     @Test public void idleArenaCanBeExited() {
         assertFalse(PrimeFriendlyArenaView.shouldProtectExit("", false));
     }
+
+    @Test public void waitingQuickMatchRetriesWhenOnlineAndThrottleHasElapsed() {
+        assertTrue(PrimeFriendlyArenaView.shouldRetryMatchmaking(
+                true, true, true, false, false, 12000L, 5000L));
+    }
+
+    @Test public void matchmakingRetryIsBlockedWhenOfflineOrBusy() {
+        assertFalse(PrimeFriendlyArenaView.shouldRetryMatchmaking(
+                true, true, false, false, false, 12000L, 1000L));
+        assertFalse(PrimeFriendlyArenaView.shouldRetryMatchmaking(
+                true, true, true, true, false, 12000L, 1000L));
+        assertFalse(PrimeFriendlyArenaView.shouldRetryMatchmaking(
+                true, true, true, false, true, 12000L, 1000L));
+    }
+
+    @Test public void matchmakingRetryIsThrottled() {
+        assertFalse(PrimeFriendlyArenaView.shouldRetryMatchmaking(
+                true, true, true, false, false, 6000L, 1000L));
+    }
+
+    @Test public void activeMatchNeverRunsQueueRetry() {
+        assertFalse(PrimeFriendlyArenaView.shouldRetryMatchmaking(
+                false, true, true, false, false, 12000L, 1000L));
+    }
 }
