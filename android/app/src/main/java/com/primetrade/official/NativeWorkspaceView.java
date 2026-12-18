@@ -2084,7 +2084,8 @@ public class NativeWorkspaceView extends LinearLayout {
         if(manager&&status.equals("open")&&participants.length()>=2){
             Button lock=primaryButton("LOCK REGISTRATION · OPEN CHECK-IN");lock.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_lock_registration");req.put("id",id);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Registration locked. Players can check in.");});addNativeTournamentButton(card,lock);
         }
-        if(manager&&status.equals("check_in")&&checked>=2){
+        boolean legacyCanStart=status.equals("open")&&!tournament.optBoolean("checkin_enabled",false)&&participants.length()>=2;
+        if(manager&&((status.equals("check_in")&&checked>=2)||legacyCanStart)){
             Button start=primaryButton("🏁  START SEEDED TOURNAMENT");start.setOnClickListener(v->{JSONObject req=new JSONObject();try{req.put("action","tournament_start");req.put("id",id);}catch(JSONException ignored){}submitNativeTournamentAction(req,"Tournament started. The seeded bracket is live.");});addNativeTournamentButton(card,start);
         }
         if(manager&&(status.equals("open")||status.equals("check_in"))){
