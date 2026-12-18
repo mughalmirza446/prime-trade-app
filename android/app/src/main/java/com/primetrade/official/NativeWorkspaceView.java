@@ -2264,9 +2264,9 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("REFLEX & ARCADE","Tap Rush Reflex · Prime Snake · Tetris Pro. Focus on timing, control and consistency.","NEXUS PATH 03","game_reflex",0xFF8DE0B9);
 
         cardTitle("FAIR-PLAY TRAINING RULES");
-        addListRow("Real game engines","Every path opens a game already included in PRIME TRADE.");
-        addListRow("Verified achievements","No practice shortcut creates fake wins, XP, Game Credits or tournament results.");
-        addListRow("Membership fairness","Memberships do not increase game strength or change multiplayer rules.");
+        addListRow("Real game engines","Every path opens a game already included in PRIME TRADE.","NO NEW GAME ENGINE REQUIRED");
+        addListRow("Verified achievements","No practice shortcut creates fake wins, XP, Game Credits or tournament results.","NORMAL GAME RULES APPLY");
+        addListRow("Membership fairness","Memberships do not increase game strength or change multiplayer rules.","COSMETIC BENEFITS ONLY");
         Button back=primaryButton("←  RETURN TO GAME ZONE");
         back.setOnClickListener(v->render("game"));
         LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(48));
