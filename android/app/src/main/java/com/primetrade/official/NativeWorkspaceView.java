@@ -42,6 +42,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -1921,6 +1922,11 @@ public class NativeWorkspaceView extends LinearLayout {
             boolean isOwned=purchase!=null,isEquipped=isOwned&&purchase.optBoolean("is_equipped",false);
             LinearLayout card=new LinearLayout(activity);card.setOrientation(VERTICAL);card.setPadding(dp(13),dp(12),dp(13),dp(12));
             card.setBackground(gradient(0xFF143B50,0xFF09283A,14,0x66D7B36F));card.setElevation(dp(3));
+            TextView emblem=new TextView(activity);
+            String art=itemCode.endsWith("signature_theme")?"✦":itemCode.endsWith("pro_kit")?"♜":itemCode.endsWith("victory_effect")?"⚡":itemCode.endsWith("arena_equipment")?"◈":itemCode.endsWith("avatar_frame")?"⬡":itemCode.endsWith("victory_trail")?"✧":"◆";
+            emblem.setText(art);emblem.setTextColor(0xFFFFD58B);emblem.setTextSize(27);emblem.setGravity(Gravity.CENTER);
+            emblem.setBackground(gradient(0xFF21536A,0xFF0C2A43,13,0x66A8D7DA));
+            LinearLayout.LayoutParams emblemLp=new LinearLayout.LayoutParams(dp(56),dp(48));emblemLp.bottomMargin=dp(8);card.addView(emblem,emblemLp);
             TextView title=new TextView(activity);title.setText(name);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             card.addView(title);
             TextView detail=new TextView(activity);detail.setText(description+"\n"+price+" Game Credits");detail.setTextColor(0xFFD5E4E9);detail.setTextSize(9);detail.setLineSpacing(dp(2),1f);
@@ -1967,38 +1973,8 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void openNativeGameMembershipPicker(){
-        if(remoteAction==null||!androidOnline()){Toast.makeText(activity,"Connect to PRIME TRADE Official to view player memberships.",Toast.LENGTH_LONG).show();return;}
-        remoteAction.request("/api/plans","GET",null,(data,error)->activity.runOnUiThread(()->{
-            if(error!=null&&!error.trim().isEmpty()||data==null){Toast.makeText(activity,error==null?"Membership plans are unavailable.":error,Toast.LENGTH_LONG).show();return;}
-            JSONArray plans=data.optJSONArray("plans");
-            if(plans==null||plans.length()==0){Toast.makeText(activity,"No Game Zone memberships are available.",Toast.LENGTH_LONG).show();return;}
-            ArrayList<JSONObject> choices=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
-            for(int i=0;i<plans.length();i++){
-                JSONObject plan=plans.optJSONObject(i);if(plan==null||!"game_zone".equals(plan.optString("category",""))||"gz_arcade".equals(plan.optString("plan_code","")))continue;
-                choices.add(plan);
-                labels.add(plan.optString("name","Game Zone member")+"  ·  PKR "+String.format(Locale.ROOT,"%.0f",plan.optDouble("price",0))+"/month  ·  "+plan.optInt("store_monthly_cap",0)+" CR  ·  "+plan.optInt("store_monthly_item_limit",0)+" items");
-            }
-            if(choices.isEmpty()){Toast.makeText(activity,"Only the free Arcade membership is currently available.",Toast.LENGTH_LONG).show();return;}
-            new AlertDialog.Builder(activity)
-                .setTitle("GAME ZONE MEMBERSHIPS")
-                .setItems(labels.toArray(new String[0]),(dialog,which)->{
-                    if(which<0||which>=choices.size())return;
-                    JSONObject selected=choices.get(which),request=new JSONObject();
-                    try{request.put("action","request");request.put("plan_code",selected.optString("plan_code",""));request.put("note","Requested from PRIME TRADE Android Game Store.");}
-                    catch(JSONException exception){Toast.makeText(activity,"Could not prepare the membership request.",Toast.LENGTH_LONG).show();return;}
-                    remoteAction.request("/api/plans","POST",request,(result,requestError)->activity.runOnUiThread(()->{
-                        if(requestError!=null&&!requestError.trim().isEmpty()||result==null){
-                            Toast.makeText(activity,requestError==null?"Membership request failed.":requestError,Toast.LENGTH_LONG).show();return;
-                        }
-                        Toast.makeText(activity,result.optString("message","Membership request sent to the Owner for review."),Toast.LENGTH_LONG).show();
-                        render("game_store");
-                    }));
-                })
-                .setNegativeButton("Close",null)
-                .show();
-        }));
+        Toast.makeText(activity,"Game Zone Memberships are temporarily paused. Existing membership records are preserved; the Game Store remains open.",Toast.LENGTH_LONG).show();
     }
-
 
     private void renderNativeTournamentCenter(){
         heading("NEXUS TOURNAMENT CENTER","A verified tournament workflow: create registration, invite players, lock the roster, check in, start the seeded bracket and confirm each result.");
