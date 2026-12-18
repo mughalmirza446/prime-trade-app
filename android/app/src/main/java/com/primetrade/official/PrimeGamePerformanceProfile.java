@@ -63,7 +63,8 @@ final class PrimeGamePerformanceProfile {
     }
 
     static long ambientFrameIntervalMs(Context context) {
-        return 33L;
+        int deviceTier = tier(context);
+        return deviceTier == LOW ? 66L : deviceTier == BALANCED ? 40L : 33L;
     }
 
     /** Limit redraw work on entry-level phones while preserving responsive piece motion. */
