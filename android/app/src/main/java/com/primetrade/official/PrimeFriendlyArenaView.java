@@ -60,21 +60,23 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private boolean chatBusy;
     private boolean chatHistoryLoaded;
     private boolean destroyed;
+    private boolean everAttached;
+    private boolean hostPaused;
     private boolean recoveryPending = true;
     private boolean queueRetryBusy;
     private long lastQueueRetryAt;
 
     private int selectedRow = -1, selectedCol = -1;
     private int lastChatMessageId = 0;
-    private long pollIntervalMs = 500L;
+    private long pollIntervalMs = 1600L;
     private PrimeGameViewport.Tracker viewportTracker;
     private long lastLatencyMs = -1L;
     private String chatMatchId = "";
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (destroyed || match == null || !networkValidated) return;
+            if (destroyed || hostPaused || match == null || !networkValidated) return;
             if (requestBusy || pollBusy) {
-                handler.postDelayed(this, 300L);
+                handler.postDelayed(this, 600L);
                 return;
             }
             String state = match.optString("status", "");
@@ -90,13 +92,13 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     lastLatencyMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - startedAt);
                     // Keep Android data use predictable on slower handsets while still
                     // reacting quickly to turns. The poll delay is reduced by request latency.
-                    pollIntervalMs = Math.max(700L, 900L - Math.min(200L, lastLatencyMs));
+                    pollIntervalMs = nextPollIntervalMs(lastLatencyMs);
                     acceptChatMessages(data.optJSONArray("chat_messages"));
                     chatHistoryLoaded = true;
                     acceptMatch(data.optJSONObject("match"));
                     retryMatchmakingQueueIfDue();
                 } else if (error != null) {
-                    pollIntervalMs = Math.min(10000L, Math.max(1800L, pollIntervalMs * 2L));
+                    pollIntervalMs = nextPollBackoffMs(pollIntervalMs);
                     turnInfo.setText("RECONNECTING · " + shortText(error, 90));
                     chatStatus.setText("RECONNECTING · MESSAGES WILL RETRY");
                 }
@@ -351,7 +353,34 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        boolean reattached = everAttached;
+        everAttached = true;
+        destroyed = false;
         registerNetworkMonitor();
+        if (reattached && !hostPaused) {
+            handler.postDelayed(() -> {
+                if (destroyed || hostPaused) return;
+                if (match != null) refreshMatch();
+                else if (recoveryPending) restoreCurrentMatch();
+            }, 250L);
+        }
+    }
+
+    void onHostPause() {
+        hostPaused = true;
+        stopPolling();
+        setKeepScreenOn(false);
+    }
+
+    void onHostResume() {
+        hostPaused = false;
+        if (destroyed || !isAttachedToWindow() || !networkValidated) return;
+        if (match != null) {
+            if ("active".equals(match.optString("status", ""))) setKeepScreenOn(true);
+            refreshMatch();
+        } else if (recoveryPending) {
+            restoreCurrentMatch();
+        }
     }
 
     private void registerNetworkMonitor() {
@@ -388,7 +417,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     rankedMatchButton.setEnabled(validated && match == null && !requestBusy);
                     tournamentButton.setEnabled(validated && !requestBusy);
                     if (validated && !wasValidated) {
-                        pollIntervalMs = 900L;
+                        pollIntervalMs = 1600L;
                         status.setText("INTERNET RESTORED · Restoring your current room…");
                         if (match != null) refreshMatch(); else restoreCurrentMatch();
                     } else if (!validated) {
@@ -687,11 +716,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     private void schedulePoll() {
         handler.removeCallbacks(poll);
-        if (destroyed || match == null || !networkValidated) return;
+        if (destroyed || hostPaused || match == null || !networkValidated) return;
         String state = match.optString("status", "");
         if (!networkValidated) return;
-        if ("waiting".equals(state)) handler.postDelayed(poll, Math.max(1800L, pollIntervalMs));
-        else if ("active".equals(state)) handler.postDelayed(poll, pollIntervalMs);
+        if (hostPaused) return;
+        if ("waiting".equals(state)) handler.postDelayed(poll, Math.max(2800L, pollIntervalMs));
+        else if ("active".equals(state)) handler.postDelayed(poll, Math.max(1400L, pollIntervalMs));
     }
 
     static boolean shouldRetryMatchmaking(boolean waiting, boolean matchmaking,
@@ -792,6 +822,27 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     static boolean shouldProtectExit(String state, boolean recoveryPending) {
         return recoveryPending || "waiting".equals(state) || "active".equals(state);
+    }
+
+    static boolean shouldBlockArenaNavigation(String currentSection, String requestedSection,
+            boolean protectedMatch) {
+        return protectedMatch && "game_online".equals(currentSection)
+                && !"game_online".equals(requestedSection);
+    }
+
+    static boolean shouldReuseArenaView(String currentSection, String requestedSection,
+            boolean protectedMatch) {
+        return protectedMatch && "game_online".equals(currentSection)
+                && "game_online".equals(requestedSection);
+    }
+
+    static long nextPollIntervalMs(long latencyMs) {
+        long safeLatency = Math.max(0L, latencyMs);
+        return Math.max(1400L, 1800L - Math.min(400L, safeLatency / 2L));
+    }
+
+    static long nextPollBackoffMs(long currentIntervalMs) {
+        return Math.min(12000L, Math.max(2500L, Math.max(0L, currentIntervalMs) * 2L));
     }
 
     boolean hasProtectedMatch() {
@@ -1112,6 +1163,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         destroyed = true;
+        hostPaused = true;
         setKeepScreenOn(false);
         handler.removeCallbacksAndMessages(null);
         if (connectivityManager != null && networkCallback != null) {
