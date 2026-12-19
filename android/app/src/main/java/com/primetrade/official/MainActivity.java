@@ -98,6 +98,8 @@ public class MainActivity extends FragmentActivity {
     private static final int NAVY=0xFF112B3D, GOLD=0xFFD6AA61, BG=0xFFF3F6FA, MUTED=0xFF6F7F90;
     private static final String PREFS="prime_trade_secure_settings";
     private static final String PREF_BIOMETRIC_LOCK="biometric_app_lock";
+    private static final String PREF_NATIVE_SECTION="pt_native_section";
+    private static final String STATE_NATIVE_SECTION="pt_native_section_state";
     private static final int DEVICE_CREDENTIAL_REQUEST=4301;
     private static final int FINANCIAL_DOCUMENT_REQUEST=4302;
     private static final int PROFILE_PHOTO_REQUEST=4303;
@@ -192,6 +194,9 @@ public class MainActivity extends FragmentActivity {
             }
         });
         securePrefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        String restoredNativeSection = state == null ? null : state.getString(STATE_NATIVE_SECTION, null);
+        if (restoredNativeSection == null) restoredNativeSection = securePrefs.getString(PREF_NATIVE_SECTION, "dashboard");
+        if (isRestorableNativeSection(restoredNativeSection)) nativeSection = restoredNativeSection;
         offlineStore=new OfflineStore(this);
         if(!offlineStore.verifyDatabaseIntegrity()){
             android.util.Log.e("PRIME TRADE","Local offline database quick_check reported an integrity problem; saved data was not automatically reset.");
@@ -607,8 +612,18 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private static boolean isRestorableNativeSection(String value) {
+        if (value == null) return false;
+        if ("dashboard".equals(value) || "invoices".equals(value) || "products".equals(value)
+                || "warehouse".equals(value) || "settings".equals(value) || "notifications".equals(value)
+                || "game".equals(value)) return true;
+        return value.matches("game_(notifications|online|store|tournaments|analytics|training|files|settings|snake|block|sort|word|chess|reflex|merge|memory|sudoku|tetris|connect|checkers|tictactoe|mines|lights)");
+    }
+
     private void onNativeSectionChanged(String nextSection){
         nativeSection=nextSection==null||nextSection.trim().isEmpty()?"dashboard":nextSection;
+        if (securePrefs != null && isRestorableNativeSection(nativeSection))
+            securePrefs.edit().putString(PREF_NATIVE_SECTION, nativeSection).apply();
         trackGameZoneSection(nativeSection);
         boolean gameActive = ("game".equals(nativeSection) || nativeSection.startsWith("game_")) && !locked;
         PrimeTradeAds.setGameSectionActive(gameActive);
@@ -2001,7 +2016,8 @@ public class MainActivity extends FragmentActivity {
                     stopGameZoneHeartbeat();
                     Runnable finishLocalSignOut=()->postNativeAppPresence("logout",()->postNativePresence("logout",()->{
                         try{offlineStore.clearAccountDataAfterSignOut();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}
-                        securePrefs.edit().remove("pt_android_app_login_instance").apply();
+                        securePrefs.edit().remove("pt_android_app_login_instance")
+                                .remove(PREF_NATIVE_SECTION).apply();
                         AuthVault.clear(this);
                         locationVerifiedThisLaunch=false;
                         securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
@@ -2052,6 +2068,7 @@ public class MainActivity extends FragmentActivity {
             pausedForInterstitial=false;
             PrimeTradeAds.setGameSectionActive(false);
         }
+        if (nativeWorkspace != null) nativeWorkspace.onHostPause();
         if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
             backgroundedAtElapsed=SystemClock.elapsedRealtime();
             stopNativePresenceHeartbeat();
@@ -2071,6 +2088,7 @@ public class MainActivity extends FragmentActivity {
                 engageLock(true);
             }
         }
+        if (nativeWorkspace != null) nativeWorkspace.onHostResume();
         if(nativeMode){
             if(!locked&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
                 trackGameZoneSection(nativeSection);
@@ -2409,6 +2427,9 @@ public class MainActivity extends FragmentActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle b){
+        b.putString(STATE_NATIVE_SECTION, nativeSection);
+        if(securePrefs!=null&&isRestorableNativeSection(nativeSection))
+            securePrefs.edit().putString(PREF_NATIVE_SECTION, nativeSection).apply();
         if(web!=null)web.saveState(b);
         super.onSaveInstanceState(b);
     }
