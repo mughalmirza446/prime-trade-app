@@ -418,13 +418,11 @@ public final class PrimeGameMemoryStore {
             case "sort_puzzle": return "sort";
             case "word_connect": return "word";
             case "chess_pro": return "chess";
-            case "tictactoe": return "tictactoe";
             case "minesweeper": return "mines";
             case "lights_out": return "lights";
             case "tap_rush_reflex": return "reflex";
             case "merge_2048": return "merge";
             case "memory_match": return "memory";
-            case "sudoku": return "sudoku";
             case "tetris_pro": return "tetris";
             case "connect_four": return "connect";
             case "checkers_pro": return "checkers";
