@@ -1160,6 +1160,7 @@ public class MainActivity extends FragmentActivity {
         locked=false;
         if(lockOverlay!=null)lockOverlay.setVisibility(View.GONE);
         updateLockButton();
+        if(nativeWorkspace!=null)nativeWorkspace.onHostResume();
         if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
         if(nativeWorkspace!=null)nativeWorkspace.refreshAuthorizationProfile(true);
         scheduleAuthorizationProfileHeartbeat();
@@ -2088,7 +2089,7 @@ public class MainActivity extends FragmentActivity {
                 engageLock(true);
             }
         }
-        if (nativeWorkspace != null) nativeWorkspace.onHostResume();
+        if (nativeWorkspace != null && !locked) nativeWorkspace.onHostResume();
         if(nativeMode){
             if(!locked&&nativeWorkspace!=null&&nativeWorkspace.isGamingOnly()){
                 trackGameZoneSection(nativeSection);
