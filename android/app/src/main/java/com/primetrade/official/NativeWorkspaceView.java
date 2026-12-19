@@ -2170,46 +2170,173 @@ public class NativeWorkspaceView extends LinearLayout {
         }).show();
     }
 
+    private View createGameMemoryCoreIcon() {
+        View icon = new View(activity) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float scale = Math.min(getWidth(), getHeight()) / 96f;
+                canvas.save();
+                canvas.translate((getWidth() - 96f * scale) / 2f, (getHeight() - 96f * scale) / 2f);
+                canvas.scale(scale, scale);
+
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF123F53);
+                canvas.drawCircle(48, 48, 43, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.8f);
+                paint.setColor(0xFF70DACA);
+                canvas.drawCircle(48, 48, 39, paint);
+
+                Path shield = new Path();
+                shield.moveTo(48, 9); shield.lineTo(79, 26); shield.lineTo(79, 67);
+                shield.lineTo(48, 86); shield.lineTo(17, 67); shield.lineTo(17, 26); shield.close();
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF0C2B42);
+                canvas.drawPath(shield, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.2f);
+                paint.setColor(0xFFB9EADD);
+                canvas.drawPath(shield, paint);
+
+                paint.setColor(0xFFFFD99B);
+                paint.setStrokeWidth(2.4f);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                canvas.drawLine(48, 4, 48, 10, paint);
+                canvas.drawLine(48, 86, 48, 92, paint);
+                canvas.drawCircle(48, 4, 2.5f, paint);
+                canvas.drawCircle(48, 92, 2.5f, paint);
+
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(4f);
+                paint.setColor(0xFF71E5D3);
+                canvas.drawOval(31, 30, 65, 42, paint);
+                canvas.drawLine(31, 36, 31, 60, paint);
+                canvas.drawLine(65, 36, 65, 60, paint);
+                canvas.drawArc(31, 49, 65, 70, 0, 180, false, paint);
+                canvas.drawArc(31, 41, 65, 60, 0, 180, false, paint);
+                canvas.restore();
+            }
+        };
+        icon.setContentDescription("Shared PRIME TRADE Game Memory shield and secure database icon");
+        return icon;
+    }
+
+    private void addGameMemoryNode(LinearLayout parent, String symbol, String title, String subtitle) {
+        LinearLayout node = new LinearLayout(activity);
+        node.setOrientation(VERTICAL);
+        node.setGravity(Gravity.CENTER);
+        TextView glyph = new TextView(activity);
+        glyph.setText(symbol);
+        glyph.setTextColor(0xFFBCEFE3);
+        glyph.setTextSize(18);
+        glyph.setGravity(Gravity.CENTER);
+        glyph.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        glyph.setBackground(gradient(0xFF1C5060, 0xFF103247, 10, 0x667FDCCE));
+        node.addView(glyph, new LinearLayout.LayoutParams(dp(35), dp(35)));
+        TextView label = new TextView(activity);
+        label.setText(title);
+        label.setTextColor(0xFFF3FBFF);
+        label.setTextSize(7.2f);
+        label.setGravity(Gravity.CENTER);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(-1, -2);
+        labelLp.topMargin = dp(5);
+        node.addView(label, labelLp);
+        TextView detail = new TextView(activity);
+        detail.setText(subtitle);
+        detail.setTextColor(0xFF9CBAC5);
+        detail.setTextSize(7);
+        detail.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+        detailLp.topMargin = dp(2);
+        node.addView(detail, detailLp);
+        parent.addView(node, new LinearLayout.LayoutParams(0, -2, 1f));
+    }
+
     private void addGameMemoryUnitCard() {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(VERTICAL);
-        card.setPadding(dp(15), dp(13), dp(15), dp(13));
-        card.setBackground(gradient(0xFF153C4A, 0xFF0A2736, 15, 0x66D6AE72));
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+        card.setBackground(gradient(0xFF153C4A, 0xFF0A2736, 17, 0x66D6AE72));
         card.setElevation(dp(3));
 
+        LinearLayout hero = new LinearLayout(activity);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        View icon = createGameMemoryCoreIcon();
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(82), dp(82));
+        iconLp.rightMargin = dp(13);
+        hero.addView(icon, iconLp);
+
+        LinearLayout heading = new LinearLayout(activity);
+        heading.setOrientation(VERTICAL);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
         TextView kicker = new TextView(activity);
-        kicker.setText("PRIME TRADE · SHARED GAME MEMORY UNIT");
+        kicker.setText("PRIME TRADE · SHARED GAME INFRASTRUCTURE");
         kicker.setTextColor(0xFF8BE4D1);
-        kicker.setTextSize(8.5f);
+        kicker.setTextSize(8);
         kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        kicker.setLetterSpacing(0.12f);
-        card.addView(kicker);
+        kicker.setLetterSpacing(0.08f);
+        heading.addView(kicker);
 
         TextView title = new TextView(activity);
-        title.setText("Your game progress, connected");
+        title.setText("Game Memory Unit");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(16);
+        title.setTextSize(19);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
-        titleLp.topMargin = dp(5);
-        card.addView(title, titleLp);
+        titleLp.topMargin = dp(4);
+        heading.addView(title, titleLp);
 
         TextView detail = new TextView(activity);
-        detail.setText("Encrypted device saves · automatic cloud checkpoints · shared player progress across PRIME TRADE Web and Android. Offline saves stay on this device until the next secure sync.");
+        detail.setText("One player memory across Web, Android and the private Owner archive.");
         detail.setTextColor(0xFFBBD0D8);
-        detail.setTextSize(10);
-        detail.setLineSpacing(dp(2), 1.0f);
+        detail.setTextSize(9);
+        detail.setLineSpacing(dp(2), 1f);
         LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
-        detailLp.topMargin = dp(5);
-        card.addView(detail, detailLp);
+        detailLp.topMargin = dp(4);
+        heading.addView(detail, detailLp);
+        hero.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(hero);
+
+        LinearLayout network = new LinearLayout(activity);
+        network.setGravity(Gravity.CENTER_VERTICAL);
+        network.setPadding(dp(8), dp(10), dp(8), dp(10));
+        network.setBackground(gradient(0xFF0C263B, 0xFF10364A, 12, 0x337BD9CF));
+        addGameMemoryNode(network, "▣", "OFFICIAL", "Source of truth");
+        TextView arrowOne = new TextView(activity); arrowOne.setText("›"); arrowOne.setTextColor(0xFFFFD99B); arrowOne.setTextSize(22); arrowOne.setGravity(Gravity.CENTER);
+        network.addView(arrowOne, new LinearLayout.LayoutParams(dp(12), dp(42)));
+        addGameMemoryNode(network, "◈", "MEMORY CORE", "Versioned saves");
+        TextView arrowTwo = new TextView(activity); arrowTwo.setText("›"); arrowTwo.setTextColor(0xFFFFD99B); arrowTwo.setTextSize(22); arrowTwo.setGravity(Gravity.CENTER);
+        network.addView(arrowTwo, new LinearLayout.LayoutParams(dp(12), dp(42)));
+        addGameMemoryNode(network, "▯", "ANDROID", "Encrypted queue");
+        TextView arrowThree = new TextView(activity); arrowThree.setText("›"); arrowThree.setTextColor(0xFFFFD99B); arrowThree.setTextSize(22); arrowThree.setGravity(Gravity.CENTER);
+        network.addView(arrowThree, new LinearLayout.LayoutParams(dp(12), dp(42)));
+        addGameMemoryNode(network, "⬡", "OWNER", "Private archive");
+        LinearLayout.LayoutParams networkLp = new LinearLayout.LayoutParams(-1, -2);
+        networkLp.topMargin = dp(12);
+        card.addView(network, networkLp);
+
+        int pendingCount = PrimeGameMemoryStore.pending(activity).length();
+        TextView status = new TextView(activity);
+        status.setText(pendingCount > 0
+                ? pendingCount + " ENCRYPTED CHECKPOINT(S) WAITING TO SYNC"
+                : "CLOUD MEMORY READY · AUTOMATIC CHECKPOINTS WHEN ONLINE");
+        status.setTextColor(pendingCount > 0 ? 0xFFFFD99B : 0xFF8BE4D1);
+        status.setTextSize(8);
+        status.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(5), dp(8), dp(5), dp(2));
+        card.addView(status);
 
         TextView privacy = new TextView(activity);
-        privacy.setText("AES-GCM DEVICE VAULT  ·  VERSIONED CLOUD SAVE  ·  NO GPS REQUIRED");
+        privacy.setText("AES-GCM DEVICE VAULT  ·  SHA-256 CHECKPOINTS  ·  NO GPS REQUIRED");
         privacy.setTextColor(0xFFFFDFA1);
-        privacy.setTextSize(8);
+        privacy.setTextSize(7.2f);
         privacy.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        privacy.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams privacyLp = new LinearLayout.LayoutParams(-1, -2);
-        privacyLp.topMargin = dp(8);
+        privacyLp.topMargin = dp(5);
         card.addView(privacy, privacyLp);
 
         Button sync = primaryButton("↻  SYNC GAME MEMORY");
