@@ -1288,14 +1288,14 @@ public class MainActivity extends FragmentActivity {
         if(bottomNavView!=null)bottomNavView.setVisibility(View.GONE);
         if(web!=null){
             web.setVisibility(View.VISIBLE);
-            if(internet()&&!authBridgeReady){
-                if(instrumentationSkipAuthBridgeNetwork()){
-                    web.loadDataWithBaseURL("https://prime-trade-v14.hatchable.site/",
-                            "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body></body></html>",
-                            "text/html","UTF-8",null);
-                }else{
-                    web.loadUrl(BRIDGE_URL);
-                }
+            if(instrumentationSkipAuthBridgeNetwork()){
+                // Deterministic local page for instrumentation; it must not depend on emulator DNS.
+                web.setTag("pt-test-local-auth-bridge");
+                web.loadDataWithBaseURL("https://prime-trade-v14.hatchable.site/",
+                        "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body></body></html>",
+                        "text/html","UTF-8",null);
+            }else if(internet()&&!authBridgeReady){
+                web.loadUrl(BRIDGE_URL);
             }
         }
         if(!internet()&&nativeSignIn!=null)nativeSignIn.setAuthError("Connect to the internet to sign in. Your saved offline data is unchanged.");
@@ -2103,8 +2103,14 @@ public class MainActivity extends FragmentActivity {
         if(!lockPromptInFlight&&!credentialFallbackInFlight&&!locked){
             backgroundedAtElapsed=SystemClock.elapsedRealtime();
             stopNativePresenceHeartbeat();
-            if(!pausedForInterstitial&&gameZoneSessionStarted)pauseGameZoneSession();
-            else stopGameZoneHeartbeat();
+            if(!pausedForInterstitial&&gameZoneSessionStarted){
+                // Capture the active native board before the server pause clears the game code.
+                if(!lastAuditedGameCode.isEmpty()){
+                    PrimeGameMemoryStore.capture(this,lastAuditedGameCode);
+                    PrimeGameMemorySync.enqueue(this);
+                }
+                pauseGameZoneSession();
+            }else stopGameZoneHeartbeat();
         }
         super.onPause();
     }
