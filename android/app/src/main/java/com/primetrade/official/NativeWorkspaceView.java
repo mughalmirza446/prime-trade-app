@@ -2177,7 +2177,7 @@ public class NativeWorkspaceView extends LinearLayout {
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("15 PREMIUM GAMES   ·   100% LOCAL SOLO PLAY   ·   PERSONAL BESTS");
+        intro.setText("15 GAMES   ·   4 LIVE MULTIPLAYER TITLES   ·   PERSONAL BESTS");
         intro.setTextColor(0xFFEBD6A8);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -2185,6 +2185,10 @@ public class NativeWorkspaceView extends LinearLayout {
         intro.setPadding(dp(10), dp(9), dp(10), dp(9));
         intro.setBackground(gradient(0xFF123846, 0xFF0A2534, 12, 0x66D8B675));
         body.addView(intro);
+        addGameUtilityCard("LIVE MULTIPLAYER ARENA",
+                "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
+                "game_online", "game");
+        addGameConnectivityBanner();
 
         cardTitle("PUZZLE & THINKING LABS");
         addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 01", "game_block", 0xFF4AC7F4);
@@ -2208,7 +2212,6 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("PLAYER CENTER");
         addGameUtilityCard("NEXUS TRAINING CIRCUIT","Three focused practice routes for logic, strategy and reflex. Each opens the existing native game.","game_training","game");
         addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
-        addGameUtilityCard("Online Friendly Arena","Play live chess, checkers, Connect Four and Tic-Tac-Toe with another approved PRIME TRADE player.","game_online","game");
         addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
         addGameUtilityCard("Game App Settings","Game controls, app lock and app updates only.","game_settings","settings");
         addGameUtilityCard("Game Store & Collection","Game Credits and cosmetic equipment for every game. Membership plans are temporarily paused.","game_store","store");
