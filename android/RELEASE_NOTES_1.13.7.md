@@ -21,3 +21,9 @@
 - Low-RAM devices use a lower tilt and parallax budget.
 
 **Validation:** Android lint, unit tests, emulator smoke tests, release compilation, security scans, malware scan, APK integrity/signature checks and signed-release publication must all pass in CI before this version is considered released.
+
+## Game Zone header refinement
+- A compact Game Memory Unit shield/database icon is always visible in the PRIME ARCADE header.
+- Tapping the header icon opens the live local checkpoint status and a manual secure-sync action.
+- The large architecture/status panel has moved down into Player Center, keeping the top game deck clear and focused.
+- The Game Zone back/dashboard control is aligned slightly lower, and the 3D arcade hero has a little more breathing room below the header.

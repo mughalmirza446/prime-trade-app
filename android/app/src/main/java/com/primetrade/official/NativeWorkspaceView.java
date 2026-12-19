@@ -2384,6 +2384,7 @@ public class NativeWorkspaceView extends LinearLayout {
         heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with fifteen games, personal-best records and a dedicated player centre.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
         LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(172));
+        arcadeLp.topMargin = dp(6);
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
@@ -2399,7 +2400,6 @@ public class NativeWorkspaceView extends LinearLayout {
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
         addGameConnectivityBanner();
-        addGameMemoryUnitCard();
 
         cardTitle("PUZZLE & THINKING LABS");
         addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 01", "game_block", 0xFF4AC7F4);
@@ -2424,6 +2424,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameUtilityCard("NEXUS TRAINING CIRCUIT","Three focused practice routes for logic, strategy and reflex. Each opens the existing native game.","game_training","game");
         addGameUtilityCard("Game Activity & Updates","Your level achievements and official app update notices.","game_notifications","bell");
         addGameUtilityCard("Game Files & Progress","Device-local game saves and achievement history only.","game_files","file");
+        addGameMemoryUnitCard();
         addGameUtilityCard("Game App Settings","Game controls, app lock and app updates only.","game_settings","settings");
         addGameUtilityCard("Game Store & Collection","Game Credits and cosmetic equipment for every game. Membership plans are temporarily paused.","game_store","store");
         addGameUtilityCard("Game Analytics & Records","Live charts for completed rounds, verified wins, reward points and personal bests.","game_analytics","chart");
@@ -5782,6 +5783,8 @@ public class NativeWorkspaceView extends LinearLayout {
             icon.setOnClickListener(v -> render(childGame||gameOnly?"game":"dashboard"));
         }
         top.addView(icon,new LinearLayout.LayoutParams(dp(gameMode?40:43),dp(gameMode?40:43)));
+        // Drop the Game Zone back/dashboard control slightly below the title baseline.
+        if(gameMode) icon.setTranslationY(dp(4));
         LinearLayout copy=new LinearLayout(activity);
         copy.setOrientation(VERTICAL);
         LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);
@@ -5795,7 +5798,11 @@ public class NativeWorkspaceView extends LinearLayout {
         h.setText(title);h.setTextColor(Color.WHITE);h.setTextSize(gameMode?17:(compactUiEnabled()?19:21));
         h.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
         h.setMaxLines(gameMode?1:2);h.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        copy.addView(kicker);copy.addView(h);hero.addView(top);
+        copy.addView(kicker);copy.addView(h);
+        if(gameMode && "game".equals(section)) {
+            top.addView(createGameMemoryHeaderAction());
+        }
+        hero.addView(top);
         TextView s=new TextView(activity);
         s.setText(subtitle);s.setTextColor(0xFFD8E7E8);s.setTextSize(10.5f);
         s.setLineSpacing(dp(2),1f);s.setMaxLines(3);
@@ -5814,6 +5821,55 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams heroLp=new LinearLayout.LayoutParams(-1,-2);
         heroLp.bottomMargin=dp(gameMode?5:(compactUiEnabled()?10:15));body.addView(hero,heroLp);
         animatePremiumEntrance(hero);
+    }
+
+    /** Compact, always-visible Memory Unit shortcut in the PRIME ARCADE header. */
+    private View createGameMemoryHeaderAction() {
+        LinearLayout badge = new LinearLayout(activity);
+        badge.setOrientation(VERTICAL);
+        badge.setGravity(Gravity.CENTER);
+        badge.setPadding(dp(5), dp(4), dp(5), dp(4));
+        badge.setBackground(gradient(0xFF164657, 0xFF09283A, 12, 0x88D7BB82));
+        badge.setElevation(dp(5));
+        badge.setFocusable(true);
+        badge.setClickable(true);
+
+        View icon = createGameMemoryCoreIcon();
+        badge.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        TextView label = new TextView(activity);
+        label.setText("MEMORY UNIT");
+        label.setTextColor(0xFFFFE7B6);
+        label.setTextSize(6.5f);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        label.setLetterSpacing(.07f);
+        label.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(-1, -2);
+        labelLp.topMargin = dp(2);
+        badge.addView(label, labelLp);
+        badge.setContentDescription("Open PRIME TRADE Game Memory Unit. View secure save status and sync checkpoints.");
+        badge.setOnClickListener(v -> showGameMemoryHeaderDialog());
+        return badge;
+    }
+
+    private void showGameMemoryHeaderDialog() {
+        int pendingCount = PrimeGameMemoryStore.pending(activity).length();
+        String state = pendingCount > 0
+                ? pendingCount + " encrypted checkpoint(s) are waiting to sync."
+                : "No pending checkpoints. Your Game Memory Unit is ready for automatic secure sync when online.";
+        String message = state
+                + "\n\nYour player progress is shared through PRIME TRADE Official, with an encrypted Android queue and a private Owner archive. Business records and employee permissions remain separate.";
+        new android.app.AlertDialog.Builder(activity)
+                .setTitle("PRIME TRADE · GAME MEMORY UNIT")
+                .setMessage(message)
+                .setNegativeButton("CLOSE", null)
+                .setPositiveButton("SYNC NOW", (dialog, which) -> {
+                    PrimeGameMemorySync.enqueue(activity);
+                    Toast.makeText(activity,
+                            "Encrypted Game Memory sync has been queued.",
+                            Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     private void cardTitle(String text) {
