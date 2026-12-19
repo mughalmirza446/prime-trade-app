@@ -161,10 +161,11 @@ Official owns the canonical player state. Android owns only its encrypted local 
 
 | Component | Verified baseline | Status |
 |---|---|---|
-| Official Web App | v194 | Live; authenticated Game Memory API and Web checkpoint badge |
+| Official Web App | v194 | Live; authenticated Game Memory API, full Game Memory hero/architecture UI and validated restore adapters for the 15-game Web catalogue |
 | Private Owner Control | v132 | Live; private Memory Console diagram, KPI panel and immutable checkpoint/conflict history |
 | Android APK | v1.13.4 latest signed; v1.13.5 queued | Latest signed release (v1.13.5 build queued); the newer Game Memory source is committed but not yet released |
-| Android Game Memory source | branch `android-apk-build`, commit `50b33f158d1da618f61cecd95d6ea74b2a6c951b` | Pending the new Android emulator, release-build, malware-scan and signing gates |
+| Android Game Memory source | branch `android-apk-build`, commit `9d52955c7524c93e0dda03adf3ec51d638cafddd` | v1.13.5 run #536 is in progress; emulator, release, ClamAV and signature gates remain |
+
 
 The shared Official API save/conflict behaviours were validated with a disposable test account: first save, event retry, revision increment, stale-device conflict preservation and post-cleanup empty read. All synthetic records were removed after testing.
 
@@ -172,4 +173,4 @@ The Owner archive schema and UI are deployed. A real Owner-authenticated same-or
 
 The Google Play Services fonts provider caused an emulator crash in the auth-bridge smoke test. A debug-only local WebView bridge and AOSP emulator were added to remove that external dependency. The previous candidate passed emulator, compile, ClamAV and signature gates but targeted the already-released v1.13.4 tag; v1.13.5 now has a unique version code and its complete CI is in progress.
 
-**Not yet complete:** exact board/turn/timer restoration on every title and a manual two-account Web ↔ Android multiplayer recovery test. These remain explicit Phase 2 gates.
+**Not yet complete:** exact native Android mid-match board restoration on every game, plus a manual two-account Web ↔ Android multiplayer recovery test. Web has the 15-title restore adapters; Android's encrypted progress adapter is in the v1.13.5 CI candidate, but the two-device live test still needs to pass before calling cross-device play complete.
