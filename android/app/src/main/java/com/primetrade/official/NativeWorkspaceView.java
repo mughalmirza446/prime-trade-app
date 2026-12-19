@@ -551,6 +551,18 @@ public class NativeWorkspaceView extends LinearLayout {
             else if("files".equals(requestedSection))requestedSection="game_files";
             else requestedSection="game";
         }
+        boolean protectedOnlineMatch=hasProtectedOnlineMatch();
+        if (PrimeFriendlyArenaView.shouldBlockArenaNavigation(section, requestedSection, protectedOnlineMatch)) {
+            Toast.makeText(activity,
+                    "LIVE MATCH PROTECTED · Finish or explicitly cancel the match before changing screens.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (PrimeFriendlyArenaView.shouldReuseArenaView(section, requestedSection, protectedOnlineMatch)) {
+            updateStatus();
+            updateNavigation();
+            return;
+        }
         section=requestedSection;
         boolean gameMode=isGameSection(requestedSection);
         appBar.setVisibility(gameMode?View.GONE:View.VISIBLE);
@@ -728,15 +740,28 @@ public class NativeWorkspaceView extends LinearLayout {
                 ||(!"owner".equalsIgnoreCase(role)&&!profile.optBoolean("permissions_owner_confirmed",false));
     }
 
-    public boolean hasProtectedOnlineMatch() {
-        if (!"game_online".equals(section)) return false;
+    private PrimeFriendlyArenaView onlineArenaView() {
+        if (!"game_online".equals(section)) return null;
         for (int i = 0; i < body.getChildCount(); i++) {
             View child = body.getChildAt(i);
-            if (child instanceof PrimeFriendlyArenaView) {
-                return ((PrimeFriendlyArenaView) child).hasProtectedMatch();
-            }
+            if (child instanceof PrimeFriendlyArenaView) return (PrimeFriendlyArenaView) child;
         }
-        return false;
+        return null;
+    }
+
+    public boolean hasProtectedOnlineMatch() {
+        PrimeFriendlyArenaView arena = onlineArenaView();
+        return arena != null && arena.hasProtectedMatch();
+    }
+
+    public void onHostPause() {
+        PrimeFriendlyArenaView arena = onlineArenaView();
+        if (arena != null) arena.onHostPause();
+    }
+
+    public void onHostResume() {
+        PrimeFriendlyArenaView arena = onlineArenaView();
+        if (arena != null) arena.onHostResume();
     }
     private boolean isOwner(){return "owner".equalsIgnoreCase(currentStaffProfile().optString("role",""));}
     private boolean canViewBusinessRecords(String type) {
