@@ -2170,6 +2170,63 @@ public class NativeWorkspaceView extends LinearLayout {
         }).show();
     }
 
+    private void addGameMemoryUnitCard() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(15), dp(13), dp(15), dp(13));
+        card.setBackground(gradient(0xFF153C4A, 0xFF0A2736, 15, 0x66D6AE72));
+        card.setElevation(dp(3));
+
+        TextView kicker = new TextView(activity);
+        kicker.setText("PRIME TRADE · SHARED GAME MEMORY UNIT");
+        kicker.setTextColor(0xFF8BE4D1);
+        kicker.setTextSize(8.5f);
+        kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        kicker.setLetterSpacing(0.12f);
+        card.addView(kicker);
+
+        TextView title = new TextView(activity);
+        title.setText("Your game progress, connected");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(16);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.topMargin = dp(5);
+        card.addView(title, titleLp);
+
+        TextView detail = new TextView(activity);
+        detail.setText("Encrypted device saves · automatic cloud checkpoints · shared player progress across PRIME TRADE Web and Android. Offline saves stay on this device until the next secure sync.");
+        detail.setTextColor(0xFFBBD0D8);
+        detail.setTextSize(10);
+        detail.setLineSpacing(dp(2), 1.0f);
+        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+        detailLp.topMargin = dp(5);
+        card.addView(detail, detailLp);
+
+        TextView privacy = new TextView(activity);
+        privacy.setText("AES-GCM DEVICE VAULT  ·  VERSIONED CLOUD SAVE  ·  NO GPS REQUIRED");
+        privacy.setTextColor(0xFFFFDFA1);
+        privacy.setTextSize(8);
+        privacy.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LinearLayout.LayoutParams privacyLp = new LinearLayout.LayoutParams(-1, -2);
+        privacyLp.topMargin = dp(8);
+        card.addView(privacy, privacyLp);
+
+        Button sync = primaryButton("↻  SYNC GAME MEMORY");
+        LinearLayout.LayoutParams syncLp = new LinearLayout.LayoutParams(-1, dp(44));
+        syncLp.topMargin = dp(10);
+        card.addView(sync, syncLp);
+        sync.setOnClickListener(v -> {
+            PrimeGameMemorySync.enqueue(activity);
+            android.widget.Toast.makeText(activity, "Encrypted game memory has been queued for secure sync.", android.widget.Toast.LENGTH_SHORT).show();
+        });
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.topMargin = dp(10);
+        cardLp.bottomMargin = dp(4);
+        body.addView(card, cardLp);
+    }
+
     private void renderGameZone() {
         heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with fifteen games, personal-best records and a dedicated player centre.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
@@ -2189,6 +2246,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
         addGameConnectivityBanner();
+        addGameMemoryUnitCard();
 
         cardTitle("PUZZLE & THINKING LABS");
         addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 01", "game_block", 0xFF4AC7F4);
