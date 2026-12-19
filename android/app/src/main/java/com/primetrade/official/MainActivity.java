@@ -157,6 +157,11 @@ public class MainActivity extends FragmentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        // The Play Store debug flavor uses Google's test inventory. UI smoke tests explicitly
+        // opt out so ad/consent overlays cannot obscure native viewport measurements.
+        // The ads class ignores this flag unless this is a debuggable instrumentation build.
+        PrimeTradeAds.setInstrumentationAdsDisabled(
+                this, getIntent().getBooleanExtra("pt_test_skip_ads", false));
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if(locked){
