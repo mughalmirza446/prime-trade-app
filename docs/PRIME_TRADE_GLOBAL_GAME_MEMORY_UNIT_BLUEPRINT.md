@@ -92,7 +92,7 @@ The save API uses optimistic revision checks. An out-of-date device receives a c
 
 ## 5. Important current boundary
 
-The system now stores and syncs progress and versioned checkpoints across the supported Web/Android adapters. **It does not yet guarantee exact in-match board restoration for every game.** Each game engine needs an explicit, tested restore adapter for its current board, turn, timer, random seed, level and input state. That is Phase 2 below.
+The Official Web Game Zone now stores and restores validated runtime checkpoints for all 15 catalogue titles, including Chess move-history/FEN replay and pending Tic-Tac-Toe AI turns. Android has the encrypted SharedPreferences adapter and WorkManager queue source; its v1.13.5 emulator and signed-release gates are running. **Exact Android native mid-match board restoration and real two-account Web↔Android multiplayer recovery have not yet been manually verified.** Those remain explicit release gates.
 
 Likewise, only Chess, Checkers, Connect Four and Tic-Tac-Toe are currently treated as true real-time head-to-head multiplayer titles. Other catalogue games remain solo/score-challenge until their multiplayer transport and cross-device tests are completed.
 
@@ -161,15 +161,15 @@ Official owns the canonical player state. Android owns only its encrypted local 
 
 | Component | Verified baseline | Status |
 |---|---|---|
-| Official Web App | v192 | Live; authenticated Game Memory API and Web checkpoint badge |
-| Private Owner Control | v130 | Live; private archive panel and signed checkpoint-history export path |
-| Android APK | v1.13.4 | Latest signed release; the newer Game Memory source is committed but not yet released |
+| Official Web App | v194 | Live; authenticated Game Memory API and Web checkpoint badge |
+| Private Owner Control | v132 | Live; private Memory Console diagram, KPI panel and immutable checkpoint/conflict history |
+| Android APK | v1.13.4 latest signed; v1.13.5 queued | Latest signed release (v1.13.5 build queued); the newer Game Memory source is committed but not yet released |
 | Android Game Memory source | branch `android-apk-build`, commit `50b33f158d1da618f61cecd95d6ea74b2a6c951b` | Pending the new Android emulator, release-build, malware-scan and signing gates |
 
 The shared Official API save/conflict behaviours were validated with a disposable test account: first save, event retry, revision increment, stale-device conflict preservation and post-cleanup empty read. All synthetic records were removed after testing.
 
 The Owner archive schema and UI are deployed. A real Owner-authenticated same-origin signed import still needs to be completed from the Owner session before the archive can be considered populated and operationally verified.
 
-The first Android emulator attempt found an instrumentation-only issue in the Play Store debug flavour: a viewport test had requested ads be skipped, but the test flag was not being honoured. The fix now applies only to debuggable instrumentation launches; the rerun must pass before issuing a new signed APK.
+The Google Play Services fonts provider caused an emulator crash in the auth-bridge smoke test. A debug-only local WebView bridge and AOSP emulator were added to remove that external dependency. The previous candidate passed emulator, compile, ClamAV and signature gates but targeted the already-released v1.13.4 tag; v1.13.5 now has a unique version code and its complete CI is in progress.
 
 **Not yet complete:** exact board/turn/timer restoration on every title and a manual two-account Web ↔ Android multiplayer recovery test. These remain explicit Phase 2 gates.
