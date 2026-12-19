@@ -71,7 +71,11 @@ public final class PrimeGameMemorySyncWorker extends Worker {
                 }
                 long revision = response.optLong("revision", item.optLong("expected_revision", 0L) + 1L);
                 PrimeGameMemoryStore.acknowledge(context, gameCode, revision, item.optJSONObject("state"));
+                if (response.optBoolean("duplicate", false)) {
+                    PrimeGameMemoryStore.capture(context, gameCode);
+                }
             }
+            if (PrimeGameMemoryStore.pending(context).length() > 0) PrimeGameMemorySync.enqueue(context);
             return Result.success();
         } catch (Exception error) {
             android.util.Log.w("PRIME TRADE", "Game Memory cloud sync will retry.", error);
