@@ -630,10 +630,36 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_lights": renderNativeNewGame("lights"); break;
                 default: renderDashboard();
             }
-            if (gameMode) PrimeGameUi.applyArcadeDepth(body);
+            // Apply native depth feedback to authorised business controls as well as arcade cards.
+            PrimeGameUi.applyArcadeDepth(body);
+            animateWorkspaceTransition();
         } catch(RuntimeException error) {
             showRenderFailure(requestedSection,error);
         }
+    }
+
+    /** Subtle 3D page entrance used by every native workspace module. */
+    private void animateWorkspaceTransition() {
+        body.animate().cancel();
+        if (PrimeGameUi.reducedMotionEnabled(activity)) {
+            body.setAlpha(1f);
+            body.setTranslationY(0f);
+            body.setRotationX(0f);
+            return;
+        }
+        body.setCameraDistance(dp(2600));
+        body.setPivotX(Math.max(1, body.getWidth()) * .5f);
+        body.setPivotY(0f);
+        body.setAlpha(.94f);
+        body.setTranslationY(dp(7));
+        body.setRotationX(-1.15f);
+        body.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .rotationX(0f)
+                .setDuration(245L)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
+                .start();
     }
 
     /**

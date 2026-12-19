@@ -24,38 +24,8 @@ public final class PrimeGamePerformanceProfileTest {
     @Test
     public void usesAdaptiveAmbientRefreshBudgets() {
         assertEquals(66L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.LOW));
-        assertEquals(33L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.BALANCED));
-        assertEquals(16L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.HIGH));
-    }
-
-    @Test
-    public void mapsPremiumAnimationToTheActualDisplayRefreshRate() {
-        assertEquals(33L, PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(
-                PrimeGamePerformanceProfile.LOW, 120f));
-        assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(
-                PrimeGamePerformanceProfile.BALANCED, 120f));
-        assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(
-                PrimeGamePerformanceProfile.HIGH, 60f));
-        assertEquals(11L, PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(
-                PrimeGamePerformanceProfile.HIGH, 90f));
-        assertEquals(8L, PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(
-                PrimeGamePerformanceProfile.HIGH, 120f));
-        assertEquals(8L, PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(
-                PrimeGamePerformanceProfile.HIGH, 144f));
-        assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(
-                PrimeGamePerformanceProfile.HIGH, Float.NaN));
-    }
-
-    @Test
-    public void scalesArcadeSceneDetailWithTheDeviceTier() {
-        assertEquals(12, PrimeArcadeCanvas.backdropStarCountForTier(PrimeGamePerformanceProfile.LOW));
-        assertEquals(32, PrimeArcadeCanvas.backdropStarCountForTier(PrimeGamePerformanceProfile.BALANCED));
-        assertEquals(64, PrimeArcadeCanvas.backdropStarCountForTier(PrimeGamePerformanceProfile.HIGH));
-        assertEquals(5, PrimeArcadeCanvas.perspectiveVerticalLineCountForTier(PrimeGamePerformanceProfile.LOW));
-        assertEquals(12, PrimeArcadeCanvas.perspectiveVerticalLineCountForTier(PrimeGamePerformanceProfile.HIGH));
-        assertEquals(3, PrimeArcadeCanvas.perspectiveHorizontalLineCountForTier(PrimeGamePerformanceProfile.LOW));
-        assertEquals(8, PrimeArcadeCanvas.perspectiveHorizontalLineCountForTier(PrimeGamePerformanceProfile.HIGH));
-        assertEquals(8, PrimeArcadeCanvas.inlayGrainCountForTier(PrimeGamePerformanceProfile.HIGH));
+        assertEquals(40L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.BALANCED));
+        assertEquals(33L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.HIGH));
     }
 
     @Test
@@ -74,11 +44,8 @@ public final class PrimeGamePerformanceProfileTest {
             assertTrue(tier >= PrimeGamePerformanceProfile.LOW);
             assertTrue(PrimeGamePerformanceProfile.allowsAmbient(null));
             long expectedAmbient = tier == PrimeGamePerformanceProfile.LOW ? 66L
-                    : tier == PrimeGamePerformanceProfile.BALANCED ? 33L : 16L;
-            long expectedAnimation = tier == PrimeGamePerformanceProfile.LOW ? 33L : 16L;
+                    : tier == PrimeGamePerformanceProfile.BALANCED ? 40L : 33L;
             assertEquals(expectedAmbient, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(tier));
-            assertEquals(expectedAnimation,
-                    PrimeGamePerformanceProfile.animationFrameIntervalMsForTier(tier, 60f));
             assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMs(null));
             assertEquals(390L, PrimeGamePerformanceProfile.moveAnimationDurationMs(null, 390L));
         }

@@ -36,7 +36,8 @@ final class PrimeArcadeHubHero extends View {
         super(context);
         setLayerType(PrimeGamePerformanceProfile.isLowRam(context)
                 ? View.LAYER_TYPE_NONE : View.LAYER_TYPE_HARDWARE, null);
-        setContentDescription("PRIME ARCADE ultra gaming lobby with four puzzle games and 3D Chess arena.");
+        setContentDescription("Interactive 3D PRIME ARCADE lobby. Drag across the prism to tilt the scene; touch feedback is enabled when your haptics preference allows it.");
+        PrimeArcadeDepthMotion.attachTouchTilt(this);
     }
 
     @Override protected void onAttachedToWindow() {

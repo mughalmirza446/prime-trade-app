@@ -2,8 +2,6 @@ package com.primetrade.official;
 
 import android.app.ActivityManager;
 import android.content.Context;
-import android.hardware.display.DisplayManager;
-import android.view.Display;
 
 /** Device-aware rendering budget for PRIME TRADE Game Zone. */
 final class PrimeGamePerformanceProfile {
@@ -69,42 +67,14 @@ final class PrimeGamePerformanceProfile {
     }
 
     static long ambientFrameIntervalMsForTier(int deviceTier) {
-        // Premium ambience runs at 60 fps; balanced and entry devices use lighter budgets.
-        return deviceTier == LOW ? 66L : deviceTier == BALANCED ? 33L : 16L;
+        return deviceTier == LOW ? 66L : deviceTier == BALANCED ? 40L : 33L;
     }
 
-    /** Uses the real panel refresh rate without forcing a higher refresh mode or draining battery. */
+    /** Limit redraw work on entry-level phones while preserving responsive piece motion. */
     static long animationFrameIntervalMs(Context context) {
-        if (context == null) return 16L;
-        return animationFrameIntervalMsForTier(tier(context), displayRefreshRateHz(context));
-    }
-
-    /** Pure frame-budget selector for deterministic tests. */
-    static long animationFrameIntervalMsForTier(int deviceTier, float refreshRateHz) {
-        if (deviceTier == LOW) return 33L;
-        if (deviceTier == BALANCED || deviceTier != HIGH) return 16L;
-        float safeRefreshRate = Float.isFinite(refreshRateHz) && refreshRateHz >= 30f
-                ? Math.min(120f, refreshRateHz) : 60f;
-        if (safeRefreshRate >= 110f) return 8L;
-        if (safeRefreshRate >= 75f) return 11L;
+        // One animation cadence across devices. Slower devices may naturally miss a vsync,
+        // but they never receive a slower game rule or a different piece-animation duration.
         return 16L;
-    }
-
-    private static float displayRefreshRateHz(Context context) {
-        if (context == null) return 60f;
-        try {
-            Context appContext = context.getApplicationContext();
-            Context lookupContext = appContext != null ? appContext : context;
-            DisplayManager manager = (DisplayManager)
-                    lookupContext.getSystemService(Context.DISPLAY_SERVICE);
-            Display display = manager == null ? null : manager.getDisplay(Display.DEFAULT_DISPLAY);
-            if (display == null) return 60f;
-            float rate = display.getRefreshRate();
-            if (!Float.isFinite(rate) || rate < 30f) return 60f;
-            return Math.min(120f, rate);
-        } catch (RuntimeException ignored) {
-            return 60f;
-        }
     }
 
     static long moveAnimationDurationMs(Context context, long highQualityDurationMs) {
