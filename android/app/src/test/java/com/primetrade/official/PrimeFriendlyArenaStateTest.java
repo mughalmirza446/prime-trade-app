@@ -27,6 +27,25 @@ public final class PrimeFriendlyArenaStateTest {
         assertFalse(PrimeFriendlyArenaView.shouldProtectExit("", false));
     }
 
+    @Test public void activeArenaBlocksNavigationAwayFromMatchScreen() {
+        assertTrue(PrimeFriendlyArenaView.shouldBlockArenaNavigation("game_online", "game", true));
+        assertFalse(PrimeFriendlyArenaView.shouldBlockArenaNavigation("game_online", "game_online", true));
+        assertFalse(PrimeFriendlyArenaView.shouldBlockArenaNavigation("game_online", "game", false));
+    }
+
+    @Test public void activeArenaReusesSameBoardInsteadOfRecreatingIt() {
+        assertTrue(PrimeFriendlyArenaView.shouldReuseArenaView("game_online", "game_online", true));
+        assertFalse(PrimeFriendlyArenaView.shouldReuseArenaView("game_online", "game_online", false));
+        assertFalse(PrimeFriendlyArenaView.shouldReuseArenaView("game", "game_online", true));
+    }
+
+    @Test public void activePollingUsesStableIntervalAndBacksOffOnFailure() {
+        assertTrue(PrimeFriendlyArenaView.nextPollIntervalMs(0L) >= 1400L);
+        assertTrue(PrimeFriendlyArenaView.nextPollIntervalMs(5000L) >= 1400L);
+        assertTrue(PrimeFriendlyArenaView.nextPollBackoffMs(1600L) >= 2500L);
+        assertTrue(PrimeFriendlyArenaView.nextPollBackoffMs(9000L) <= 12000L);
+    }
+
     @Test public void waitingQuickMatchRetriesWhenOnlineAndThrottleHasElapsed() {
         assertTrue(PrimeFriendlyArenaView.shouldRetryMatchmaking(
                 true, true, true, false, false, 12000L, 5000L));
