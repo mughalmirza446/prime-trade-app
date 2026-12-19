@@ -155,3 +155,21 @@ A phase is complete only when its tests pass. Minimum GMU checks:
 ## 8. Operational rule
 
 Official owns the canonical player state. Android owns only its encrypted local queue and adapter state. Owner Control owns the governance mirror and long-term archive. Every client identifies its source device and revision. No system may silently discard a newer save, infer a successful sync from an HTTP attempt, or label an untested feature as complete.
+
+
+## 9. Live deployment snapshot — 19 December 2026
+
+| Component | Verified baseline | Status |
+|---|---|---|
+| Official Web App | v192 | Live; authenticated Game Memory API and Web checkpoint badge |
+| Private Owner Control | v130 | Live; private archive panel and signed checkpoint-history export path |
+| Android APK | v1.13.4 | Latest signed release; the newer Game Memory source is committed but not yet released |
+| Android Game Memory source | branch `android-apk-build`, commit `50b33f158d1da618f61cecd95d6ea74b2a6c951b` | Pending the new Android emulator, release-build, malware-scan and signing gates |
+
+The shared Official API save/conflict behaviours were validated with a disposable test account: first save, event retry, revision increment, stale-device conflict preservation and post-cleanup empty read. All synthetic records were removed after testing.
+
+The Owner archive schema and UI are deployed. A real Owner-authenticated same-origin signed import still needs to be completed from the Owner session before the archive can be considered populated and operationally verified.
+
+The first Android emulator attempt found an instrumentation-only issue in the Play Store debug flavour: a viewport test had requested ads be skipped, but the test flag was not being honoured. The fix now applies only to debuggable instrumentation launches; the rerun must pass before issuing a new signed APK.
+
+**Not yet complete:** exact board/turn/timer restoration on every title and a manual two-account Web ↔ Android multiplayer recovery test. These remain explicit Phase 2 gates.
