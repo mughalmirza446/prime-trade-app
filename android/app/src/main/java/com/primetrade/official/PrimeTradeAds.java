@@ -43,8 +43,16 @@ public final class PrimeTradeAds {
     private static volatile boolean sdkReady;
     private static volatile boolean preloadStarted;
     private static volatile boolean fullScreenAdShowing;
+    private static volatile boolean instrumentationAdsDisabled;
 
     private PrimeTradeAds() { }
+
+    /** Test-only escape hatch. Release builds cannot activate this switch. */
+    static void setInstrumentationAdsDisabled(Activity activity, boolean disabled) {
+        instrumentationAdsDisabled = disabled && activity != null
+                && (activity.getApplicationInfo().flags
+                & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
 
     /** Explicit UI gate: ads are permitted only while the Game Zone is the active screen. */
     static void setGameSectionActive(boolean active) {
@@ -57,8 +65,8 @@ public final class PrimeTradeAds {
 
     /** UMP consent and SDK preparation start only after the user opens Game Zone. */
     public static void refreshConsentAndPrepare(Activity activity) {
-        if (activity == null || activity.isFinishing() || !isGameSectionActive() ||
-                !BuildConfig.PT_ADS_ENABLED || BuildConfig.PT_ADS_APP_ID.isEmpty() ||
+        if (activity == null || activity.isFinishing() || instrumentationAdsDisabled
+                || !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || BuildConfig.PT_ADS_APP_ID.isEmpty() ||
                 BuildConfig.PT_SNAKE_AD_UNIT_ID.isEmpty() || !hasValidatedInternet(activity)) {
             return;
         }
@@ -105,7 +113,7 @@ public final class PrimeTradeAds {
     }
 
     private static void initialiseIfAllowed(Activity activity, ConsentInformation info) {
-        if (!isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !info.canRequestAds() ||
+        if (instrumentationAdsDisabled || !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !info.canRequestAds() ||
                 !hasValidatedInternet(activity)) return;
         synchronized (LOCK) {
             if (sdkReady || sdkInitialising) {
@@ -143,7 +151,7 @@ public final class PrimeTradeAds {
     }
 
     private static void startPreloadingIfReady() {
-        if (!isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !sdkReady) return;
+        if (instrumentationAdsDisabled || !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !sdkReady) return;
         ConsentInformation info = consentInformation;
         if (info == null || !info.canRequestAds()) return;
         synchronized (LOCK) {
@@ -176,7 +184,7 @@ public final class PrimeTradeAds {
      */
     public static boolean showGameInterstitial(Activity activity, Runnable onClosed) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
-                || !isGameSectionActive()) return false;
+                || instrumentationAdsDisabled || !isGameSectionActive()) return false;
         android.content.SharedPreferences pacing = activity.getSharedPreferences(
                 "prime_game_ad_pacing", Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
@@ -189,7 +197,7 @@ public final class PrimeTradeAds {
 
     public static boolean showSnakeInterstitial(Activity activity, Runnable onClosed) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() ||
-                !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !sdkReady ||
+                instrumentationAdsDisabled || !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED || !sdkReady ||
                 !hasValidatedInternet(activity)) return false;
 
         ConsentInformation info = consentInformation;
@@ -240,7 +248,7 @@ public final class PrimeTradeAds {
      * from Google's earned-reward callback; closing/skipping the video gives nothing. */
     public static boolean showRewardedGameAd(Activity activity, Runnable onRewardEarned) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
-                || !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED
+                || instrumentationAdsDisabled || !isGameSectionActive() || !BuildConfig.PT_ADS_ENABLED
                 || BuildConfig.PT_REWARDED_AD_UNIT_ID.isEmpty() || !sdkReady
                 || fullScreenAdShowing || !hasValidatedInternet(activity)) return false;
         ConsentInformation info = consentInformation;
