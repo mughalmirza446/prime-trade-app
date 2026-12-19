@@ -161,7 +161,7 @@ Official owns the canonical player state. Android owns only its encrypted local 
 
 | Component | Verified baseline | Status |
 |---|---|---|
-| Official Web App | v194 | Live; authenticated Game Memory API, full Game Memory hero/architecture UI and validated restore adapters for the 15-game Web catalogue |
+| Official Web App | v195 | Live; authenticated Game Memory API, full Game Memory hero/architecture UI and validated restore adapters for the 15-game Web catalogue |
 | Private Owner Control | v132 | Live; private Memory Console diagram, KPI panel and immutable checkpoint/conflict history |
 | Android APK | v1.13.4 latest signed; v1.13.5 queued | Latest signed release (v1.13.5 build queued); the newer Game Memory source is committed but not yet released |
 | Android Game Memory source | branch `android-apk-build`, commit `9d52955c7524c93e0dda03adf3ec51d638cafddd` | v1.13.5 run #536 is in progress; emulator, release, ClamAV and signature gates remain |
