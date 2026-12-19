@@ -525,9 +525,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         } catch (Exception ignored) {}
         requestBusy = true;
         setLobbyBusy(true);
-        status.setText("ranked".equals(mode)
-                ? "Finding a closer-rated PRIME TRADE opponent…"
-                : "Searching for the fastest available PRIME TRADE opponent…");
+        status.setText(matchmakingWaitingMessage());
         remote.request(API, "POST", body, (data, error) -> {
             requestBusy = false;
             setLobbyBusy(false);
@@ -539,9 +537,12 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             }
             acceptMatch(data.optJSONObject("match"));
             if (data.optBoolean("matched", false)) {
-                status.setText("OPPONENT FOUND · " + ("ranked".equals(mode) ? "Ranked" : "Quick") + " Match is ready.");
+                JSONObject matched = data.optJSONObject("match");
+                boolean aiOpponent = data.optBoolean("ai_match", false)
+                        || (matched != null && matched.optBoolean("ai_opponent", false));
+                status.setText(matchmakingReadyMessage(mode, aiOpponent));
             } else {
-                status.setText("SEARCH ACTIVE · Keep this screen open. You can cancel the search at any time.");
+                status.setText(matchmakingWaitingMessage());
             }
         });
     }
@@ -666,7 +667,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         opponentInfo.setText(hostName + "   VS   " + guestName);
         String statusText;
         if ("waiting".equals(match.optString("status"))) statusText = matchmaking
-                ? "QUICK MATCH SEARCH · Looking for a compatible PRIME TRADE player. Cancel whenever you like."
+                ? matchmakingWaitingMessage()
                 : "WAITING FOR OPPONENT · Share the private room code above.";
         else if ("completed".equals(match.optString("status"))) statusText = match.optString("result", "MATCH COMPLETE");
         else if ("active".equals(match.optString("status"))) statusText = myTurn() ? "YOUR TURN · Make a move on the board." : "OPPONENT'S TURN · Waiting for the other player.";
@@ -731,6 +732,17 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 && nowMs - lastAttemptMs >= 6500L;
     }
 
+    static String matchmakingReadyMessage(String mode, boolean aiOpponent) {
+        String label = "ranked".equalsIgnoreCase(mode) ? "Ranked" : "Quick";
+        return aiOpponent
+                ? "PRIME TRADE AI READY · Your " + label + " Match is ready."
+                : "OPPONENT FOUND · " + label + " Match is ready.";
+    }
+
+    static String matchmakingWaitingMessage() {
+        return "HUMAN-FIRST SEARCH · Live players are checked first. PRIME TRADE AI joins automatically after about 10 seconds.";
+    }
+
     private void retryMatchmakingQueueIfDue() {
         if (destroyed || match == null) return;
         String state = match.optString("status", "");
@@ -752,7 +764,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         lastQueueRetryAt = android.os.SystemClock.elapsedRealtime();
         queueRetryBusy = true;
         requestBusy = true;
-        status.setText("SEARCH ACTIVE · Checking the shared PRIME TRADE player queue…");
+        status.setText(matchmakingWaitingMessage());
         remote.request(API, "POST", body, (data, error) -> {
             queueRetryBusy = false;
             requestBusy = false;
@@ -770,9 +782,11 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             boolean found = data.optBoolean("matched", false);
             acceptMatch(updated);
             if (found) {
-                status.setText("✓  OPPONENT FOUND · " + gameCode.toUpperCase(Locale.ROOT) + " MATCH READY");
+                boolean aiOpponent = data.optBoolean("ai_match", false)
+                        || updated.optBoolean("ai_opponent", false);
+                status.setText(matchmakingReadyMessage(mode, aiOpponent));
             } else if ("waiting".equals(updated.optString("status", ""))) {
-                status.setText("SEARCH ACTIVE · Your saved queue will keep checking automatically.");
+                status.setText(matchmakingWaitingMessage());
             }
             schedulePoll();
         });

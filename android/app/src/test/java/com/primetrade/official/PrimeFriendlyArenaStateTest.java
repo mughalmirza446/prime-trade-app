@@ -83,4 +83,20 @@ public final class PrimeFriendlyArenaStateTest {
         assertFalse(PrimeFriendlyArenaView.shouldRetryMatchmaking(
                 false, true, true, false, false, 12000L, 1000L));
     }
+
+    @Test public void quickAndRankedMatchesExplainWhenAiJoins() {
+        assertEquals("PRIME TRADE AI READY · Your Quick Match is ready.",
+                PrimeFriendlyArenaView.matchmakingReadyMessage("quick", true));
+        assertEquals("PRIME TRADE AI READY · Your Ranked Match is ready.",
+                PrimeFriendlyArenaView.matchmakingReadyMessage("ranked", true));
+        assertEquals("OPPONENT FOUND · Quick Match is ready.",
+                PrimeFriendlyArenaView.matchmakingReadyMessage("quick", false));
+    }
+
+    @Test public void waitingMessagePromisesHumanFirstAndBoundedAiFallback() {
+        String message = PrimeFriendlyArenaView.matchmakingWaitingMessage();
+        assertTrue(message.contains("Live players are checked first"));
+        assertTrue(message.contains("10 seconds"));
+        assertTrue(message.contains("PRIME TRADE AI joins automatically"));
+    }
 }
