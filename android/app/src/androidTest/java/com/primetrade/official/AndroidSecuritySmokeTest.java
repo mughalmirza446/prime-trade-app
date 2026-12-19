@@ -34,6 +34,49 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public final class AndroidSecuritySmokeTest {
     @Test
+    public void gameMemoryCapturesNativeProgressIntoEncryptedOfflineOutbox() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences memory =
+                context.getSharedPreferences("pt_game_memory_unit_v1", Context.MODE_PRIVATE);
+        android.content.SharedPreferences snake =
+                context.getSharedPreferences("prime_snake_local_game", Context.MODE_PRIVATE);
+        memory.edit().clear().commit();
+        snake.edit().clear().putInt("best_score", 4321).putInt("unlocked_level", 4).commit();
+        try {
+            PrimeGameMemoryStore.capture(context, "prime_snake");
+
+            org.json.JSONArray pending = PrimeGameMemoryStore.pending(context);
+            assertEquals("One native game checkpoint must be queued", 1, pending.length());
+            JSONObject checkpoint = pending.getJSONObject(0);
+            assertEquals("snake", checkpoint.optString("game_code"));
+            assertEquals("android", checkpoint.optString("source_platform"));
+            assertTrue("A unique event ID is required for safe retries",
+                    checkpoint.optString("event_id").length() >= 16);
+            assertEquals(0L, checkpoint.optLong("expected_revision"));
+
+            JSONObject state = checkpoint.getJSONObject("state");
+            assertEquals("snake", state.optString("active_game"));
+            JSONObject nativePrefs = state.getJSONObject("native_preferences");
+            assertEquals("prime_snake_local_game", nativePrefs.optString("primary_file"));
+            assertEquals(4321,
+                    nativePrefs.getJSONObject("primary_values").optInt("best_score"));
+            assertEquals(4,
+                    nativePrefs.getJSONObject("primary_values").optInt("unlocked_level"));
+
+            String encrypted = memory.getString("pending_v1", "");
+            assertTrue("The Game Memory outbox must be AES-GCM encrypted",
+                    LocalDataCipher.isEncrypted(encrypted));
+            assertFalse("Native progress keys must not be stored as plaintext",
+                    encrypted.contains("best_score"));
+            assertFalse("The game payload must not be stored as plaintext",
+                    encrypted.contains("prime_snake_local_game"));
+        } finally {
+            memory.edit().clear().commit();
+            snake.edit().clear().commit();
+        }
+    }
+
+    @Test
     public void authVaultEncryptsAndReadsCredentials() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         AuthVault.clear(context);
