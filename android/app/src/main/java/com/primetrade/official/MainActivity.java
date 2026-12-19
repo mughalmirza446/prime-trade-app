@@ -456,6 +456,10 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void postGameZoneActivity(String action,String gameCode,String gameTitle,String label,Runnable after){
+        if("game_close".equals(action)&&gameCode!=null&&!gameCode.isEmpty()){
+            PrimeGameMemoryStore.capture(this,gameCode);
+            PrimeGameMemorySync.enqueue(this);
+        }
         if(!AuthVault.hasCredentials(this)||!internet()){
             if(after!=null)after.run();
             return;
@@ -492,6 +496,10 @@ public class MainActivity extends FragmentActivity {
     private void startGameZoneSession(Runnable after){
         if(!AuthVault.hasCredentials(this)||!nativeMode||!internet()||locked)return;
         boolean starting=!gameZoneSessionStarted;
+        if(starting){
+            PrimeGameMemorySync.schedulePeriodic(this);
+            PrimeGameMemorySync.enqueue(this);
+        }
         gameZoneSessionStarted=true;
         postGameZoneActivity(starting?"start":"heartbeat",null,null,
                 starting?"Game Zone app opened / signed in":"Game Zone foreground heartbeat",()->{
@@ -508,6 +516,10 @@ public class MainActivity extends FragmentActivity {
                 if(!nativeMode||locked||!gameZoneSessionStarted||!AuthVault.hasCredentials(MainActivity.this)){
                     stopGameZoneHeartbeat();
                     return;
+                }
+                if(!lastAuditedGameCode.isEmpty()){
+                    PrimeGameMemoryStore.capture(MainActivity.this,lastAuditedGameCode);
+                    PrimeGameMemorySync.enqueueIfIdle(MainActivity.this);
                 }
                 postGameZoneActivity("heartbeat",null,null,"Game Zone foreground heartbeat",()->{
                     if(gameZoneSessionStarted&&!locked&&nativeMode)
