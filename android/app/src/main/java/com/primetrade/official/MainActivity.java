@@ -1272,6 +1272,11 @@ public class MainActivity extends FragmentActivity {
         });
     }
 
+    private boolean instrumentationSkipAuthBridgeNetwork(){
+        return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && getIntent().getBooleanExtra("pt_test_skip_auth_bridge_network", false);
+    }
+
     private void showWebLogin(){
         stopAuthorizationProfileHeartbeat();
         // The user always sees the native Android sign-in screen. A 1x1, non-interactive
@@ -1283,7 +1288,15 @@ public class MainActivity extends FragmentActivity {
         if(bottomNavView!=null)bottomNavView.setVisibility(View.GONE);
         if(web!=null){
             web.setVisibility(View.VISIBLE);
-            if(internet()&&!authBridgeReady)web.loadUrl(BRIDGE_URL);
+            if(internet()&&!authBridgeReady){
+                if(instrumentationSkipAuthBridgeNetwork()){
+                    web.loadDataWithBaseURL("https://prime-trade-v14.hatchable.site/",
+                            "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body></body></html>",
+                            "text/html","UTF-8",null);
+                }else{
+                    web.loadUrl(BRIDGE_URL);
+                }
+            }
         }
         if(!internet()&&nativeSignIn!=null)nativeSignIn.setAuthError("Connect to the internet to sign in. Your saved offline data is unchanged.");
     }
