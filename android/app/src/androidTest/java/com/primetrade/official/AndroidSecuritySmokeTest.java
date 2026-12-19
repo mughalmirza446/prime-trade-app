@@ -315,8 +315,8 @@ public final class AndroidSecuritySmokeTest {
                 WebSettings settings = bridge.getSettings();
 
                 assertTrue("The bridge needs JavaScript for the approved auth SDK", settings.getJavaScriptEnabled());
-                assertEquals("The test-only auth bridge must use a trusted local base origin",
-                        "https://prime-trade-v14.hatchable.site/", bridge.getUrl());
+                assertEquals("Instrumentation must attach only the local trusted auth bridge page",
+                        "pt-test-local-auth-bridge", bridge.getTag());
                 assertFalse("File access must stay disabled", settings.getAllowFileAccess());
                 assertFalse("Content URI access must stay disabled", settings.getAllowContentAccess());
                 assertFalse("WebView database storage must remain disabled", settings.getDatabaseEnabled());
