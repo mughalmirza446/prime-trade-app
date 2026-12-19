@@ -41,7 +41,6 @@ public final class PrimeGameMemoryStore {
             state.put("native_game_code", nativeCode);
             state.put("native_preferences", nativePreferences);
             state.put("progress", progress);
-            state.put("checkpoint_at", System.currentTimeMillis());
             state.put("active_game", code);
 
             int bestScore = bestScore(nativePreferences);
@@ -93,17 +92,21 @@ public final class PrimeGameMemoryStore {
     }
 
     static void acknowledge(Context context, String gameCode, long revision, JSONObject state) {
-        String code = canonicalCode(gameCode);
-        JSONObject revisions = read(REVISIONS, context);
-        revisions.put(code, Math.max(0, revision));
-        write(REVISIONS, revisions, context);
-        JSONObject pending = read(PENDING, context);
-        pending.remove(code);
-        write(PENDING, pending, context);
-        if (state != null) {
-            JSONObject remote = read(REMOTE, context);
-            remote.put(code, state);
-            write(REMOTE, remote, context);
+        try {
+            String code = canonicalCode(gameCode);
+            JSONObject revisions = read(REVISIONS, context);
+            revisions.put(code, Math.max(0, revision));
+            write(REVISIONS, revisions, context);
+            JSONObject pending = read(PENDING, context);
+            pending.remove(code);
+            write(PENDING, pending, context);
+            if (state != null) {
+                JSONObject remote = read(REMOTE, context);
+                remote.put(code, state);
+                write(REMOTE, remote, context);
+            }
+        } catch (Exception error) {
+            android.util.Log.w("PRIME TRADE", "Game Memory acknowledgement could not be stored.", error);
         }
     }
 
@@ -123,24 +126,28 @@ public final class PrimeGameMemoryStore {
 
     static void applyRemoteSnapshots(Context context, JSONArray rows) {
         if (context == null || rows == null) return;
-        JSONObject pending = read(PENDING, context);
-        JSONObject revisions = read(REVISIONS, context);
-        JSONObject remoteMap = read(REMOTE, context);
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject row = rows.optJSONObject(i);
-            if (row == null) continue;
-            String code = canonicalCode(row.optString("game_code", ""));
-            if (code.isEmpty()) continue;
-            JSONObject state = row.optJSONObject("state");
-            if (state == null) state = new JSONObject();
-            remoteMap.put(code, state);
-            if (pending.has(code)) continue; // Never replace an unacknowledged local checkpoint.
-            revisions.put(code, Math.max(0, row.optLong("revision", 0L)));
-            applyNativePreferences(context, state.optJSONObject("native_preferences"));
-            applyWebProgress(context, code, state.optJSONObject("progress"));
+        try {
+            JSONObject pending = read(PENDING, context);
+            JSONObject revisions = read(REVISIONS, context);
+            JSONObject remoteMap = read(REMOTE, context);
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                String code = canonicalCode(row.optString("game_code", ""));
+                if (code.isEmpty()) continue;
+                JSONObject state = row.optJSONObject("state");
+                if (state == null) state = new JSONObject();
+                remoteMap.put(code, state);
+                if (pending.has(code)) continue; // Never replace an unacknowledged local checkpoint.
+                revisions.put(code, Math.max(0, row.optLong("revision", 0L)));
+                applyNativePreferences(context, state.optJSONObject("native_preferences"));
+                applyWebProgress(context, code, state.optJSONObject("progress"));
+            }
+            write(REVISIONS, revisions, context);
+            write(REMOTE, remoteMap, context);
+        } catch (Exception error) {
+            android.util.Log.w("PRIME TRADE", "Remote Game Memory snapshot could not be applied.", error);
         }
-        write(REVISIONS, revisions, context);
-        write(REMOTE, remoteMap, context);
     }
 
     private static JSONObject captureNativePreferences(Context context, String nativeCode, String canonical) throws Exception {
@@ -391,6 +398,21 @@ public final class PrimeGameMemoryStore {
     private static String canonicalCode(String nativeCode) {
         if (nativeCode == null) return "";
         switch (nativeCode) {
+            case "snake": return "snake";
+            case "block": return "block";
+            case "sort": return "sort";
+            case "word": return "word";
+            case "chess": return "chess";
+            case "tictactoe": return "tictactoe";
+            case "mines": return "mines";
+            case "lights": return "lights";
+            case "reflex": return "reflex";
+            case "merge": return "merge";
+            case "memory": return "memory";
+            case "sudoku": return "sudoku";
+            case "tetris": return "tetris";
+            case "connect": return "connect";
+            case "checkers": return "checkers";
             case "prime_snake": return "snake";
             case "block_puzzle": return "block";
             case "sort_puzzle": return "sort";
