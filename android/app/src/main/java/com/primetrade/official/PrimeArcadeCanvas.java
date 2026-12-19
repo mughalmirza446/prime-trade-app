@@ -20,8 +20,27 @@ final class PrimeArcadeCanvas {
     private PrimeArcadeCanvas() {}
 
     static int ambientFrameIntervalMillis() {
-        return currentTier == PrimeGamePerformanceProfile.LOW ? 66
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 40 : 33;
+        return (int) PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(currentTier);
+    }
+
+    static int backdropStarCountForTier(int deviceTier) {
+        return deviceTier == PrimeGamePerformanceProfile.LOW ? 12
+                : deviceTier == PrimeGamePerformanceProfile.BALANCED ? 32 : 64;
+    }
+
+    static int perspectiveVerticalLineCountForTier(int deviceTier) {
+        return deviceTier == PrimeGamePerformanceProfile.LOW ? 5
+                : deviceTier == PrimeGamePerformanceProfile.BALANCED ? 8 : 12;
+    }
+
+    static int perspectiveHorizontalLineCountForTier(int deviceTier) {
+        return deviceTier == PrimeGamePerformanceProfile.LOW ? 3
+                : deviceTier == PrimeGamePerformanceProfile.BALANCED ? 5 : 8;
+    }
+
+    static int inlayGrainCountForTier(int deviceTier) {
+        return deviceTier == PrimeGamePerformanceProfile.LOW ? 3
+                : deviceTier == PrimeGamePerformanceProfile.BALANCED ? 5 : 8;
     }
 
     static void configure(Context context) {
@@ -87,8 +106,7 @@ final class PrimeArcadeCanvas {
         
 
         // Keep the moving particle field smaller on mid-range hardware.
-        int starCount = currentTier == PrimeGamePerformanceProfile.LOW ? 12
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 24 : 38;
+        int starCount = backdropStarCountForTier(currentTier);
         for (int i = 0; i < starCount; i++) {
             float x = ((i * 47) % 101) / 100f * width;
             float drift = (phase * (i % 4 + 1) * 19f) % Math.max(1f, height);
@@ -134,8 +152,7 @@ final class PrimeArcadeCanvas {
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        int verticalLines = currentTier == PrimeGamePerformanceProfile.LOW ? 5
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 7 : 10;
+        int verticalLines = perspectiveVerticalLineCountForTier(currentTier);
         for (int i = 0; i <= verticalLines; i++) {
             float edgeX = width * i / (float) verticalLines;
             paint.setStrokeWidth(i % 5 == 0 ? 1f : .65f);
@@ -143,8 +160,7 @@ final class PrimeArcadeCanvas {
                     i % 5 == 0 ? 22 : 11));
             canvas.drawLine(width * .5f, horizon, edgeX, height, paint);
         }
-        int horizontalLines = currentTier == PrimeGamePerformanceProfile.LOW ? 3
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 4 : 6;
+        int horizontalLines = perspectiveHorizontalLineCountForTier(currentTier);
         for (int i = 1; i <= horizontalLines; i++) {
             float t = i / (float) horizontalLines;
             float y = horizon + (height - horizon) * t * t;
@@ -181,8 +197,7 @@ final class PrimeArcadeCanvas {
         float width = Math.max(.55f, detailScale);
         if (walnut) {
             // Fine, irregular grain lines follow the long axis of real walnut boards.
-            int grainCount = currentTier == PrimeGamePerformanceProfile.LOW ? 3
-                    : currentTier == PrimeGamePerformanceProfile.BALANCED ? 4 : 6;
+            int grainCount = inlayGrainCountForTier(currentTier);
             for (int i = 0; i < grainCount; i++) {
                 float y = bounds.top + bounds.height() * (i + 1f) / (grainCount + 1f);
                 float wave = (float) Math.sin(phase * 6.28318f + i * 1.41f)
