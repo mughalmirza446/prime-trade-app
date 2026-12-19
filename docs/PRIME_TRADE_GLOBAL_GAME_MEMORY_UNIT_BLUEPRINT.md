@@ -41,9 +41,9 @@ Every canonical save contains:
 - last_event_id — idempotency key for safe retries.
 - created_at, updated_at, last_played_at — server timestamps.
 
-The Game Memory Unit has two Official tables:
-- game_zone_memory: one latest canonical snapshot per player and game.
-- game_zone_memory_events: append-only saved checkpoints and preserved conflict copies.
+To keep the Free-plan table quota unchanged, the Game Memory Unit extends two existing Official Game Zone tables rather than creating new tables:
+- game_zone_player_stats: one latest canonical memory snapshot per player and game, alongside existing verified game statistics.
+- game_zone_activity_events: checkpoint event IDs and revision metadata; stale cross-device conflict copies are stored in the dedicated memory columns with their full JSONB snapshot and no expiry.
 
 The save API uses optimistic revision checks. An out-of-date device receives a conflict response and its submitted snapshot is preserved separately; it is not allowed to silently replace a newer save. Repeated event IDs are idempotent, repeated identical state hashes do not create new revisions, and requests are capped at 60 KB per checkpoint.
 
@@ -70,7 +70,7 @@ The save API uses optimistic revision checks. An out-of-date device receives a c
 ## 4. First implementation delivered in the current release
 
 ### Official Web App
-- New versioned Game Memory database model and authenticated /api/game-zone-memory endpoint.
+- Versioned Game Memory fields added to the existing Game Zone stats and activity tables, plus the authenticated /api/game-zone-memory endpoint.
 - Server-side hash, revision validation, duplicate-request handling and conflict journal.
 - Web Game Zone checkpoints include shared progress, local settings and the active runtime-state snapshot where it fits the safe payload limit.
 - Remote state is retained locally as the merge base so a Web checkpoint does not discard Android-specific state.
