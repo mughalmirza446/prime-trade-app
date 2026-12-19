@@ -260,6 +260,7 @@ public final class AndroidSecuritySmokeTest {
 
         Intent launch = new Intent(context, MainActivity.class);
         launch.putExtra("pt_test_skip_startup_lock", true);
+        launch.putExtra("pt_test_skip_auth_bridge_network", true);
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(launch)) {
             scenario.onActivity(activity -> {
                 View root = activity.findViewById(android.R.id.content);
@@ -271,6 +272,8 @@ public final class AndroidSecuritySmokeTest {
                 WebSettings settings = bridge.getSettings();
 
                 assertTrue("The bridge needs JavaScript for the approved auth SDK", settings.getJavaScriptEnabled());
+                assertEquals("The test-only auth bridge must use a trusted local base origin",
+                        "https://prime-trade-v14.hatchable.site/", bridge.getUrl());
                 assertFalse("File access must stay disabled", settings.getAllowFileAccess());
                 assertFalse("Content URI access must stay disabled", settings.getAllowContentAccess());
                 assertFalse("WebView database storage must remain disabled", settings.getDatabaseEnabled());
