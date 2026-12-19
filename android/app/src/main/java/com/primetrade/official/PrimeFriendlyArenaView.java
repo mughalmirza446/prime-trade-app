@@ -222,7 +222,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         roomActions = new LinearLayout(context);
         roomActions.setOrientation(HORIZONTAL);
         roomActions.setGravity(Gravity.CENTER);
-        shareButton = button(context, "COPY CODE", false);
+        shareButton = button(context, "SHARE INVITE", false);
         cancelButton = button(context, "CANCEL", false);
         refreshButton = button(context, "SYNC", false);
         roomActions.addView(shareButton, new LinearLayout.LayoutParams(0, dp(40), 1));
@@ -1079,22 +1079,52 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         return String.valueOf((char) ('a' + col)) + (8 - row);
     }
 
+    static String buildInvitationUrl(String roomCode, String gameCode) {
+        String code = String.valueOf(roomCode == null ? "" : roomCode).trim()
+                .toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (!code.matches("^[A-Z0-9]{6}$")) return "";
+        String game = String.valueOf(gameCode == null ? "" : gameCode).trim().toLowerCase(Locale.ROOT);
+        boolean supported = false;
+        for (String candidate : GAME_CODES) {
+            if (candidate.equals(game)) { supported = true; break; }
+        }
+        if (!supported) game = "chess";
+        return "https://prime-trade-v14.hatchable.site/games.html?invite=" + code + "&game=" + game;
+    }
+
     private void copyRoomCode() {
         if (match == null) return;
         String code = match.optString("room_code", "");
-        if (code.length() != 6) return;
+        String gameCode = match.optString("game_code", "chess");
+        String inviteUrl = buildInvitationUrl(code, gameCode);
+        if (inviteUrl.isEmpty()) {
+            status.setText("The room invitation is not ready yet. Sync the room and try again.");
+            return;
+        }
+        String gameName = GAME_LABELS[gameIndex(gameCode)];
+        String message = "Join my PRIME TRADE " + gameName + " match.\n"
+                + "Open this secure invitation link: " + inviteUrl + "\n"
+                + "Or enter room code: " + code + "\n"
+                + "Sign in with your approved PRIME TRADE account to join.";
         ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText("PRIME TRADE match code", code));
-            Toast.makeText(getContext(), "Invitation code copied: " + code, Toast.LENGTH_LONG).show();
+            clipboard.setPrimaryClip(ClipData.newPlainText("PRIME TRADE match invitation", message));
+            Toast.makeText(getContext(), "Invitation link and room code copied.", Toast.LENGTH_LONG).show();
         }
         try {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(Intent.EXTRA_TEXT, "Join my PRIME TRADE " + match.optString("game_code", "game")
-                    + " match. Open PRIME TRADE Game Zone and enter this invitation code: " + code);
-            getContext().startActivity(Intent.createChooser(send, "Share PRIME TRADE match invitation"));
-        } catch (Exception ignored) {}
+            send.putExtra(Intent.EXTRA_SUBJECT, "PRIME TRADE " + gameName + " invitation");
+            send.putExtra(Intent.EXTRA_TEXT, message);
+            getContext().startActivity(Intent.createChooser(send, "Share PRIME TRADE game invitation"));
+        } catch (Exception error) {
+            status.setText("Invitation copied. Share this link: " + inviteUrl);
+        }
+    }
+
+    private static int gameIndex(String gameCode) {
+        for (int i = 0; i < GAME_CODES.length; i++) if (GAME_CODES[i].equals(gameCode)) return i;
+        return 0;
     }
 
     private void setLobbyBusy(boolean busy) {

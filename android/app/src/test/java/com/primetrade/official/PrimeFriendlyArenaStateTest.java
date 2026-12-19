@@ -1,11 +1,25 @@
 package com.primetrade.official;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
 public final class PrimeFriendlyArenaStateTest {
+    @Test public void sharedInviteLinkPrefillsTheOfficialWebArena() {
+        assertEquals("https://prime-trade-v14.hatchable.site/games.html?invite=AB12CD&game=chess",
+                PrimeFriendlyArenaView.buildInvitationUrl("ab12cd", "chess"));
+        assertEquals("https://prime-trade-v14.hatchable.site/games.html?invite=XY78ZW&game=checkers",
+                PrimeFriendlyArenaView.buildInvitationUrl("xy-78zw", "checkers"));
+    }
+
+    @Test public void invalidInviteCodesAreRejectedAndUnknownGamesAreSafe() {
+        assertEquals("", PrimeFriendlyArenaView.buildInvitationUrl("ABC12", "chess"));
+        assertEquals("https://prime-trade-v14.hatchable.site/games.html?invite=ABC123&game=chess",
+                PrimeFriendlyArenaView.buildInvitationUrl("ABC123", "not-a-live-game"));
+    }
+
     @Test public void waitingRoomCannotBeExitedWithoutCancellation() {
         assertTrue(PrimeFriendlyArenaView.shouldProtectExit("waiting", false));
     }
