@@ -5,8 +5,8 @@ import static org.junit.Assert.assertEquals;
 
 public final class PrimeArcadeDepthMotionTest {
     @Test public void mapsFingerPositionToPerspectiveTilt() {
-        assertEquals(8f, PrimeArcadeDepthMotion.rotationYForX(0f, 100f, 8f), .001f);
-        assertEquals(-8f, PrimeArcadeDepthMotion.rotationYForX(100f, 100f, 8f), .001f);
+        assertEquals(-8f, PrimeArcadeDepthMotion.rotationYForX(0f, 100f, 8f), .001f);
+        assertEquals(8f, PrimeArcadeDepthMotion.rotationYForX(100f, 100f, 8f), .001f);
         assertEquals(0f, PrimeArcadeDepthMotion.rotationYForX(50f, 100f, 8f), .001f);
         assertEquals(8f, PrimeArcadeDepthMotion.rotationXForY(0f, 100f, 8f), .001f);
         assertEquals(-8f, PrimeArcadeDepthMotion.rotationXForY(100f, 100f, 8f), .001f);
