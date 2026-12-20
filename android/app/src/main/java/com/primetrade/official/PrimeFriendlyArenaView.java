@@ -291,12 +291,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             LinearLayout.LayoutParams quickMessageChipLp = new LinearLayout.LayoutParams(-2, dp(36));
             quickMessageChipLp.rightMargin = dp(6);
             quickMessageRow.addView(quick, quickMessageChipLp);
-            quick.setOnClickListener(v -> {
-                if (match == null || !"active".equals(match.optString("status", "")) || chatBusy) return;
-                chatInput.setText(phrase);
-                chatInput.setSelection(chatInput.length());
-                sendChat();
-            });
+            quick.setOnClickListener(v -> sendQuickChat(phrase));
         }
         quickMessageScroll.addView(quickMessageRow, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
         LayoutParams quickMessageLp = new LayoutParams(-1, dp(42));
@@ -1082,6 +1077,14 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         } catch (Exception ignored) {
             return "";
         }
+    }
+
+    private void sendQuickChat(String phrase) {
+        if (destroyed || match == null || !"active".equals(match.optString("status", "")) || chatBusy) return;
+        chatInput.setText(phrase);
+        chatInput.setSelection(chatInput.length());
+        // Reuse the same acknowledged send path as manually composed messages.
+        sendChat();
     }
 
     private void sendChat() {
