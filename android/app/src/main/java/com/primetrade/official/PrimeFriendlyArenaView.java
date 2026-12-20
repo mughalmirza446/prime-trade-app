@@ -288,9 +288,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             quick.setTextSize(8);
             quick.setMinWidth(dp(54));
             quick.setPadding(dp(10), 0, dp(10), 0);
-            LinearLayout.LayoutParams quickLp = new LinearLayout.LayoutParams(-2, dp(36));
-            quickLp.rightMargin = dp(6);
-            quickMessageRow.addView(quick, quickLp);
+            LinearLayout.LayoutParams quickMessageChipLp = new LinearLayout.LayoutParams(-2, dp(36));
+            quickMessageChipLp.rightMargin = dp(6);
+            quickMessageRow.addView(quick, quickMessageChipLp);
             quick.setOnClickListener(v -> {
                 if (match == null || !"active".equals(match.optString("status", "")) || chatBusy) return;
                 chatInput.setText(phrase);
