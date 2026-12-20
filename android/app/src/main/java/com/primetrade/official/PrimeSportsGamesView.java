@@ -65,7 +65,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private JSONObject challengeMatch;
     private String challengeMatchId = "";
     private int lastChallengeChatId = 0;
-    private boolean challengeBusy, challengeChatBusy, challengeScoreSubmitted;
+    private boolean challengeBusy, challengeChatBusy, challengeScoreSubmitted, challengeScoreSubmitting;
     private boolean challengeRoundFinished;
     private int lastFinishedScore, lastFinishedLevel = 1;
     private final Runnable challengePoll = new Runnable() {
@@ -347,6 +347,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         lastChallengeChatId = 0;
         challengeMessages.clear();
         challengeScoreSubmitted = false;
+        challengeScoreSubmitting = false;
         challengeCodeInput.setText(incoming.optString("room_code", ""));
         String state = incoming.optString("status", "");
         challengeStatus.setText("ROOM " + incoming.optString("room_code", "------")
@@ -444,8 +445,9 @@ final class PrimeSportsGamesView extends LinearLayout {
     }
 
     private void submitChallengeScoreIfReady() {
-        if (!challengeRoundFinished || challengeScoreSubmitted || challengeMatch == null
+        if (!challengeRoundFinished || challengeScoreSubmitted || challengeScoreSubmitting || challengeMatch == null
                 || !"active".equals(challengeMatch.optString("status","")) || remoteAction == null) return;
+        challengeScoreSubmitting = true;
         JSONObject body = new JSONObject();
         try {
             body.put("action","submit_score");
@@ -455,6 +457,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         } catch (Exception ignored) {}
         challengeStatus.setText("SCORE READY · SUBMITTING YOUR RESULT TO THE PRIVATE CHALLENGE…");
         remoteAction.request("/api/game-zone-matches","POST",body,(data,error)->{
+            challengeScoreSubmitting = false;
             if (destroyed) return;
             if (error == null && data != null && data.optBoolean("ok",false)) {
                 challengeScoreSubmitted = true;
@@ -575,7 +578,6 @@ final class PrimeSportsGamesView extends LinearLayout {
     private void resetGame(boolean next) {
         handler.removeCallbacks(frame);
         finished = false;
-        challengeRoundFinished = false;
         stageWon = false;
         paused = false;
         moving = false;
