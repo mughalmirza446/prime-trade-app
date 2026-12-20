@@ -1,0 +1,498 @@
+package com.primetrade.official;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Random;
+
+/**
+ * Native sports arcade titles: Snooker Pro and Car Racing Pro.
+ * The games are self-contained Canvas experiences, keep offline progress, and
+ * feed verified results through the host's active Game Zone session.
+ */
+final class PrimeSportsGamesView extends LinearLayout {
+    interface ResultListener {
+        void onResult(String gameCode, String gameTitle, int score,
+                      int levelReached, int unlockedTo, boolean won);
+    }
+
+    private static final String PREFS = "pt_expanded_game_progress_v1";
+    private static final int NAVY = 0xFF0A1E32;
+    private static final int GOLD = 0xFFE7C47E;
+    private static final int SKY = 0xFF79DDF4;
+
+    private final Context appContext;
+    private final String gameCode;
+    private final ResultListener resultListener;
+    private final SharedPreferences preferences;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Random random = new Random();
+    private final ArenaCanvas arena;
+    private final TextView levelValue, scoreValue, bestValue, tierValue, message;
+    private final Button primaryAction;
+    private SeekBar powerBar;
+    private int level, unlocked, best, score;
+    private boolean finished, paused, moving;
+    private boolean destroyed;
+    private float power = .68f;
+    private float aimAngle = 0f;
+    private int potted, shots, fouls, lives, coins, lane;
+    private float distance, boost = 100f, roadOffset, spawnTimer, hitCooldown;
+    private float cueX = 210f, cueY = 250f;
+    private final ArrayList<Ball> balls = new ArrayList<>();
+    private final ArrayList<RoadObject> roadObjects = new ArrayList<>();
+    private long lastFrameAt;
+
+    private final Runnable frame = new Runnable() {
+        @Override public void run() {
+            if (destroyed || finished || paused || !moving && "snooker".equals(gameCode)) return;
+            if ("snooker".equals(gameCode)) updateSnooker();
+            else updateRace();
+            arena.invalidate();
+            if (!finished && (moving || "racing".equals(gameCode))) handler.postDelayed(this, 16L);
+        }
+    };
+
+    PrimeSportsGamesView(Context context, String code, ResultListener listener) {
+        super(context);
+        if (!"snooker".equals(code) && !"racing".equals(code)) {
+            throw new IllegalArgumentException("Unknown PRIME TRADE sports game: " + code);
+        }
+        appContext = context.getApplicationContext();
+        gameCode = code;
+        resultListener = listener;
+        preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        level = clamp(preferences.getInt(code + "_level", 1), 1, maxLevel());
+        unlocked = clamp(preferences.getInt(code + "_unlocked", level), 1, maxLevel());
+        level = Math.max(level, unlocked);
+        best = Math.max(0, preferences.getInt(code + "_best", 0));
+
+        setOrientation(VERTICAL);
+        setPadding(dp(3), dp(4), dp(3), dp(12));
+        setBackground(PrimeGameUi.gradient(context, 0xFFF3F7FA, 0xFFE7EFF5, 0xFFD4E2EA, 18));
+
+        LinearLayout hero = PrimeGameUi.panel(context, 0xFF0A2438, 0xFF102F49, 0xFFB68A4E, 18);
+        hero.setPadding(dp(15), dp(14), dp(15), dp(13));
+        TextView kicker = PrimeGameUi.text(context, "PRIME TRADE  /  ULTRA SPORTS ARENA", 8, 0xFF8FE5EA, true);
+        kicker.setLetterSpacing(.14f);
+        hero.addView(kicker);
+        TextView title = PrimeGameUi.text(context, gameTitle(), 21, Color.WHITE, true);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.topMargin = dp(5);
+        hero.addView(title, titleLp);
+        TextView subtitle = PrimeGameUi.text(context, gameDescription(), 10, 0xFFD5E6F0, false);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+        subLp.topMargin = dp(5);
+        hero.addView(subtitle, subLp);
+        addView(hero, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout stats = new LinearLayout(context);
+        stats.setOrientation(HORIZONTAL);
+        stats.setWeightSum(3f);
+        levelValue = PrimeGameUi.text(context, "", 18, Color.WHITE, true);
+        scoreValue = PrimeGameUi.text(context, "", 18, Color.WHITE, true);
+        bestValue = PrimeGameUi.text(context, "", 18, Color.WHITE, true);
+        addStat(stats, "LEVEL", levelValue, GOLD);
+        addStat(stats, "SCORE", scoreValue, SKY);
+        addStat(stats, "BEST", bestValue, 0xFF78D8B2);
+        LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(-1, -2);
+        statsLp.topMargin = dp(9);
+        addView(stats, statsLp);
+
+        tierValue = PrimeGameUi.text(context, "", 9, 0xFF16435C, true);
+        tierValue.setGravity(android.view.Gravity.CENTER);
+        tierValue.setPadding(dp(10), dp(8), dp(10), dp(8));
+        tierValue.setBackground(PrimeGameUi.gradient(context, 0xFFE6F4FA, 0xFFD7ECF4, 0xFFB9D7E4, 12));
+        LinearLayout.LayoutParams tierLp = new LinearLayout.LayoutParams(-1, -2);
+        tierLp.topMargin = dp(8);
+        addView(tierValue, tierLp);
+
+        arena = new ArenaCanvas(context);
+        arena.setContentDescription(gameTitle() + " interactive sports game board.");
+        LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1, dp("snooker".equals(code) ? 255 : 320));
+        boardLp.topMargin = dp(9);
+        addView(arena, boardLp);
+
+        message = PrimeGameUi.text(context, "", 10, 0xFF31556D, true);
+        message.setGravity(android.view.Gravity.CENTER);
+        message.setPadding(dp(8), dp(8), dp(8), dp(8));
+        addView(message, new LinearLayout.LayoutParams(-1, -2));
+
+        primaryAction = PrimeGameUi.button(context, "START", 0xFF1AA981, Color.WHITE, this::primaryAction);
+        primaryAction.setVisibility(GONE);
+        LinearLayout.LayoutParams primaryLp = new LinearLayout.LayoutParams(-1, dp(44));
+        primaryLp.topMargin = dp(6);
+        addView(primaryAction, primaryLp);
+
+        buildControls();
+        resetGame(false);
+        updateHud();
+    }
+
+    private int maxLevel() { return "snooker".equals(gameCode) ? 10 : 20; }
+    private int dp(int value) { return PrimeGameUi.dp(getContext(), value); }
+
+    private String gameTitle() {
+        return "snooker".equals(gameCode) ? "SNOOKER PRO" : "CAR RACING PRO";
+    }
+
+    private String gameDescription() {
+        return "snooker".equals(gameCode)
+                ? "Precision cue control · 2.5D table · Strike power · Ten rising frames."
+                : "Neon 2.5D track · Rival traffic · Boost · Coins · Twenty race stages.";
+    }
+
+    private void addStat(LinearLayout parent, String caption, TextView value, int accent) {
+        LinearLayout tile = PrimeGameUi.stat(getContext(), caption, value, accent);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(70), 1f);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        parent.addView(tile, lp);
+    }
+
+    private void buildControls() {
+        if ("snooker".equals(gameCode)) {
+            TextView powerLabel = PrimeGameUi.text(getContext(), "CUE POWER  ·  " + Math.round(power * 100) + "%", 8, 0xFF254E68, true);
+            addView(powerLabel, new LinearLayout.LayoutParams(-1, -2));
+            powerBar = new SeekBar(getContext());
+            powerBar.setMax(100);
+            powerBar.setProgress(68);
+            powerBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFB58B4F));
+            powerBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    power = clamp(progress / 100f, .25f, 1f);
+                    powerLabel.setText("CUE POWER  ·  " + Math.round(power * 100) + "%");
+                    arena.invalidate();
+                }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            });
+            addView(powerBar, new LinearLayout.LayoutParams(-1, dp(38)));
+            addButtonRow(new String[]{"AIM  ←", "STRIKE  ↗", "AIM  →", "RESET RACK"}, new Runnable[]{
+                    () -> rotateAim(-.09f), this::strikeSnooker, () -> rotateAim(.09f), () -> resetGame(false)
+            });
+        } else {
+            addButtonRow(new String[]{"◀ LEFT", "⚡ BOOST", "RIGHT ▶", "Ⅱ PAUSE"}, new Runnable[]{
+                    () -> moveLane(-1), this::toggleBoost, () -> moveLane(1), this::togglePause
+            });
+            TextView tip = PrimeGameUi.text(getContext(), "Swipe left/right on the track or use the lane buttons. Hold BOOST on clear road.", 8, 0xFF506B7C, false);
+            tip.setGravity(android.view.Gravity.CENTER);
+            addView(tip, new LinearLayout.LayoutParams(-1, -2));
+        }
+        addButtonRow(new String[]{"RESTART STAGE"}, new Runnable[]{() -> resetGame(false)});
+    }
+
+    private void addButtonRow(String[] labels, Runnable[] actions) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < labels.length; i++) {
+            final Runnable action = actions[i];
+            Button button = PrimeGameUi.button(getContext(), labels[i],
+                    i == 1 ? 0xFF178B81 : 0xFF183F5B, Color.WHITE, action);
+            button.setTextSize(8);
+            button.setPadding(dp(3), 0, dp(3), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            lp.setMargins(dp(2), dp(3), dp(2), dp(3));
+            row.addView(button, lp);
+        }
+        addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void resetGame(boolean next) {
+        handler.removeCallbacks(frame);
+        finished = false;
+        paused = false;
+        moving = false;
+        score = 0;
+        primaryAction.setVisibility(GONE);
+        if ("snooker".equals(gameCode)) {
+            potted = 0; shots = 0; fouls = 0;
+            balls.clear();
+            cueX = 210f; cueY = 250f;
+            balls.add(new Ball(cueX, cueY, 11f, 0, 0xFFF9F5E8, true));
+            int count = Math.min(10, 4 + level);
+            int made = 0;
+            int[] colours = {0xFFCE374B,0xFFF1C74B,0xFF399967,0xFF68B7DF,0xFFB679D1,0xFFE99D59};
+            for (int row=0; made<count; row++) {
+                for (int col=0; col<=row && made<count; col++) {
+                    balls.add(new Ball(565f + row*23f, 250f + (col-row/2f)*24f,
+                            11f, 0, colours[made % colours.length], false));
+                    made++;
+                }
+            }
+            aimAngle = 0f;
+            setMessage("Tap the table to aim · Set cue power · Strike to pot every ball.");
+        } else {
+            lane=1;distance=0f;coins=0;lives=3;boost=100f;roadOffset=0f;
+            spawnTimer=0f;hitCooldown=0f;roadObjects.clear();
+            lastFrameAt=android.os.SystemClock.elapsedRealtime();
+            setMessage("Avoid traffic, collect coins and reach the finish line. Swipe or use the lane controls.");
+            handler.post(frame);
+        }
+        updateHud();
+        arena.invalidate();
+    }
+
+    private void primaryAction() {
+        if (finished) resetGame(true);
+        else if ("snooker".equals(gameCode)) strikeSnooker();
+        else togglePause();
+    }
+
+    private void rotateAim(float by) {
+        if (moving || finished) return;
+        aimAngle += by;
+        arena.invalidate();
+    }
+
+    private void strikeSnooker() {
+        if (!"snooker".equals(gameCode) || moving || finished) return;
+        Ball cue = balls.isEmpty() ? null : balls.get(0);
+        if (cue == null) return;
+        cue.vx = (float)Math.cos(aimAngle) * (3.2f + power * 13.5f);
+        cue.vy = (float)Math.sin(aimAngle) * (3.2f + power * 13.5f);
+        shots++;
+        moving = true;
+        setMessage("SHOT " + shots + " · Follow the cue ball and plan your next angle.");
+        lastFrameAt = android.os.SystemClock.elapsedRealtime();
+        handler.removeCallbacks(frame);
+        handler.post(frame);
+    }
+
+    private void updateSnooker() {
+        float dt = Math.min(.04f, Math.max(.008f,
+                (android.os.SystemClock.elapsedRealtime() - lastFrameAt) / 1000f));
+        lastFrameAt = android.os.SystemClock.elapsedRealtime();
+        boolean any = false;
+        for (Ball ball : balls) {
+            if (ball.pocketed) continue;
+            ball.x += ball.vx * (dt * 60f);
+            ball.y += ball.vy * (dt * 60f);
+            ball.vx *= .987f;
+            ball.vy *= .987f;
+            if (Math.abs(ball.vx) + Math.abs(ball.vy) < .15f) {
+                ball.vx = 0; ball.vy = 0;
+            } else any = true;
+            if (ball.x < 62 + ball.r) { ball.x = 62 + ball.r; ball.vx = Math.abs(ball.vx) * .82f; }
+            if (ball.x > 838 - ball.r) { ball.x = 838 - ball.r; ball.vx = -Math.abs(ball.vx) * .82f; }
+            if (ball.y < 66 + ball.r) { ball.y = 66 + ball.r; ball.vy = Math.abs(ball.vy) * .82f; }
+            if (ball.y > 434 - ball.r) { ball.y = 434 - ball.r; ball.vy = -Math.abs(ball.vy) * .82f; }
+            if (!ball.cue && !ball.pocketed && nearPocket(ball.x, ball.y, 23f)) {
+                ball.pocketed = true; ball.vx = 0; ball.vy = 0;
+                potted++; score += 80;
+                updateHud();
+            }
+            if (ball.cue && nearPocket(ball.x, ball.y, 21f)) {
+                fouls++; score = Math.max(0, score - 50);
+                ball.x=cueX;ball.y=cueY;ball.vx=0;ball.vy=0;
+                setMessage("FOUL · Cue ball scratched. Try a softer angle and strike.");
+            }
+        }
+        for (int i=0;i<balls.size();i++) for(int j=i+1;j<balls.size();j++) {
+            Ball a=balls.get(i),b=balls.get(j);
+            if(a.pocketed||b.pocketed)continue;
+            float dx=b.x-a.x,dy=b.y-a.y,d=(float)Math.hypot(dx,dy),min=a.r+b.r;
+            if(d>0f&&d<min){
+                float nx=dx/d,ny=dy/d,overlap=min-d;
+                a.x-=nx*overlap*.5f;a.y-=ny*overlap*.5f;
+                b.x+=nx*overlap*.5f;b.y+=ny*overlap*.5f;
+                float relative=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+                if(relative<0){float impulse=-relative*.94f;a.vx-=impulse*nx;a.vy-=impulse*ny;b.vx+=impulse*nx;b.vy+=impulse*ny;any=true;}
+            }
+        }
+        moving=any;
+        int target=balls.size()-1;
+        if(potted>=target){finish(true);return;}
+        if(!moving)setMessage("Balls settled · Adjust your angle and strike again.");
+    }
+
+    private boolean nearPocket(float x,float y,float radius) {
+        float[][] pocket={{54,58},{450,58},{846,58},{54,442},{450,442},{846,442}};
+        for(float[] p:pocket)if(Math.hypot(x-p[0],y-p[1])<radius)return true;
+        return false;
+    }
+
+    private void updateRace() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        float dt = Math.min(.045f, Math.max(.006f, (now-lastFrameAt)/1000f));
+        lastFrameAt=now;
+        float speed=8f+level*.55f;
+        distance+=speed*dt*2.8f*(boost>2?1f:1f);
+        roadOffset=(roadOffset+dt*(speed*11f)*(boost>2&&paused?1f:1f))%64f;
+        spawnTimer+=dt;
+        if(spawnTimer>Math.max(.5f,1.3f-level*.025f)){
+            spawnTimer=0f;
+            int obstacleLane=random.nextInt(3);
+            boolean coin=random.nextFloat()<.25f;
+            roadObjects.add(new RoadObject(obstacleLane,-65f,coin,randomCarColour()));
+        }
+        for(RoadObject obj:roadObjects){
+            obj.y+=dt*(300f+speed*11f);
+            if(obj.lane==lane&&Math.abs(obj.y-420f)<42f&&!obj.hit){
+                obj.hit=true;
+                if(obj.coin){coins++;score+=150;setMessage("CREDIT COLLECTED · Keep your line clean.");}
+                else if(hitCooldown<=0f){lives--;hitCooldown=1.0f;setMessage("COLLISION · Change lanes earlier to protect your lives.");}
+            }
+        }
+        for(int i=roadObjects.size()-1;i>=0;i--)if(roadObjects.get(i).hit||roadObjects.get(i).y>600)roadObjects.remove(i);
+        hitCooldown=Math.max(0f,hitCooldown-dt);
+        if(boost>2f&&boosting){boost=Math.max(0f,boost-dt*35f);distance+=speed*dt*1.2f;}
+        else boost=Math.min(100f,boost+dt*9f);
+        score=(int)(distance*1.2f)+coins*150;
+        updateHud();
+        if(lives<=0){finish(false);return;}
+        if(distance>=450f+level*70f){finish(true);return;}
+    }
+
+    private boolean boosting;
+    private void toggleBoost(){if(finished||paused)return;boosting=!boosting;setMessage(boosting?"BOOST ACTIVE · Watch the remaining energy.":"BOOST RELEASED · Energy is recharging.");}
+    private void moveLane(int direction){if(finished||paused)return;lane=clamp(lane+direction,0,2);arena.invalidate();}
+    private void togglePause(){if(finished)return;paused=!paused;if(paused)handler.removeCallbacks(frame);else{lastFrameAt=android.os.SystemClock.elapsedRealtime();handler.post(frame);}setMessage(paused?"PAUSED · Resume when ready.":"Back on the track.");arena.invalidate();}
+
+    private void finish(boolean won) {
+        if(finished)return;
+        finished=true;moving=false;handler.removeCallbacks(frame);
+        int finalScore="snooker".equals(gameCode)?Math.max(0,score+Math.max(0,100-level*5-shots*2-fouls*12))
+                :Math.max(0,(int)(distance*1.2f)+coins*150);
+        score=finalScore;
+        if(score>best){best=score;preferences.edit().putInt(gameCode+"_best",best).apply();}
+        int next=won?Math.min(maxLevel(),level+1):level;
+        if(won){
+            unlocked=Math.max(unlocked,next);
+            preferences.edit().putInt(gameCode+"_level",next).putInt(gameCode+"_unlocked",unlocked).apply();
+        }else{
+            preferences.edit().putInt(gameCode+"_level",level).putInt(gameCode+"_unlocked",unlocked).apply();
+        }
+        PrimeGameMemoryStore.capture(appContext,gameCode);
+        PrimeGameMemorySync.enqueue(appContext);
+        String detail=won?gameTitle()+" · stage "+level+" completed · score "+score
+                :gameTitle()+" · stage "+level+" attempt · score "+score;
+        PrimeGameActivityLog.record(appContext,gameTitle(),won?"Stage completed":"New score recorded",detail);
+        if(resultListener!=null)resultListener.onResult(gameCode,gameTitle(),score,level,next,won);
+        primaryAction.setText(won?(level<maxLevel()?"NEXT STAGE  →":"REPLAY FINAL STAGE"):"RETRY STAGE");
+        primaryAction.setVisibility(VISIBLE);
+        setMessage(won?(level<maxLevel()?"STAGE CLEARED · Stage "+next+" unlocked.":"CAMPAIGN COMPLETE · All stages cleared.")
+                :"RACE / FRAME ENDED · Your saved best score is safe. Retry to improve it.");
+        updateHud();arena.invalidate();
+    }
+
+    private void updateHud() {
+        levelValue.setText(String.valueOf(level));
+        scoreValue.setText(String.valueOf(score));
+        bestValue.setText(String.valueOf(Math.max(best,score)));
+        tierValue.setText((level<=5?"BASIC":level<=10?"INTERMEDIATE":level<=15?"EXPERT":"MASTER")
+                +"  ·  "+(wonCampaign()?"CAMPAIGN CLEAR":"STAGE "+level+" / "+maxLevel()));
+    }
+    private boolean wonCampaign(){return finished&&level>=maxLevel();}
+    private void setMessage(String value){message.setText(value);}
+    private int randomCarColour(){int[] c={0xFFDE5E73,0xFFF2B84C,0xFF629BE6,0xFF9D7CE1,0xFF44C7A6};return c[random.nextInt(c.length)];}
+    private static int clamp(int v,int min,int max){return Math.max(min,Math.min(max,v));}
+    private static float clamp(float v,float min,float max){return Math.max(min,Math.min(max,v));}
+
+    @Override protected void onDetachedFromWindow() {
+        destroyed=true;handler.removeCallbacks(frame);super.onDetachedFromWindow();
+    }
+
+    private static final class Ball {
+        float x,y,r,vx,vy;int color;boolean cue,pocketed;
+        Ball(float x,float y,float r,int unused,int color,boolean cue){this.x=x;this.y=y;this.r=r;this.color=color;this.cue=cue;}
+    }
+    private static final class RoadObject {
+        int lane;float y;boolean coin,hit;int color;
+        RoadObject(int lane,float y,boolean coin,int color){this.lane=lane;this.y=y;this.coin=coin;this.color=color;}
+    }
+
+    private final class ArenaCanvas extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float downX,downY;
+        ArenaCanvas(Context context){super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            if("snooker".equals(gameCode))drawSnooker(canvas);else drawRacing(canvas);
+        }
+        private void drawSnooker(Canvas canvas){
+            float sx=getWidth()/900f,sy=getHeight()/500f;
+            canvas.save();canvas.scale(sx,sy);
+            paint.setShader(new LinearGradient(0,0,0,500,0xFF17344A,0xFF071521,Shader.TileMode.CLAMP));canvas.drawRect(0,0,900,500,paint);paint.setShader(null);
+            paint.setShader(new LinearGradient(0,0,0,500,0xFF95643B,0xFF4C2B1C,Shader.TileMode.CLAMP));canvas.drawRoundRect(new RectF(14,18,886,482),23,23,paint);paint.setShader(null);
+            paint.setShader(new LinearGradient(0,42,0,458,0xFF13845F,0xFF03432F,Shader.TileMode.CLAMP));canvas.drawRoundRect(new RectF(38,42,862,458),15,15,paint);paint.setShader(null);
+            paint.setColor(0xFFD6B780);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);canvas.drawRoundRect(new RectF(31,34,869,466),14,14,paint);paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x75C7EBD0);paint.setStrokeWidth(2);paint.setStyle(Paint.Style.STROKE);canvas.drawLine(275,42,275,458,paint);canvas.drawArc(new RectF(219,194,331,306),90,180,false,paint);paint.setStyle(Paint.Style.FILL);
+            float[][] pockets={{54,58},{450,58},{846,58},{54,442},{450,442},{846,442}};
+            for(float[] pocket:pockets){paint.setShader(new RadialGradient(pocket[0]-4,pocket[1]-4,18,new int[]{0xFF02070B,0xFF050D12,0xFFB28A5D},null,Shader.TileMode.CLAMP));canvas.drawCircle(pocket[0],pocket[1],19,paint);paint.setShader(null);}
+            for(Ball ball:balls)if(!ball.pocketed){paint.setShadowLayer(6,2,4,0xAA000000);paint.setShader(new RadialGradient(ball.x-ball.r*.36f,ball.y-ball.r*.4f,ball.r*1.3f,new int[]{Color.WHITE,ball.color,0xFF14202A},null,Shader.TileMode.CLAMP));canvas.drawCircle(ball.x,ball.y,ball.r,paint);paint.setShader(null);paint.clearShadowLayer();paint.setColor(0xBFFFFFFF);canvas.drawCircle(ball.x-ball.r*.35f,ball.y-ball.r*.35f,ball.r*.17f,paint);}
+            if(!moving&&!finished&&!balls.isEmpty()){
+                Ball cue=balls.get(0);float dx=(float)Math.cos(aimAngle),dy=(float)Math.sin(aimAngle);
+                paint.setColor(0xE8F9EACD);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{7,8},0));canvas.drawLine(cue.x+dx*18,cue.y+dy*18,cue.x+dx*175,cue.y+dy*175,paint);paint.setPathEffect(null);paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFFD6B27C);paint.setStrokeWidth(7);canvas.drawLine(cue.x-dx*64,cue.y-dy*64,cue.x-dx*29,cue.y-dy*29,paint);
+                paint.setColor(0xFFEDE1C5);paint.setStrokeWidth(2);canvas.drawLine(cue.x-dx*64,cue.y-dy*64,cue.x-dx*54,cue.y-dy*54,paint);
+            }
+            paint.setColor(0xE5081A26);canvas.drawRoundRect(new RectF(50,6,350,31),8,8,paint);paint.setColor(0xFFF2D49A);paint.setTextSize(14);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);canvas.drawText("PRIME TRADE  ·  SNOOKER",61,23,paint);
+            paint.setColor(0xFFD4F5E6);canvas.drawText("FRAME "+level+" / 10  ·  POTTED "+potted,690,23,paint);
+            canvas.restore();
+        }
+        private void drawRacing(Canvas canvas){
+            float sx=getWidth()/900f,sy=getHeight()/520f;
+            canvas.save();canvas.scale(sx,sy);
+            paint.setShader(new LinearGradient(0,0,0,520,new int[]{0xFF081A36,0xFF17496F,0xFF071726},null,Shader.TileMode.CLAMP));canvas.drawRect(0,0,900,520,paint);paint.setShader(null);
+            for(int i=0;i<25;i++){paint.setColor(0x66D6F4FF);canvas.drawCircle((i*83+17)%900,30+(i*47)%160,1.5f,paint);}
+            Path road=new Path();road.moveTo(320,0);road.lineTo(580,0);road.lineTo(780,520);road.lineTo(120,520);road.close();paint.setShader(new LinearGradient(0,0,0,520,0xFF172E43,0xFF2A4052,Shader.TileMode.CLAMP));canvas.drawPath(road,paint);paint.setShader(null);
+            paint.setColor(0xD3A8DDF6);paint.setStrokeWidth(6);canvas.drawLine(318,0,118,520,paint);canvas.drawLine(582,0,782,520,paint);
+            paint.setColor(0xA9F1E6BE);paint.setStrokeWidth(4);
+            for(int i=0;i<12;i++){float y=(i*65f+roadOffset)%620f;float z=y/520f;float x1=406-z*68;float x2=494+z*68;float half=2+z*1.5f;canvas.drawLine(x1,y,x1-half,y+28+z*8,paint);canvas.drawLine(x2,y,x2+half,y+28+z*8,paint);}
+            float[] laneX={292,450,608};
+            for(RoadObject obj:roadObjects){float scale=.55f+Math.max(0,obj.y/520f)*.55f;float x=laneX[obj.lane];if(obj.coin){paint.setShadowLayer(11,0,0,0xFFFFD36A);paint.setColor(0xFFF8D06A);canvas.drawCircle(x,obj.y,14*scale,paint);paint.clearShadowLayer();paint.setColor(0xFF63451A);paint.setTextSize(10*scale);canvas.drawText("CR",x-8*scale,obj.y+3*scale,paint);}else drawCar(canvas,x,obj.y,obj.color,false,scale);}
+            drawCar(canvas,laneX[lane],423,0xFF13BCE9,true,1.12f);
+            paint.setColor(0xD9061321);canvas.drawRoundRect(new RectF(18,14,315,108),14,14,paint);paint.setColor(0xFFD6F6FF);paint.setTextSize(15);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);canvas.drawText("PRIME TRADE  ·  RACING",34,40,paint);paint.setTextSize(13);paint.setColor(Color.WHITE);canvas.drawText("STAGE "+level+" / 20",34,67,paint);paint.setColor(0xFFF8D67C);canvas.drawText("DISTANCE "+(int)distance+" m",34,91,paint);
+            paint.setColor(0xD9061321);canvas.drawRoundRect(new RectF(680,14,880,108),14,14,paint);paint.setColor(Color.WHITE);canvas.drawText("LIVES  "+lives,697,43,paint);paint.setColor(0xFFFFE08B);canvas.drawText("COINS  "+coins,697,68,paint);paint.setColor(0xFFB8E9FF);canvas.drawText("BOOST  "+(int)boost+"%",697,92,paint);
+            if(finished){paint.setColor(0xE506121F);canvas.drawRoundRect(new RectF(210,175,690,325),20,20,paint);paint.setColor(GOLD);paint.setTextSize(28);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);canvas.drawText(lives>0?"STAGE COMPLETE":"RACE OVER",450,235,paint);paint.setColor(Color.WHITE);paint.setTextSize(17);canvas.drawText("SCORE  "+score+" · "+(int)distance+" m",450,272,paint);paint.setTextAlign(Paint.Align.LEFT);}
+            if(paused){paint.setColor(0xDA06121F);canvas.drawRoundRect(new RectF(250,190,650,320),20,20,paint);paint.setColor(GOLD);paint.setTextSize(28);paint.setTextAlign(Paint.Align.CENTER);canvas.drawText("PAUSED",450,255,paint);paint.setTextAlign(Paint.Align.LEFT);}
+            canvas.restore();
+        }
+        private void drawCar(Canvas canvas,float x,float y,int color,boolean player,float scale){
+            canvas.save();canvas.translate(x,y);canvas.scale(scale,scale);
+            paint.setColor(0x99020914);canvas.drawOval(new RectF(-43,10,43,38),paint);
+            paint.setColor(0xFF07121D);canvas.drawRoundRect(new RectF(-37,-24,-27,24),5,5,paint);canvas.drawRoundRect(new RectF(27,-24,37,24),5,5,paint);
+            paint.setShader(new LinearGradient(-30,-32,30,34,player?0xFF9CF4FF:Color.WHITE,color,player?0xFF047EAF:0xFF172D48,Shader.TileMode.CLAMP));
+            Path body=new Path();body.moveTo(-25,-35);body.lineTo(22,-35);body.lineTo(33,-18);body.lineTo(30,31);body.lineTo(-30,31);body.lineTo(-33,-18);body.close();canvas.drawPath(body,paint);paint.setShader(null);
+            paint.setColor(0xFF0C2338);canvas.drawRoundRect(new RectF(-20,-31,20,-4),8,8,paint);
+            paint.setColor(0xFFA6E7F5);canvas.drawRect(-22,17,-10,22,paint);canvas.drawRect(10,17,22,22,paint);
+            paint.setColor(0xFFFFD678);canvas.drawRect(-21,-33,-12,-28,paint);canvas.drawRect(12,-33,21,-28,paint);
+            if(player){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xFFA7F8FF);canvas.drawRoundRect(new RectF(-29,-37,29,34),8,8,paint);paint.setStyle(Paint.Style.FILL);}
+            canvas.restore();
+        }
+        @Override public boolean onTouchEvent(MotionEvent event){
+            if("snooker".equals(gameCode)){
+                if(event.getAction()==MotionEvent.ACTION_UP&&!moving&&!finished){
+                    float x=event.getX()*900f/Math.max(1,getWidth()),y=event.getY()*500f/Math.max(1,getHeight());
+                    aimAngle=(float)Math.atan2(y-250f,x-210f);
+                    power=clamp((float)Math.hypot(x-210f,y-250f)/400f,.25f,1f);
+                    if(powerBar!=null)powerBar.setProgress((int)(power*100));
+                    invalidate();return true;
+                }
+            }else{
+                if(event.getAction()==MotionEvent.ACTION_DOWN){downX=event.getX();downY=event.getY();return true;}
+                if(event.getAction()==MotionEvent.ACTION_UP){float dx=event.getX()-downX;if(Math.abs(dx)>dp(24))moveLane(dx<0?-1:1);return true;}
+            }
+            return true;
+        }
+    }
+}
