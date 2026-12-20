@@ -207,7 +207,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         challengeCodeInput.setTextColor(Color.WHITE);
         challengeCodeInput.setHintTextColor(0xFF89A9BC);
         challengeCodeInput.setPadding(dp(10), 0, dp(10), 0);
-        challengeCodeInput.setBackground(PrimeGameUi.rounded(0xFF0B2032, 9, 0xFF597A91));
+        challengeCodeInput.setBackground(PrimeGameUi.solid(getContext(), 0xFF0B2032, 0xFF597A91, 9));
         joinRow.addView(challengeCodeInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
         joinChallengeButton = PrimeGameUi.button(getContext(), "JOIN", 0xFF245573, Color.WHITE, this::joinChallengeRoom);
         LinearLayout.LayoutParams joinLp = new LinearLayout.LayoutParams(dp(82), dp(42));
@@ -219,7 +219,7 @@ final class PrimeSportsGamesView extends LinearLayout {
 
         challengeStatus = PrimeGameUi.text(getContext(), "NO ACTIVE PRIVATE ROOM · Create or join a friend challenge.", 9, 0xFFB7D4E4, true);
         challengeStatus.setPadding(dp(8), dp(8), dp(8), dp(8));
-        challengeStatus.setBackground(PrimeGameUi.rounded(0xFF0A1D2E, 9, 0xFF31546D));
+        challengeStatus.setBackground(PrimeGameUi.solid(getContext(), 0xFF0A1D2E, 0xFF31546D, 9));
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-1, -2);
         statusLp.topMargin = dp(8);
         panel.addView(challengeStatus, statusLp);
@@ -258,7 +258,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         challengeChatInput.setHintTextColor(0xFF89A9BC);
         challengeChatInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
         challengeChatInput.setPadding(dp(9), 0, dp(9), 0);
-        challengeChatInput.setBackground(PrimeGameUi.rounded(0xFF0B2032, 9, 0xFF597A91));
+        challengeChatInput.setBackground(PrimeGameUi.solid(getContext(), 0xFF0B2032, 0xFF597A91, 9));
         composer.addView(challengeChatInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
         sendChallengeButton = PrimeGameUi.button(getContext(), "SEND", 0xFF1A947E, Color.WHITE,
                 () -> sendChallengeChat(challengeChatInput.getText().toString()));
@@ -356,7 +356,6 @@ final class PrimeSportsGamesView extends LinearLayout {
         renderChallengeChat();
         if (!challengeMatchId.isEmpty()) {
             refreshChallengeMatch();
-            handler.postDelayed(challengePoll, 1800L);
         }
         updateChallengeControls();
         submitChallengeScoreIfReady();
@@ -413,7 +412,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         }
         StringBuilder text = new StringBuilder();
         for (JSONObject item : challengeMessages) {
-            if (text.length() > 0) text.append("\\n\\n");
+            if (text.length() > 0) text.append("\n\n");
             text.append(item.optString("display_name","OPPONENT")).append(": ")
                     .append(item.optString("message",""));
         }
