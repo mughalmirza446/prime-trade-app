@@ -52,6 +52,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private int level, unlocked, best, score;
     private boolean finished, paused, moving;
     private boolean destroyed;
+    private boolean stageWon;
     private float power = .68f;
     private float aimAngle = 0f;
     private int potted, shots, fouls, lives, coins, lane;
@@ -192,7 +193,7 @@ final class PrimeSportsGamesView extends LinearLayout {
             addButtonRow(new String[]{"◀ LEFT", "⚡ BOOST", "RIGHT ▶", "Ⅱ PAUSE"}, new Runnable[]{
                     () -> moveLane(-1), this::toggleBoost, () -> moveLane(1), this::togglePause
             });
-            TextView tip = PrimeGameUi.text(getContext(), "Swipe left/right on the track or use the lane buttons. Hold BOOST on clear road.", 8, 0xFF506B7C, false);
+            TextView tip = PrimeGameUi.text(getContext(), "Swipe left/right or use the lane buttons. Tap BOOST to toggle turbo on a clear road.", 8, 0xFF506B7C, false);
             tip.setGravity(android.view.Gravity.CENTER);
             addView(tip, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -219,6 +220,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private void resetGame(boolean next) {
         handler.removeCallbacks(frame);
         finished = false;
+        stageWon = false;
         paused = false;
         moving = false;
         score = 0;
@@ -252,8 +254,14 @@ final class PrimeSportsGamesView extends LinearLayout {
     }
 
     private void primaryAction() {
-        if (finished) resetGame(true);
-        else if ("snooker".equals(gameCode)) strikeSnooker();
+        if (finished) {
+            if (stageWon && level < maxLevel()) {
+                level = Math.min(maxLevel(), level + 1);
+                unlocked = Math.max(unlocked, level);
+                preferences.edit().putInt(gameCode+"_level",level).putInt(gameCode+"_unlocked",unlocked).apply();
+            }
+            resetGame(false);
+        } else if ("snooker".equals(gameCode)) strikeSnooker();
         else togglePause();
     }
 
@@ -291,10 +299,10 @@ final class PrimeSportsGamesView extends LinearLayout {
             if (Math.abs(ball.vx) + Math.abs(ball.vy) < .15f) {
                 ball.vx = 0; ball.vy = 0;
             } else any = true;
-            if (ball.x < 62 + ball.r) { ball.x = 62 + ball.r; ball.vx = Math.abs(ball.vx) * .82f; }
-            if (ball.x > 838 - ball.r) { ball.x = 838 - ball.r; ball.vx = -Math.abs(ball.vx) * .82f; }
-            if (ball.y < 66 + ball.r) { ball.y = 66 + ball.r; ball.vy = Math.abs(ball.vy) * .82f; }
-            if (ball.y > 434 - ball.r) { ball.y = 434 - ball.r; ball.vy = -Math.abs(ball.vy) * .82f; }
+            if (ball.x < 54 + ball.r) { ball.x = 54 + ball.r; ball.vx = Math.abs(ball.vx) * .82f; }
+            if (ball.x > 846 - ball.r) { ball.x = 846 - ball.r; ball.vx = -Math.abs(ball.vx) * .82f; }
+            if (ball.y < 58 + ball.r) { ball.y = 58 + ball.r; ball.vy = Math.abs(ball.vy) * .82f; }
+            if (ball.y > 442 - ball.r) { ball.y = 442 - ball.r; ball.vy = -Math.abs(ball.vy) * .82f; }
             if (!ball.cue && !ball.pocketed && nearPocket(ball.x, ball.y, 23f)) {
                 ball.pocketed = true; ball.vx = 0; ball.vy = 0;
                 potted++; score += 80;
@@ -369,7 +377,7 @@ final class PrimeSportsGamesView extends LinearLayout {
 
     private void finish(boolean won) {
         if(finished)return;
-        finished=true;moving=false;handler.removeCallbacks(frame);
+        finished=true;stageWon=won;moving=false;handler.removeCallbacks(frame);
         int finalScore="snooker".equals(gameCode)?Math.max(0,score+Math.max(0,100-level*5-shots*2-fouls*12))
                 :Math.max(0,(int)(distance*1.2f)+coins*150);
         score=finalScore;
@@ -406,6 +414,16 @@ final class PrimeSportsGamesView extends LinearLayout {
     private int randomCarColour(){int[] c={0xFFDE5E73,0xFFF2B84C,0xFF629BE6,0xFF9D7CE1,0xFF44C7A6};return c[random.nextInt(c.length)];}
     private static int clamp(int v,int min,int max){return Math.max(min,Math.min(max,v));}
     private static float clamp(float v,float min,float max){return Math.max(min,Math.min(max,v));}
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        destroyed=false;
+        if ("racing".equals(gameCode) && !finished && !paused) {
+            lastFrameAt=android.os.SystemClock.elapsedRealtime();
+            handler.removeCallbacks(frame);
+            handler.post(frame);
+        }
+    }
 
     @Override protected void onDetachedFromWindow() {
         destroyed=true;handler.removeCallbacks(frame);super.onDetachedFromWindow();
