@@ -29,7 +29,6 @@ import java.util.Locale;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.util.Locale;
 import java.util.Random;
 
 /**
@@ -908,8 +907,10 @@ final class PrimeSportsGamesView extends LinearLayout {
             if("snooker".equals(gameCode)){
                 if(event.getAction()==MotionEvent.ACTION_UP&&!moving&&!finished){
                     float x=event.getX()*900f/Math.max(1,getWidth()),y=event.getY()*500f/Math.max(1,getHeight());
-                    aimAngle=(float)Math.atan2(y-250f,x-210f);
-                    power=clamp((float)Math.hypot(x-210f,y-250f)/400f,.25f,1f);
+                    Ball cue=balls.isEmpty()?null:balls.get(0);
+                    if(cue==null||cue.pocketed)return true;
+                    aimAngle=(float)Math.atan2(y-cue.y,x-cue.x);
+                    power=clamp((float)Math.hypot(x-cue.x,y-cue.y)/400f,.25f,1f);
                     if(powerBar!=null)powerBar.setProgress((int)(power*100));
                     invalidate();return true;
                 }
