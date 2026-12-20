@@ -1,6 +1,8 @@
 package com.primetrade.official;
 
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,14 +14,21 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputFilter;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Locale;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.Locale;
 import java.util.Random;
 
@@ -42,12 +51,29 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final Context appContext;
     private final String gameCode;
     private final ResultListener resultListener;
+    private final NativeWorkspaceView.RemoteAction remoteAction;
     private final SharedPreferences preferences;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
     private final ArenaCanvas arena;
     private final TextView levelValue, scoreValue, bestValue, tierValue, message;
     private final Button primaryAction;
+    private final TextView challengeStatus, challengeChatFeed;
+    private final EditText challengeCodeInput, challengeChatInput;
+    private final Button createChallengeButton, joinChallengeButton, sendChallengeButton;
+    private final ArrayList<JSONObject> challengeMessages = new ArrayList<>();
+    private JSONObject challengeMatch;
+    private String challengeMatchId = "";
+    private int lastChallengeChatId = 0;
+    private boolean challengeBusy, challengeChatBusy, challengeScorePending, challengeScoreSubmitted;
+    private boolean challengeRoundFinished;
+    private int lastFinishedScore, lastFinishedLevel = 1;
+    private final Runnable challengePoll = new Runnable() {
+        @Override public void run() {
+            if (destroyed || challengeMatchId.isEmpty() || remoteAction == null) return;
+            refreshChallengeMatch();
+        }
+    };
     private SeekBar powerBar;
     private int level, unlocked, best, score;
     private boolean finished, paused, moving;
@@ -72,7 +98,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         }
     };
 
-    PrimeSportsGamesView(Context context, String code, ResultListener listener) {
+    PrimeSportsGamesView(Context context, String code, ResultListener listener, NativeWorkspaceView.RemoteAction remote) {
         super(context);
         if (!"snooker".equals(code) && !"racing".equals(code)) {
             throw new IllegalArgumentException("Unknown PRIME TRADE sports game: " + code);
@@ -80,6 +106,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         appContext = context.getApplicationContext();
         gameCode = code;
         resultListener = listener;
+        remoteAction = remote;
         preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         level = clamp(preferences.getInt(code + "_level", 1), 1, maxLevel());
         unlocked = clamp(preferences.getInt(code + "_unlocked", level), 1, maxLevel());
@@ -144,8 +171,332 @@ final class PrimeSportsGamesView extends LinearLayout {
         addView(primaryAction, primaryLp);
 
         buildControls();
+        buildChallengePanel();
         resetGame(false);
         updateHud();
+    }
+
+
+    private void buildChallengePanel() {
+        LinearLayout panel = PrimeGameUi.panel(getContext(), 0xFF102F46, 0xFF082338, 0xFFB98D56, 16);
+        panel.setPadding(dp(12), dp(12), dp(12), dp(12));
+        TextView kicker = PrimeGameUi.text(getContext(), "FRIENDS  /  PRIVATE SPORTS CHALLENGE", 8, 0xFFE6C88C, true);
+        panel.addView(kicker);
+        TextView title = PrimeGameUi.text(getContext(), "Play together. Talk privately.", 15, Color.WHITE, true);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.topMargin = dp(4);
+        panel.addView(title, titleLp);
+        TextView note = PrimeGameUi.text(getContext(), "Create a six-character room code and share it with a PRIME TRADE friend, or join their room. Chat is private to the two invited players.", 9, 0xFFC9DCE8, false);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
+        noteLp.topMargin = dp(4);
+        panel.addView(note, noteLp);
+
+        createChallengeButton = PrimeGameUi.button(getContext(), "CREATE PRIVATE CHALLENGE ROOM", 0xFF1A947E, Color.WHITE, this::createChallengeRoom);
+        LinearLayout.LayoutParams createLp = new LinearLayout.LayoutParams(-1, dp(42));
+        createLp.topMargin = dp(9);
+        panel.addView(createChallengeButton, createLp);
+
+        LinearLayout joinRow = new LinearLayout(getContext());
+        joinRow.setOrientation(HORIZONTAL);
+        joinRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        challengeCodeInput = new EditText(getContext());
+        challengeCodeInput.setSingleLine(true);
+        challengeCodeInput.setHint("ROOM CODE · 6 CHARACTERS");
+        challengeCodeInput.setTextSize(10);
+        challengeCodeInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        challengeCodeInput.setTextColor(Color.WHITE);
+        challengeCodeInput.setHintTextColor(0xFF89A9BC);
+        challengeCodeInput.setPadding(dp(10), 0, dp(10), 0);
+        challengeCodeInput.setBackground(PrimeGameUi.rounded(0xFF0B2032, 9, 0xFF597A91));
+        joinRow.addView(challengeCodeInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        joinChallengeButton = PrimeGameUi.button(getContext(), "JOIN", 0xFF245573, Color.WHITE, this::joinChallengeRoom);
+        LinearLayout.LayoutParams joinLp = new LinearLayout.LayoutParams(dp(82), dp(42));
+        joinLp.leftMargin = dp(6);
+        joinRow.addView(joinChallengeButton, joinLp);
+        LinearLayout.LayoutParams joinRowLp = new LinearLayout.LayoutParams(-1, -2);
+        joinRowLp.topMargin = dp(7);
+        panel.addView(joinRow, joinRowLp);
+
+        challengeStatus = PrimeGameUi.text(getContext(), "NO ACTIVE PRIVATE ROOM · Create or join a friend challenge.", 9, 0xFFB7D4E4, true);
+        challengeStatus.setPadding(dp(8), dp(8), dp(8), dp(8));
+        challengeStatus.setBackground(PrimeGameUi.rounded(0xFF0A1D2E, 9, 0xFF31546D));
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-1, -2);
+        statusLp.topMargin = dp(8);
+        panel.addView(challengeStatus, statusLp);
+
+        ScrollView chatScroll = new ScrollView(getContext());
+        chatScroll.setFillViewport(false);
+        chatScroll.setVerticalScrollBarEnabled(true);
+        challengeChatFeed = PrimeGameUi.text(getContext(), "Your private sports challenge chat will appear here after both players join.", 9, 0xFFD9E7EE, false);
+        challengeChatFeed.setPadding(dp(9), dp(8), dp(9), dp(8));
+        chatScroll.addView(challengeChatFeed, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams chatScrollLp = new LinearLayout.LayoutParams(-1, dp(112));
+        chatScrollLp.topMargin = dp(7);
+        panel.addView(chatScroll, chatScrollLp);
+
+        LinearLayout quickRow = new LinearLayout(getContext());
+        quickRow.setOrientation(HORIZONTAL);
+        String[] phrases = {"Your turn", "Nice shot! 🎯", "Great race! 🏁", "Good game!", "Good luck! 🍀", "Thank you! 😊"};
+        for (String phrase : phrases) {
+            Button quick = PrimeGameUi.button(getContext(), phrase.toUpperCase(Locale.ROOT), 0xFF173E57, 0xFFF0D7A6,
+                    () -> sendChallengeChat(phrase));
+            quick.setTextSize(7);
+            quick.setPadding(dp(5), 0, dp(5), 0);
+            LinearLayout.LayoutParams quickLp = new LinearLayout.LayoutParams(0, dp(34), 1f);
+            quickLp.setMargins(dp(2), dp(5), dp(2), dp(2));
+            quickRow.addView(quick, quickLp);
+        }
+        panel.addView(quickRow, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout composer = new LinearLayout(getContext());
+        composer.setOrientation(HORIZONTAL);
+        challengeChatInput = new EditText(getContext());
+        challengeChatInput.setSingleLine(true);
+        challengeChatInput.setTextSize(10);
+        challengeChatInput.setHint("Message your opponent…");
+        challengeChatInput.setTextColor(Color.WHITE);
+        challengeChatInput.setHintTextColor(0xFF89A9BC);
+        challengeChatInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
+        challengeChatInput.setPadding(dp(9), 0, dp(9), 0);
+        challengeChatInput.setBackground(PrimeGameUi.rounded(0xFF0B2032, 9, 0xFF597A91));
+        composer.addView(challengeChatInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        sendChallengeButton = PrimeGameUi.button(getContext(), "SEND", 0xFF1A947E, Color.WHITE,
+                () -> sendChallengeChat(challengeChatInput.getText().toString()));
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(dp(70), dp(40));
+        sendLp.leftMargin = dp(6);
+        composer.addView(sendChallengeButton, sendLp);
+        LinearLayout.LayoutParams composerLp = new LinearLayout.LayoutParams(-1, -2);
+        composerLp.topMargin = dp(6);
+        panel.addView(composer, composerLp);
+
+        LinearLayout copyRow = new LinearLayout(getContext());
+        copyRow.setOrientation(HORIZONTAL);
+        Button copy = PrimeGameUi.button(getContext(), "COPY INVITE CODE", 0xFF294B64, Color.WHITE, this::copyChallengeCode);
+        Button refresh = PrimeGameUi.button(getContext(), "↻ SYNC CHAT", 0xFF294B64, Color.WHITE, this::refreshChallengeMatch);
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        copyLp.setMargins(dp(2), dp(7), dp(3), 0);
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        refreshLp.setMargins(dp(3), dp(7), dp(2), 0);
+        copyRow.addView(copy, copyLp);
+        copyRow.addView(refresh, refreshLp);
+        panel.addView(copyRow, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(-1, -2);
+        panelLp.topMargin = dp(12);
+        addView(panel, panelLp);
+        updateChallengeControls();
+    }
+
+    private void createChallengeRoom() {
+        if (remoteAction == null || challengeBusy) {
+            setMessage("Private challenge connection is not available right now.");
+            return;
+        }
+        challengeBusy = true;
+        updateChallengeControls();
+        JSONObject body = new JSONObject();
+        try { body.put("action", "create"); body.put("game_code", gameCode); }
+        catch (Exception ignored) {}
+        remoteAction.request("/api/game-zone-matches", "POST", body, (data,error) -> {
+            challengeBusy = false;
+            if (destroyed) return;
+            if (error != null || data == null || data.optJSONObject("match") == null) {
+                setMessage("Could not create the private room · " + shortError(error));
+                updateChallengeControls();
+                return;
+            }
+            acceptChallengeMatch(data.optJSONObject("match"));
+            Toast.makeText(getContext(), "Private " + gameTitle() + " challenge room created.", Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void joinChallengeRoom() {
+        if (remoteAction == null || challengeBusy) return;
+        String code = challengeCodeInput.getText().toString().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (code.length() != 6) {
+            setMessage("Enter the full six-character room code.");
+            return;
+        }
+        challengeBusy = true;
+        updateChallengeControls();
+        JSONObject body = new JSONObject();
+        try { body.put("action", "join"); body.put("room_code", code); }
+        catch (Exception ignored) {}
+        remoteAction.request("/api/game-zone-matches", "POST", body, (data,error) -> {
+            challengeBusy = false;
+            if (destroyed) return;
+            if (error != null || data == null || data.optJSONObject("match") == null) {
+                setMessage("Could not join the private room · " + shortError(error));
+                updateChallengeControls();
+                return;
+            }
+            acceptChallengeMatch(data.optJSONObject("match"));
+            Toast.makeText(getContext(), "Joined the private sports challenge.", Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void acceptChallengeMatch(JSONObject incoming) {
+        if (incoming == null) return;
+        handler.removeCallbacks(challengePoll);
+        challengeMatch = incoming;
+        challengeMatchId = incoming.optString("match_id", "");
+        lastChallengeChatId = 0;
+        challengeMessages.clear();
+        challengeScoreSubmitted = false;
+        challengeCodeInput.setText(incoming.optString("room_code", ""));
+        String state = incoming.optString("status", "");
+        challengeStatus.setText("ROOM " + incoming.optString("room_code", "------")
+                + "  ·  " + state.toUpperCase(Locale.ROOT)
+                + ("active".equals(state) ? "  ·  PRIVATE CHAT OPEN" : "  ·  SHARE WITH YOUR FRIEND"));
+        renderChallengeChat();
+        if (!challengeMatchId.isEmpty()) {
+            refreshChallengeMatch();
+            handler.postDelayed(challengePoll, 1800L);
+        }
+        updateChallengeControls();
+        submitChallengeScoreIfReady();
+    }
+
+    private void refreshChallengeMatch() {
+        if (remoteAction == null || challengeMatchId.isEmpty() || destroyed) return;
+        String url = "/api/game-zone-matches?match_id=" + android.net.Uri.encode(challengeMatchId)
+                + "&after_chat_id=" + lastChallengeChatId;
+        remoteAction.request(url, "GET", null, (data,error) -> {
+            if (destroyed || !challengeMatchId.equals(challengeMatchId)) return;
+            if (error == null && data != null && data.optJSONObject("match") != null) {
+                challengeMatch = data.optJSONObject("match");
+                appendChallengeMessages(data.optJSONArray("chat_messages"));
+                String state = challengeMatch.optString("status", "");
+                challengeStatus.setText("ROOM " + challengeMatch.optString("room_code", "------")
+                        + "  ·  " + state.toUpperCase(Locale.ROOT)
+                        + ("active".equals(state) ? "  ·  PRIVATE CHAT OPEN"
+                        : "completed".equals(state) ? "  ·  " + challengeMatch.optString("result", "RESULT SAVED")
+                        : "  ·  WAITING FOR OPPONENT"));
+                updateChallengeControls();
+                submitChallengeScoreIfReady();
+                if ("waiting".equals(state) || "active".equals(state)) handler.postDelayed(challengePoll, 2300L);
+            } else if (error != null) {
+                challengeStatus.setText("SYNC RETRY · " + shortError(error));
+                handler.postDelayed(challengePoll, 3500L);
+            }
+        });
+    }
+
+    private void appendChallengeMessages(JSONArray items) {
+        if (items == null) return;
+        for (int i=0;i<items.length();i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null) continue;
+            int id = item.optInt("id",0);
+            if (id <= 0) continue;
+            boolean exists = false;
+            for (JSONObject saved : challengeMessages) {
+                if (saved.optInt("id",0) == id) { exists=true; break; }
+            }
+            if (!exists) challengeMessages.add(item);
+            lastChallengeChatId = Math.max(lastChallengeChatId,id);
+        }
+        renderChallengeChat();
+    }
+
+    private void renderChallengeChat() {
+        if (challengeChatFeed == null) return;
+        if (challengeMessages.isEmpty()) {
+            challengeChatFeed.setText("Your private sports challenge chat will appear here after both players join.");
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        for (JSONObject item : challengeMessages) {
+            if (text.length() > 0) text.append("\\n\\n");
+            text.append(item.optString("display_name","OPPONENT")).append(": ")
+                    .append(item.optString("message",""));
+        }
+        challengeChatFeed.setText(text.toString());
+    }
+
+    private void sendChallengeChat(String value) {
+        String text = value == null ? "" : value.trim();
+        if (text.isEmpty() || remoteAction == null || challengeChatBusy || challengeMatch == null
+                || !"active".equals(challengeMatch.optString("status",""))) return;
+        challengeChatBusy = true;
+        updateChallengeControls();
+        JSONObject body = new JSONObject();
+        try { body.put("action","chat"); body.put("match_id",challengeMatchId); body.put("message",text); }
+        catch (Exception ignored) {}
+        remoteAction.request("/api/game-zone-matches","POST",body,(data,error)->{
+            challengeChatBusy = false;
+            if (destroyed) return;
+            if (error == null && data != null && data.optJSONObject("message") != null) {
+                JSONArray one = new JSONArray();
+                one.put(data.optJSONObject("message"));
+                appendChallengeMessages(one);
+                challengeChatInput.setText("");
+            } else {
+                challengeStatus.setText("MESSAGE NOT SENT · " + shortError(error));
+            }
+            updateChallengeControls();
+        });
+    }
+
+    private void submitChallengeScoreIfReady() {
+        if (!challengeRoundFinished || challengeScoreSubmitted || challengeMatch == null
+                || !"active".equals(challengeMatch.optString("status","")) || remoteAction == null) return;
+        JSONObject body = new JSONObject();
+        try {
+            body.put("action","submit_score");
+            body.put("match_id",challengeMatchId);
+            body.put("score",lastFinishedScore);
+            body.put("level",lastFinishedLevel);
+        } catch (Exception ignored) {}
+        challengeStatus.setText("SCORE READY · SUBMITTING YOUR RESULT TO THE PRIVATE CHALLENGE…");
+        remoteAction.request("/api/game-zone-matches","POST",body,(data,error)->{
+            if (destroyed) return;
+            if (error == null && data != null && data.optBoolean("ok",false)) {
+                challengeScoreSubmitted = true;
+                challengeScorePending = false;
+                if (data.optJSONObject("match") != null) challengeMatch=data.optJSONObject("match");
+                challengeStatus.setText(data.optBoolean("waiting_for_opponent",false)
+                        ? "YOUR SCORE IS LOCKED · WAITING FOR YOUR FRIEND'S RESULT."
+                        : "CHALLENGE RESULT · " + challengeMatch.optString("result","MATCH COMPLETE"));
+                updateChallengeControls();
+            } else if (error != null && error.toLowerCase(Locale.ROOT).contains("already been submitted")) {
+                challengeScoreSubmitted = true;
+                challengeScorePending = false;
+                updateChallengeControls();
+            } else {
+                challengeStatus.setText("SCORE SYNC FAILED · " + shortError(error));
+            }
+        });
+    }
+
+    private void copyChallengeCode() {
+        String code = challengeMatch == null ? "" : challengeMatch.optString("room_code","");
+        if (code.isEmpty()) {
+            setMessage("Create a private challenge room before copying its invitation code.");
+            return;
+        }
+        try {
+            ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            if(manager!=null)manager.setPrimaryClip(ClipData.newPlainText("PRIME TRADE Challenge Code",code));
+            Toast.makeText(getContext(),"Room code copied: "+code,Toast.LENGTH_LONG).show();
+        } catch(Exception error) {
+            Toast.makeText(getContext(),"Room code: "+code,Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updateChallengeControls() {
+        boolean active = challengeMatch != null && "active".equals(challengeMatch.optString("status",""));
+        boolean ended = challengeMatch != null && "completed".equals(challengeMatch.optString("status",""));
+        if (createChallengeButton != null) createChallengeButton.setEnabled(!challengeBusy && !active);
+        if (joinChallengeButton != null) joinChallengeButton.setEnabled(!challengeBusy && !active);
+        if (challengeCodeInput != null) challengeCodeInput.setEnabled(!challengeBusy && !active);
+        if (challengeChatInput != null) challengeChatInput.setEnabled(active && !challengeChatBusy);
+        if (sendChallengeButton != null) sendChallengeButton.setEnabled(active && !challengeChatBusy);
+    }
+
+    private String shortError(String error) {
+        String value = error == null || error.trim().isEmpty() ? "Please reconnect and retry." : error.trim();
+        return value.length() > 100 ? value.substring(0,100) : value;
     }
 
     private int maxLevel() { return "snooker".equals(gameCode) ? 10 : 20; }
