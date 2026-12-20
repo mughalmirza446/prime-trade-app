@@ -629,6 +629,8 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_tictactoe": renderNativeNewGame("tictactoe"); break;
                 case "game_mines": renderNativeNewGame("mines"); break;
                 case "game_lights": renderNativeNewGame("lights"); break;
+                case "game_snooker": renderSportsGame("snooker"); break;
+                case "game_racing": renderSportsGame("racing"); break;
                 default: renderDashboard();
             }
             // Apply native depth feedback to authorised business controls as well as arcade cards.
@@ -2387,14 +2389,14 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderGameZone() {
-        heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with fifteen games, personal-best records and a dedicated player centre.");
+        heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with seventeen games, personal-best records and a dedicated player centre.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
         LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(172));
         arcadeLp.topMargin = dp(6);
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("15 GAMES   ·   4 LIVE MULTIPLAYER TITLES   ·   PERSONAL BESTS");
+        intro.setText("17 GAMES   ·   4 LIVE MULTIPLAYER TITLES   ·   SPORTS CHALLENGES   ·   PERSONAL BESTS");
         intro.setTextColor(0xFFEBD6A8);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -2425,6 +2427,10 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("TIC-TAC-TOE ARENA", "20 levels · Smart AI · Local two-player mode", "TACTICAL ARENA 13", "game_tictactoe", 0xFF64D9E8);
         addGameCard("MINESWEEPER PRO", "60 levels · Safe first tap · Flags · Growing minefields", "MINE LAB 14", "game_mines", 0xFFFFA76B);
         addGameCard("LIGHTS OUT", "60 solvable levels · Logic grid · Progressive difficulty", "LIGHT LAB 15", "game_lights", 0xFFFFD477);
+
+        cardTitle("SPORTS & RACING ARENA");
+        addGameCard("SNOOKER PRO","10 frames · Cue aim · Strike power · Ball physics","SPORTS 16","game_snooker",0xFF46BD94);
+        addGameCard("CAR RACING PRO","20 stages · Neon 2.5D track · Traffic · Boost · Credits","RACING 17","game_racing",0xFF53BFE8);
 
         cardTitle("PLAYER CENTER");
         addGameUtilityCard("NEXUS TRAINING CIRCUIT","Three focused practice routes for logic, strategy and reflex. Each opens the existing native game.","game_training","game");
@@ -2810,6 +2816,25 @@ public class NativeWorkspaceView extends LinearLayout {
             addGameAdsPrivacyOption();
         } catch (RuntimeException error) {
             android.util.Log.e("PRIME TRADE", "Expanded Game Zone title could not be opened: " + code, error);
+            showGameOpenError(title);
+        }
+    }
+
+    private void renderSportsGame(String code) {
+        boolean snooker="snooker".equals(code);
+        String title=snooker?"Snooker Pro · 10 Frames":"Car Racing Pro · 20 Stages";
+        String detail=snooker
+                ?"A native sports table with cue aiming, strike power, ball collisions, pockets and progressive frames."
+                :"A native 2.5D racing track with three lanes, traffic, collectible credits, boost and stage progression.";
+        heading(title,detail+" Your offline progress is encrypted and synced through the shared Game Memory Unit.");
+        try {
+            MainActivity host=activity instanceof MainActivity?(MainActivity)activity:null;
+            PrimeSportsGamesView.ResultListener listener=host==null?null:(gameCode,gameTitle,score,levelReached,unlockedTo,won)->
+                    host.recordNativeGameResult(gameCode,gameTitle,score,levelReached,unlockedTo,won);
+            body.addView(new PrimeSportsGamesView(activity,code,listener),new LinearLayout.LayoutParams(-1,-2));
+            addGameAdsPrivacyOption();
+        } catch(RuntimeException error) {
+            android.util.Log.e("PRIME TRADE","Sports Game Zone title could not be opened: "+code,error);
             showGameOpenError(title);
         }
     }
