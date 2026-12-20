@@ -17,7 +17,6 @@ import android.os.Looper;
 import android.text.InputFilter;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.LinearLayout;
@@ -57,10 +56,10 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final Random random = new Random();
     private final ArenaCanvas arena;
     private final TextView levelValue, scoreValue, bestValue, tierValue, message;
-    private final Button primaryAction;
+    private final TextView primaryAction;
     private final TextView challengeStatus, challengeChatFeed;
     private final EditText challengeCodeInput, challengeChatInput;
-    private final Button createChallengeButton, joinChallengeButton, sendChallengeButton;
+    private final TextView createChallengeButton, joinChallengeButton, sendChallengeButton;
     private final ArrayList<JSONObject> challengeMessages = new ArrayList<>();
     private JSONObject challengeMatch;
     private String challengeMatchId = "";
@@ -238,7 +237,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         quickRow.setOrientation(HORIZONTAL);
         String[] phrases = {"Your turn", "Nice shot! 🎯", "Great race! 🏁", "Good game!", "Good luck! 🍀", "Thank you! 😊"};
         for (String phrase : phrases) {
-            Button quick = PrimeGameUi.button(getContext(), phrase.toUpperCase(Locale.ROOT), 0xFF173E57, 0xFFF0D7A6,
+            TextView quick = PrimeGameUi.button(getContext(), phrase.toUpperCase(Locale.ROOT), 0xFF173E57, 0xFFF0D7A6,
                     () -> sendChallengeChat(phrase));
             quick.setTextSize(7);
             quick.setPadding(dp(5), 0, dp(5), 0);
@@ -271,8 +270,8 @@ final class PrimeSportsGamesView extends LinearLayout {
 
         LinearLayout copyRow = new LinearLayout(getContext());
         copyRow.setOrientation(HORIZONTAL);
-        Button copy = PrimeGameUi.button(getContext(), "COPY INVITE CODE", 0xFF294B64, Color.WHITE, this::copyChallengeCode);
-        Button refresh = PrimeGameUi.button(getContext(), "↻ SYNC CHAT", 0xFF294B64, Color.WHITE, this::refreshChallengeMatch);
+        TextView copy = PrimeGameUi.button(getContext(), "COPY INVITE CODE", 0xFF294B64, Color.WHITE, this::copyChallengeCode);
+        TextView refresh = PrimeGameUi.button(getContext(), "↻ SYNC CHAT", 0xFF294B64, Color.WHITE, this::refreshChallengeMatch);
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
         copyLp.setMargins(dp(2), dp(7), dp(3), 0);
         LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
@@ -563,7 +562,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         for (int i = 0; i < labels.length; i++) {
             final Runnable action = actions[i];
-            Button button = PrimeGameUi.button(getContext(), labels[i],
+            TextView button = PrimeGameUi.button(getContext(), labels[i],
                     i == 1 ? 0xFF178B81 : 0xFF183F5B, Color.WHITE, action);
             button.setTextSize(8);
             button.setPadding(dp(3), 0, dp(3), 0);
