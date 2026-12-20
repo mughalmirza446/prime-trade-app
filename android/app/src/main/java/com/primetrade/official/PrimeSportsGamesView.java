@@ -155,7 +155,7 @@ final class PrimeSportsGamesView extends LinearLayout {
 
         arena = new ArenaCanvas(context);
         arena.setContentDescription(gameTitle() + " interactive sports game board.");
-        LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1, dp("snooker".equals(code) ? 255 : 320));
+        LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1, -2);
         boardLp.topMargin = dp(9);
         addView(arena, boardLp);
 
@@ -840,6 +840,15 @@ final class PrimeSportsGamesView extends LinearLayout {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private float downX,downY;
         ArenaCanvas(Context context){super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
+            int width=MeasureSpec.getSize(widthMeasureSpec);
+            if(width<=0)width=dp(320);
+            float worldHeight="snooker".equals(gameCode)?500f:520f;
+            int desired=(int)(width*worldHeight/900f);
+            int mode=MeasureSpec.getMode(heightMeasureSpec),limit=MeasureSpec.getSize(heightMeasureSpec);
+            int height=mode==MeasureSpec.AT_MOST?Math.min(desired,limit):mode==MeasureSpec.EXACTLY?limit:desired;
+            setMeasuredDimension(width,Math.max(dp(150),height));
+        }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
             if("snooker".equals(gameCode))drawSnooker(canvas);else drawRacing(canvas);
