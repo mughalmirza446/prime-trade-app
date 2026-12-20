@@ -3640,6 +3640,13 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         cardTitle("Menu Editor catalogue");
         LinearLayout results=searchableResults("Search product, SKU or barcode");
+        EditText productFilter=(EditText)body.findViewWithTag("pt_search_input:Search product, SKU or barcode");
+        if(productFilter!=null){
+            Button scanSearch=actionButton("Scan barcode / QR to find product");
+            scanSearch.setOnClickListener(v->scanBarcode(productFilter,
+                    ()->Toast.makeText(activity,"Catalogue filtered by scanned barcode / SKU.",Toast.LENGTH_SHORT).show()));
+            body.addView(scanSearch,Math.max(0,body.indexOfChild(results)));
+        }
         JSONArray rows=store.rows("products");
         addRecordDownloadButton("products",rows);
         for(int i=rows.length()-1;i>=0;i--){
@@ -3746,6 +3753,13 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         cardTitle("Current products");
         LinearLayout productResults=searchableResults("Search warehouse product or SKU");
+        EditText warehouseFilter=(EditText)body.findViewWithTag("pt_search_input:Search warehouse product or SKU");
+        if(warehouseFilter!=null){
+            Button scanStock=actionButton("Scan barcode / QR to locate stock item");
+            scanStock.setOnClickListener(v->scanBarcode(warehouseFilter,
+                    ()->Toast.makeText(activity,"Warehouse filtered by scanned barcode / SKU.",Toast.LENGTH_SHORT).show()));
+            body.addView(scanStock,Math.max(0,body.indexOfChild(productResults)));
+        }
         JSONArray rows=store.rows("products");
         for(int i=rows.length()-1;i>=0;i--){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
@@ -6079,6 +6093,7 @@ public class NativeWorkspaceView extends LinearLayout {
         search.setSingleLine(true);
         search.setTextSize(13);
         search.setHint(hint);
+        search.setTag("pt_search_input:"+hint);
         search.setContentDescription(hint);
         search.setInputType(InputType.TYPE_CLASS_TEXT);
         search.setPadding(dp(13),dp(7),dp(13),dp(7));
