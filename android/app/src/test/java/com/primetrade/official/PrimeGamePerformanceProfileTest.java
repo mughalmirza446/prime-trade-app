@@ -49,6 +49,15 @@ public final class PrimeGamePerformanceProfileTest {
     }
 
     @Test
+    public void exposesAccurateNamesForEveryAdaptiveGraphicsTier() {
+        assertEquals("LOW POWER", PrimeGamePerformanceProfile.labelForTier(PrimeGamePerformanceProfile.LOW));
+        assertEquals("BALANCED", PrimeGamePerformanceProfile.labelForTier(PrimeGamePerformanceProfile.BALANCED));
+        assertEquals("HIGH", PrimeGamePerformanceProfile.labelForTier(PrimeGamePerformanceProfile.HIGH));
+        assertEquals("ULTRA", PrimeGamePerformanceProfile.labelForTier(PrimeGamePerformanceProfile.ULTRA));
+        assertEquals("MAX", PrimeGamePerformanceProfile.labelForTier(PrimeGamePerformanceProfile.MAX));
+    }
+
+    @Test
     public void scalesTouchDepthWithoutChangingGameRules() {
         assertEquals(3.5f, PrimeGamePerformanceProfile.maximumTiltDegreesForTier(PrimeGamePerformanceProfile.LOW), 0.001f);
         assertEquals(8.0f, PrimeGamePerformanceProfile.maximumTiltDegreesForTier(PrimeGamePerformanceProfile.HIGH), 0.001f);

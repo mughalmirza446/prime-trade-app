@@ -68,6 +68,21 @@ final class PrimeGamePerformanceProfile {
         return HIGH;
     }
 
+    static String labelForTier(int deviceTier) {
+        switch (deviceTier) {
+            case LOW: return "LOW POWER";
+            case BALANCED: return "BALANCED";
+            case HIGH: return "HIGH";
+            case ULTRA: return "ULTRA";
+            case MAX: return "MAX";
+            default: return "HIGH";
+        }
+    }
+
+    static String label(Context context) {
+        return labelForTier(tier(context));
+    }
+
     static boolean isLowRam(Context context) {
         return tier(context) == LOW;
     }

@@ -2694,6 +2694,9 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("Gameplay");
         addPremiumToggle("Haptic touch feedback","Vibration feedback during supported game actions.","haptics_enabled",true);
         addPremiumToggle("Reduced motion","Use calmer transitions and reduce decorative movement where supported.","reduced_motion",false);
+        addListRow("Adaptive graphics profile",
+                PrimeGamePerformanceProfile.label(activity) + " · Automatically selected using available device memory.",
+                "DEVICE OPTIMIZED");
         cardTitle("App protection");addListRow("App lock","The Android app lock remains available. Device PIN or biometrics are handled by Android.","DEVICE SECURITY");
         Button lock=actionButton("Lock PRIME TRADE app now");lock.setOnClickListener(v->{if(appLockAction!=null)appLockAction.run();});body.addView(lock);
         cardTitle("Signed app updates");addListRow("Installed version",appVersionLabel(),"THIS PHONE");
@@ -4333,6 +4336,9 @@ public class NativeWorkspaceView extends LinearLayout {
         addPremiumToggle("Compact workspace","Tighter spacing and denser cards across the native app. Display only; records and calculations are unchanged.","compact_ui",false);
         addPremiumToggle("Reduced motion","Use calmer screen transitions and remove decorative entrance movement.","reduced_motion",false);
         addPremiumToggle("Haptic touch feedback","Enable or disable tactile feedback for supported buttons and Prime Snake events.","haptics_enabled",true);
+        addListRow("Adaptive Game Zone graphics",
+                PrimeGamePerformanceProfile.label(activity) + " · Automatically selected for this phone.",
+                "DEVICE OPTIMIZED");
 
         cardTitle("Automatic app updates");
         addListRow("Installed app version",appVersionLabel(),"THIS PHONE");
