@@ -341,6 +341,8 @@ public final class PrimeGameMemoryStore {
             case "tictactoe": key = "tictactoeLevel"; break;
             case "mines": key = "minesLevel"; break;
             case "lights": key = "lightsLevel"; break;
+            case "snooker": key = "snookerLevel"; break;
+            case "racing": key = "racingLevel"; break;
             default: break;
         }
         if (key != null) progress.put(key, Math.max(progress.optInt(key, 1), level));
@@ -356,6 +358,8 @@ public final class PrimeGameMemoryStore {
             case "tictactoe": key = "tictactoeLevel"; break;
             case "mines": key = "minesLevel"; break;
             case "lights": key = "lightsLevel"; break;
+            case "snooker": key = "snookerLevel"; break;
+            case "racing": key = "racingLevel"; break;
             default: return 0;
         }
         return Math.max(0, progress.optInt(key, 0));
@@ -392,7 +396,8 @@ public final class PrimeGameMemoryStore {
 
     private static boolean usesExpandedGamesStore(String code) {
         return "merge".equals(code) || "memory".equals(code) || "sudoku".equals(code)
-                || "tetris".equals(code) || "connect".equals(code) || "checkers".equals(code);
+                || "tetris".equals(code) || "connect".equals(code) || "checkers".equals(code)
+                || "snooker".equals(code) || "racing".equals(code);
     }
 
     private static String canonicalCode(String nativeCode) {
@@ -413,6 +418,10 @@ public final class PrimeGameMemoryStore {
             case "tetris": return "tetris";
             case "connect": return "connect";
             case "checkers": return "checkers";
+            case "snooker": return "snooker";
+            case "racing": return "racing";
+            case "snooker_pro": return "snooker";
+            case "car_racing_pro": return "racing";
             case "prime_snake": return "snake";
             case "block_puzzle": return "block";
             case "sort_puzzle": return "sort";
@@ -447,6 +456,8 @@ public final class PrimeGameMemoryStore {
             case "tetris": return "tetris_pro";
             case "connect": return "connect_four";
             case "checkers": return "checkers_pro";
+            case "snooker": return "snooker";
+            case "racing": return "racing";
             default: return code;
         }
     }
