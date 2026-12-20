@@ -20,8 +20,7 @@ final class PrimeArcadeCanvas {
     private PrimeArcadeCanvas() {}
 
     static int ambientFrameIntervalMillis() {
-        return currentTier == PrimeGamePerformanceProfile.LOW ? 66
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 40 : 33;
+        return (int) PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(currentTier);
     }
 
     static void configure(Context context) {
@@ -88,7 +87,9 @@ final class PrimeArcadeCanvas {
 
         // Keep the moving particle field smaller on mid-range hardware.
         int starCount = currentTier == PrimeGamePerformanceProfile.LOW ? 12
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 24 : 38;
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 24
+                : currentTier == PrimeGamePerformanceProfile.HIGH ? 38
+                : currentTier == PrimeGamePerformanceProfile.ULTRA ? 48 : 60;
         for (int i = 0; i < starCount; i++) {
             float x = ((i * 47) % 101) / 100f * width;
             float drift = (phase * (i % 4 + 1) * 19f) % Math.max(1f, height);
@@ -135,7 +136,9 @@ final class PrimeArcadeCanvas {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         int verticalLines = currentTier == PrimeGamePerformanceProfile.LOW ? 5
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 7 : 10;
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 7
+                : currentTier == PrimeGamePerformanceProfile.HIGH ? 10
+                : currentTier == PrimeGamePerformanceProfile.ULTRA ? 12 : 14;
         for (int i = 0; i <= verticalLines; i++) {
             float edgeX = width * i / (float) verticalLines;
             paint.setStrokeWidth(i % 5 == 0 ? 1f : .65f);
@@ -144,7 +147,9 @@ final class PrimeArcadeCanvas {
             canvas.drawLine(width * .5f, horizon, edgeX, height, paint);
         }
         int horizontalLines = currentTier == PrimeGamePerformanceProfile.LOW ? 3
-                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 4 : 6;
+                : currentTier == PrimeGamePerformanceProfile.BALANCED ? 4
+                : currentTier == PrimeGamePerformanceProfile.HIGH ? 6
+                : currentTier == PrimeGamePerformanceProfile.ULTRA ? 7 : 8;
         for (int i = 1; i <= horizontalLines; i++) {
             float t = i / (float) horizontalLines;
             float y = horizon + (height - horizon) * t * t;

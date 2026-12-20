@@ -1790,11 +1790,9 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setOrientation(HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(14), dp(13), dp(13), dp(13));
-        GradientDrawable arcadeCardFace = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{PrimeGameUi.blend(accent, 0xFF173C4B, .20f), 0xFF0B2A3A, 0xFF071D2C});
-        arcadeCardFace.setCornerRadius(dp(17));
-        arcadeCardFace.setStroke(dp(1), PrimeGameUi.blend(accent, 0xFFFFEBC5, .34f));
+        android.graphics.drawable.Drawable arcadeCardFace = PrimeGameUi.arcadeSurfaceDrawable(
+                activity, PrimeGameUi.blend(accent, 0xFF173C4B, .20f), 0xFF071D2C,
+                PrimeGameUi.blend(accent, 0xFFFFEBC5, .34f), 17, accent);
         card.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x44FFFFFF), arcadeCardFace, null));
         card.setElevation(dp(6));
@@ -1860,6 +1858,8 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.bottomMargin = dp(11);
         body.addView(card, cardLp);
+        PrimeGameUi.attachArcadeMotion(card);
+        PrimeGameUi.applyArcadeDepth(card);
     }
 
     private void renderTapRushReflex() {

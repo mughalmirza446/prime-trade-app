@@ -88,6 +88,7 @@ final class PrimeGameUi {
             if (hapticsEnabled(context)) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             action.run();
         });
+        applyArcadeDepth(view);
         return view;
     }
 
@@ -95,8 +96,10 @@ final class PrimeGameUi {
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(context, 12), dp(context, 11), dp(context, 12), dp(context, 11));
-        layout.setBackground(gradient(context, start, end, stroke, radius));
+        layout.setBackground(arcadeSurfaceDrawable(context, start, end, stroke, radius,
+                stroke != 0 ? stroke : GOLD));
         layout.setElevation(dp(context, 4));
+        attachArcadeMotion(layout);
         return layout;
     }
 
@@ -105,9 +108,10 @@ final class PrimeGameUi {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8));
-        tile.setBackground(gradient(context, 0xFF193B59, 0xFF081D31,
-                blend(accent, 0xFF183A55, .34f), 15));
+        tile.setBackground(arcadeSurfaceDrawable(context, 0xFF193B59, 0xFF081D31,
+                blend(accent, 0xFF183A55, .34f), 15, accent));
         tile.setElevation(dp(context, 4));
+        attachArcadeMotion(tile);
         View accentLine = new View(context);
         accentLine.setBackground(gradient(context, accent, blend(accent, Color.WHITE, .30f), 0, 5));
         LinearLayout.LayoutParams accentLp = new LinearLayout.LayoutParams(dp(context, 34), dp(context, 3));
@@ -167,6 +171,15 @@ final class PrimeGameUi {
             ViewGroup group = (ViewGroup) root;
             for (int i = 0; i < group.getChildCount(); i++) applyArcadeDepth(group.getChildAt(i));
         }
+    }
+
+    static android.graphics.drawable.Drawable arcadeSurfaceDrawable(
+            Context context, int start, int end, int stroke, int radius, int accent) {
+        return new PrimeArcadeSurfaceDrawable(context, start, end, stroke, radius, accent);
+    }
+
+    static void attachArcadeMotion(View view) {
+        PrimeArcadeMotionRegistry.attach(view);
     }
 
     static int blend(int from, int to, float amount) {
