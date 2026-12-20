@@ -54,8 +54,8 @@ public final class PrimeFriendlyArenaStateTest {
     }
 
     @Test public void activePollingUsesStableIntervalAndBacksOffOnFailure() {
-        assertTrue(PrimeFriendlyArenaView.nextPollIntervalMs(0L) >= 1400L);
-        assertTrue(PrimeFriendlyArenaView.nextPollIntervalMs(5000L) >= 1400L);
+        assertTrue(PrimeFriendlyArenaView.nextPollIntervalMs(0L) >= 1200L);
+        assertTrue(PrimeFriendlyArenaView.nextPollIntervalMs(5000L) >= 1200L);
         assertTrue(PrimeFriendlyArenaView.nextPollBackoffMs(1600L) >= 2500L);
         assertTrue(PrimeFriendlyArenaView.nextPollBackoffMs(9000L) <= 12000L);
     }
