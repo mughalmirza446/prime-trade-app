@@ -2831,7 +2831,7 @@ public class NativeWorkspaceView extends LinearLayout {
             MainActivity host=activity instanceof MainActivity?(MainActivity)activity:null;
             PrimeSportsGamesView.ResultListener listener=host==null?null:(gameCode,gameTitle,score,levelReached,unlockedTo,won)->
                     host.recordNativeGameResult(gameCode,gameTitle,score,levelReached,unlockedTo,won);
-            body.addView(new PrimeSportsGamesView(activity,code,listener),new LinearLayout.LayoutParams(-1,-2));
+            body.addView(new PrimeSportsGamesView(activity,code,listener,remoteAction),new LinearLayout.LayoutParams(-1,-2));
             addGameAdsPrivacyOption();
         } catch(RuntimeException error) {
             android.util.Log.e("PRIME TRADE","Sports Game Zone title could not be opened: "+code,error);
