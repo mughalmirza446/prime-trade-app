@@ -65,7 +65,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private JSONObject challengeMatch;
     private String challengeMatchId = "";
     private int lastChallengeChatId = 0;
-    private boolean challengeBusy, challengeChatBusy, challengeScorePending, challengeScoreSubmitted;
+    private boolean challengeBusy, challengeChatBusy, challengeScoreSubmitted;
     private boolean challengeRoundFinished;
     private int lastFinishedScore, lastFinishedLevel = 1;
     private final Runnable challengePoll = new Runnable() {
@@ -293,6 +293,8 @@ final class PrimeSportsGamesView extends LinearLayout {
             return;
         }
         challengeBusy = true;
+        challengeRoundFinished = false;
+        challengeScoreSubmitted = false;
         updateChallengeControls();
         JSONObject body = new JSONObject();
         try { body.put("action", "create"); body.put("game_code", gameCode); }
@@ -318,6 +320,8 @@ final class PrimeSportsGamesView extends LinearLayout {
             return;
         }
         challengeBusy = true;
+        challengeRoundFinished = false;
+        challengeScoreSubmitted = false;
         updateChallengeControls();
         JSONObject body = new JSONObject();
         try { body.put("action", "join"); body.put("room_code", code); }
@@ -359,10 +363,11 @@ final class PrimeSportsGamesView extends LinearLayout {
 
     private void refreshChallengeMatch() {
         if (remoteAction == null || challengeMatchId.isEmpty() || destroyed) return;
-        String url = "/api/game-zone-matches?match_id=" + android.net.Uri.encode(challengeMatchId)
+        String requestedMatchId = challengeMatchId;
+        String url = "/api/game-zone-matches?match_id=" + android.net.Uri.encode(requestedMatchId)
                 + "&after_chat_id=" + lastChallengeChatId;
         remoteAction.request(url, "GET", null, (data,error) -> {
-            if (destroyed || !challengeMatchId.equals(challengeMatchId)) return;
+            if (destroyed || !requestedMatchId.equals(challengeMatchId)) return;
             if (error == null && data != null && data.optJSONObject("match") != null) {
                 challengeMatch = data.optJSONObject("match");
                 appendChallengeMessages(data.optJSONArray("chat_messages"));
@@ -453,7 +458,6 @@ final class PrimeSportsGamesView extends LinearLayout {
             if (destroyed) return;
             if (error == null && data != null && data.optBoolean("ok",false)) {
                 challengeScoreSubmitted = true;
-                challengeScorePending = false;
                 if (data.optJSONObject("match") != null) challengeMatch=data.optJSONObject("match");
                 challengeStatus.setText(data.optBoolean("waiting_for_opponent",false)
                         ? "YOUR SCORE IS LOCKED · WAITING FOR YOUR FRIEND'S RESULT."
@@ -461,7 +465,6 @@ final class PrimeSportsGamesView extends LinearLayout {
                 updateChallengeControls();
             } else if (error != null && error.toLowerCase(Locale.ROOT).contains("already been submitted")) {
                 challengeScoreSubmitted = true;
-                challengeScorePending = false;
                 updateChallengeControls();
             } else {
                 challengeStatus.setText("SCORE SYNC FAILED · " + shortError(error));
@@ -487,9 +490,10 @@ final class PrimeSportsGamesView extends LinearLayout {
     private void updateChallengeControls() {
         boolean active = challengeMatch != null && "active".equals(challengeMatch.optString("status",""));
         boolean ended = challengeMatch != null && "completed".equals(challengeMatch.optString("status",""));
-        if (createChallengeButton != null) createChallengeButton.setEnabled(!challengeBusy && !active);
-        if (joinChallengeButton != null) joinChallengeButton.setEnabled(!challengeBusy && !active);
-        if (challengeCodeInput != null) challengeCodeInput.setEnabled(!challengeBusy && !active);
+        boolean occupied = challengeMatch != null && ("waiting".equals(challengeMatch.optString("status","")) || active);
+        if (createChallengeButton != null) createChallengeButton.setEnabled(!challengeBusy && !occupied);
+        if (joinChallengeButton != null) joinChallengeButton.setEnabled(!challengeBusy && !occupied);
+        if (challengeCodeInput != null) challengeCodeInput.setEnabled(!challengeBusy && !occupied);
         if (challengeChatInput != null) challengeChatInput.setEnabled(active && !challengeChatBusy);
         if (sendChallengeButton != null) sendChallengeButton.setEnabled(active && !challengeChatBusy);
     }
@@ -571,6 +575,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private void resetGame(boolean next) {
         handler.removeCallbacks(frame);
         finished = false;
+        challengeRoundFinished = false;
         stageWon = false;
         paused = false;
         moving = false;
@@ -732,6 +737,9 @@ final class PrimeSportsGamesView extends LinearLayout {
         int finalScore="snooker".equals(gameCode)?Math.max(0,score+Math.max(0,100-level*5-shots*2-fouls*12))
                 :Math.max(0,(int)(distance*1.2f)+coins*150);
         score=finalScore;
+        challengeRoundFinished=true;
+        lastFinishedScore=score;
+        lastFinishedLevel=level;
         if(score>best){best=score;preferences.edit().putInt(gameCode+"_best",best).apply();}
         int next=won?Math.min(maxLevel(),level+1):level;
         if(won){
@@ -746,6 +754,7 @@ final class PrimeSportsGamesView extends LinearLayout {
                 :gameTitle()+" · stage "+level+" attempt · score "+score;
         PrimeGameActivityLog.record(appContext,gameTitle(),won?"Stage completed":"New score recorded",detail);
         if(resultListener!=null)resultListener.onResult(gameCode,gameTitle(),score,level,next,won);
+        submitChallengeScoreIfReady();
         primaryAction.setText(won?(level<maxLevel()?"NEXT STAGE  →":"REPLAY FINAL STAGE"):"RETRY STAGE");
         primaryAction.setVisibility(VISIBLE);
         setMessage(won?(level<maxLevel()?"STAGE CLEARED · Stage "+next+" unlocked.":"CAMPAIGN COMPLETE · All stages cleared.")
@@ -769,7 +778,12 @@ final class PrimeSportsGamesView extends LinearLayout {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         destroyed=false;
-        if ("racing".equals(gameCode) && !finished && !paused) {
+        if (!challengeMatchId.isEmpty() && challengeMatch != null
+                && ("waiting".equals(challengeMatch.optString("status","")) || "active".equals(challengeMatch.optString("status","")))) {
+            handler.removeCallbacks(challengePoll);
+            handler.post(challengePoll);
+        }
+        if (!finished && !paused && ("racing".equals(gameCode) || moving)) {
             lastFrameAt=android.os.SystemClock.elapsedRealtime();
             handler.removeCallbacks(frame);
             handler.post(frame);
@@ -777,7 +791,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
-        destroyed=true;handler.removeCallbacks(frame);super.onDetachedFromWindow();
+        destroyed=true;handler.removeCallbacks(frame);handler.removeCallbacks(challengePoll);super.onDetachedFromWindow();
     }
 
     private static final class Ball {
