@@ -10,44 +10,53 @@ public final class PrimeGamePerformanceProfileTest {
     private static final long GIB = 1024L * MIB;
 
     @Test
-    public void classifiesEntryAndPremiumMemoryDevices() {
+    public void classifiesEntryBalancedHighUltraAndMaxDevices() {
         assertEquals(PrimeGamePerformanceProfile.LOW,
                 PrimeGamePerformanceProfile.tierFor(GIB, false, 256L * MIB));
         assertEquals(PrimeGamePerformanceProfile.LOW,
-                PrimeGamePerformanceProfile.tierFor(2L * GIB, false, 256L * MIB));
+                PrimeGamePerformanceProfile.tierFor(2L * GIB, false, 512L * MIB));
         assertEquals(PrimeGamePerformanceProfile.BALANCED,
-                PrimeGamePerformanceProfile.tierFor(4L * GIB, false, 256L * MIB));
+                PrimeGamePerformanceProfile.tierFor(4L * GIB, false, 512L * MIB));
         assertEquals(PrimeGamePerformanceProfile.HIGH,
+                PrimeGamePerformanceProfile.tierFor(6L * GIB, false, 512L * MIB));
+        assertEquals(PrimeGamePerformanceProfile.ULTRA,
                 PrimeGamePerformanceProfile.tierFor(8L * GIB, false, 512L * MIB));
+        assertEquals(PrimeGamePerformanceProfile.MAX,
+                PrimeGamePerformanceProfile.tierFor(12L * GIB, false, 768L * MIB));
     }
 
     @Test
-    public void usesAdaptiveAmbientRefreshBudgets() {
+    public void neverAssignsPremiumProfilesWhenMemoryInformationIsMissing() {
+        assertEquals(PrimeGamePerformanceProfile.HIGH,
+                PrimeGamePerformanceProfile.tierFor(0L, false, 1024L * MIB));
+        assertEquals(PrimeGamePerformanceProfile.ULTRA,
+                PrimeGamePerformanceProfile.tierFor(10L * GIB, false, 768L * MIB));
+    }
+
+    @Test
+    public void lowRamFlagAlwaysWinsOverLargeReportedMemory() {
+        assertEquals(PrimeGamePerformanceProfile.LOW,
+                PrimeGamePerformanceProfile.tierFor(16L * GIB, true, 1024L * MIB));
+    }
+
+    @Test
+    public void usesFiveAdaptiveAmbientRefreshBudgets() {
         assertEquals(66L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.LOW));
         assertEquals(40L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.BALANCED));
         assertEquals(33L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.HIGH));
+        assertEquals(24L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.ULTRA));
+        assertEquals(16L, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(PrimeGamePerformanceProfile.MAX));
     }
 
     @Test
-    public void detectsLowRamFlagAndLargePremiumDevices() {
-        assertEquals(PrimeGamePerformanceProfile.LOW,
-                PrimeGamePerformanceProfile.tierFor(8L * GIB, true, 512L * MIB));
-        assertEquals(PrimeGamePerformanceProfile.HIGH,
-                PrimeGamePerformanceProfile.tierFor(6L * GIB, false, 512L * MIB));
-    }
-
-    @Test
-    public void keepsMoveAnimationResponsiveAcrossDeviceTiers() {
-        long[] ram = {GIB, 2L * GIB, 4L * GIB, 8L * GIB};
-        for (long bytes : ram) {
-            int tier = PrimeGamePerformanceProfile.tierFor(bytes, false, 512L * MIB);
-            assertTrue(tier >= PrimeGamePerformanceProfile.LOW);
-            assertTrue(PrimeGamePerformanceProfile.allowsAmbient(null));
-            long expectedAmbient = tier == PrimeGamePerformanceProfile.LOW ? 66L
-                    : tier == PrimeGamePerformanceProfile.BALANCED ? 40L : 33L;
-            assertEquals(expectedAmbient, PrimeGamePerformanceProfile.ambientFrameIntervalMsForTier(tier));
-            assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMs(null));
-            assertEquals(390L, PrimeGamePerformanceProfile.moveAnimationDurationMs(null, 390L));
-        }
+    public void scalesTouchDepthWithoutChangingGameRules() {
+        assertEquals(3.5f, PrimeGamePerformanceProfile.maximumTiltDegreesForTier(PrimeGamePerformanceProfile.LOW), 0.001f);
+        assertEquals(8.0f, PrimeGamePerformanceProfile.maximumTiltDegreesForTier(PrimeGamePerformanceProfile.HIGH), 0.001f);
+        assertEquals(10.0f, PrimeGamePerformanceProfile.maximumTiltDegreesForTier(PrimeGamePerformanceProfile.ULTRA), 0.001f);
+        assertEquals(12.0f, PrimeGamePerformanceProfile.maximumTiltDegreesForTier(PrimeGamePerformanceProfile.MAX), 0.001f);
+        assertEquals(7.0f, PrimeGamePerformanceProfile.maximumParallaxDpForTier(PrimeGamePerformanceProfile.MAX), 0.001f);
+        assertEquals(16L, PrimeGamePerformanceProfile.animationFrameIntervalMs(null));
+        assertEquals(390L, PrimeGamePerformanceProfile.moveAnimationDurationMs(null, 390L));
+        assertTrue(PrimeGamePerformanceProfile.allowsAmbient(null));
     }
 }

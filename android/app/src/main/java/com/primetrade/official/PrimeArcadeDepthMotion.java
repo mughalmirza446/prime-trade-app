@@ -18,11 +18,11 @@ final class PrimeArcadeDepthMotion {
         if (view == null || PrimeGameUi.reducedMotionEnabled(view.getContext())) return;
 
         final float density = view.getResources().getDisplayMetrics().density;
-        final float maximumTilt = PrimeGamePerformanceProfile.isLowRam(view.getContext())
-                ? 3.5f : PrimeGamePerformanceProfile.tier(view.getContext())
-                == PrimeGamePerformanceProfile.HIGH ? 8f : 5.5f;
-        final float maximumParallax = PrimeGamePerformanceProfile.isLowRam(view.getContext())
-                ? 2.5f : 5f;
+        final int performanceTier = PrimeGamePerformanceProfile.tier(view.getContext());
+        final float maximumTilt =
+                PrimeGamePerformanceProfile.maximumTiltDegreesForTier(performanceTier);
+        final float maximumParallax =
+                PrimeGamePerformanceProfile.maximumParallaxDpForTier(performanceTier);
         final int touchSlop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
         view.setCameraDistance(density * 2400f);
         view.setFocusable(true);

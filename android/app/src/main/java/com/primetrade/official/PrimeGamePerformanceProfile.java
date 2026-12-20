@@ -8,6 +8,8 @@ final class PrimeGamePerformanceProfile {
     static final int LOW = 0;
     static final int BALANCED = 1;
     static final int HIGH = 2;
+    static final int ULTRA = 3;
+    static final int MAX = 4;
 
     private static final long MIB = 1024L * 1024L;
     private static final long GIB = 1024L * MIB;
@@ -33,14 +35,14 @@ final class PrimeGamePerformanceProfile {
                     totalRam = info.totalMem;
                 }
             } catch (RuntimeException ignored) {
-                // Fall back to the app heap size when device information is unavailable.
+                // Fall back to a conservative high profile when device memory cannot be read.
             }
             cachedTier = tierFor(totalRam, lowRamDevice, maxHeap);
             return cachedTier;
         }
     }
 
-    /** Pure classifier so RAM thresholds can be unit-tested without a physical device. */
+    /** Pure classifier so thresholds can be unit-tested without a physical device. */
     static int tierFor(long totalRamBytes, boolean lowRamDevice, long maxHeapBytes) {
         if (lowRamDevice || (totalRamBytes > 0L && totalRamBytes <= 2L * GIB)
                 || maxHeapBytes <= 128L * MIB) {
@@ -50,6 +52,19 @@ final class PrimeGamePerformanceProfile {
                 || maxHeapBytes <= 256L * MIB) {
             return BALANCED;
         }
+        // Only advertise Ultra / Max when BOTH physical RAM and the app heap can sustain it.
+        if (totalRamBytes >= 12L * GIB && maxHeapBytes >= 768L * MIB) {
+            return MAX;
+        }
+        if (totalRamBytes >= 8L * GIB && maxHeapBytes >= 512L * MIB) {
+            return ULTRA;
+        }
+        if ((totalRamBytes >= 6L * GIB && maxHeapBytes >= 384L * MIB)
+                || (totalRamBytes > 0L && totalRamBytes <= 6L * GIB)
+                || maxHeapBytes <= 384L * MIB) {
+            return HIGH;
+        }
+        // Unknown device memory never gets the maximum profile by assumption.
         return HIGH;
     }
 
@@ -67,13 +82,40 @@ final class PrimeGamePerformanceProfile {
     }
 
     static long ambientFrameIntervalMsForTier(int deviceTier) {
-        return deviceTier == LOW ? 66L : deviceTier == BALANCED ? 40L : 33L;
+        switch (deviceTier) {
+            case LOW: return 66L;       // ~15 FPS ambient effects
+            case BALANCED: return 40L;  // ~25 FPS
+            case HIGH: return 33L;      // ~30 FPS
+            case ULTRA: return 24L;     // ~40 FPS
+            case MAX: return 16L;       // up to 60 FPS
+            default: return 33L;
+        }
     }
 
-    /** Limit redraw work on entry-level phones while preserving responsive piece motion. */
+    static float maximumTiltDegreesForTier(int deviceTier) {
+        switch (deviceTier) {
+            case LOW: return 3.5f;
+            case BALANCED: return 5.5f;
+            case HIGH: return 8.0f;
+            case ULTRA: return 10.0f;
+            case MAX: return 12.0f;
+            default: return 8.0f;
+        }
+    }
+
+    static float maximumParallaxDpForTier(int deviceTier) {
+        switch (deviceTier) {
+            case LOW: return 2.5f;
+            case BALANCED: return 4.0f;
+            case HIGH: return 5.0f;
+            case ULTRA: return 6.0f;
+            case MAX: return 7.0f;
+            default: return 5.0f;
+        }
+    }
+
+    /** Keep direct game input responsive on every supported device. */
     static long animationFrameIntervalMs(Context context) {
-        // One animation cadence across devices. Slower devices may naturally miss a vsync,
-        // but they never receive a slower game rule or a different piece-animation duration.
         return 16L;
     }
 
