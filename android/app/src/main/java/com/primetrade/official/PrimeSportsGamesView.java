@@ -59,7 +59,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final TextView primaryAction;
     private final TextView challengeStatus, challengeChatFeed;
     private final EditText challengeCodeInput, challengeChatInput;
-    private final TextView createChallengeButton, joinChallengeButton, sendChallengeButton;
+    private final TextView createChallengeButton, joinChallengeButton, sendChallengeButton, cancelChallengeButton;
     private final ArrayList<JSONObject> challengeMessages = new ArrayList<>();
     private JSONObject challengeMatch;
     private String challengeMatchId = "";
@@ -272,6 +272,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         copyRow.setOrientation(HORIZONTAL);
         TextView copy = PrimeGameUi.button(getContext(), "COPY INVITE CODE", 0xFF294B64, Color.WHITE, this::copyChallengeCode);
         TextView refresh = PrimeGameUi.button(getContext(), "↻ SYNC CHAT", 0xFF294B64, Color.WHITE, this::refreshChallengeMatch);
+        cancelChallengeButton = PrimeGameUi.button(getContext(), "CANCEL ROOM", 0xFF713B43, Color.WHITE, this::cancelChallengeRoom);
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
         copyLp.setMargins(dp(2), dp(7), dp(3), 0);
         LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
@@ -279,6 +280,9 @@ final class PrimeSportsGamesView extends LinearLayout {
         copyRow.addView(copy, copyLp);
         copyRow.addView(refresh, refreshLp);
         panel.addView(copyRow, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(-1, dp(35));
+        cancelLp.topMargin = dp(6);
+        panel.addView(cancelChallengeButton, cancelLp);
 
         LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(-1, -2);
         panelLp.topMargin = dp(12);
@@ -488,15 +492,43 @@ final class PrimeSportsGamesView extends LinearLayout {
         }
     }
 
+    private void cancelChallengeRoom() {
+        if (remoteAction == null || challengeMatch == null || challengeBusy) return;
+        String state = challengeMatch.optString("status", "");
+        if (!"waiting".equals(state) && !"active".equals(state)) return;
+        challengeBusy = true;
+        updateChallengeControls();
+        JSONObject body = new JSONObject();
+        try {
+            body.put("action", "waiting".equals(state) ? "cancel" : "cancel_match");
+            body.put("match_id", challengeMatchId);
+            body.put("expected_version", challengeMatch.optInt("version", 0));
+        } catch (Exception ignored) {}
+        remoteAction.request("/api/game-zone-matches", "POST", body, (data,error) -> {
+            challengeBusy = false;
+            if (destroyed) return;
+            if (error == null && data != null && data.optJSONObject("match") != null) {
+                challengeMatch = data.optJSONObject("match");
+                handler.removeCallbacks(challengePoll);
+                challengeStatus.setText("ROOM CANCELLED · NO WIN OR LOSS WAS AWARDED.");
+                updateChallengeControls();
+            } else {
+                challengeStatus.setText("ROOM NOT CANCELLED · " + shortError(error));
+                updateChallengeControls();
+            }
+        });
+    }
+
     private void updateChallengeControls() {
         boolean active = challengeMatch != null && "active".equals(challengeMatch.optString("status",""));
-        boolean ended = challengeMatch != null && "completed".equals(challengeMatch.optString("status",""));
+        boolean waiting = challengeMatch != null && "waiting".equals(challengeMatch.optString("status",""));
         boolean occupied = challengeMatch != null && ("waiting".equals(challengeMatch.optString("status","")) || active);
         if (createChallengeButton != null) createChallengeButton.setEnabled(!challengeBusy && !occupied);
         if (joinChallengeButton != null) joinChallengeButton.setEnabled(!challengeBusy && !occupied);
         if (challengeCodeInput != null) challengeCodeInput.setEnabled(!challengeBusy && !occupied);
         if (challengeChatInput != null) challengeChatInput.setEnabled(active && !challengeChatBusy);
         if (sendChallengeButton != null) sendChallengeButton.setEnabled(active && !challengeChatBusy);
+        if (cancelChallengeButton != null) { cancelChallengeButton.setVisibility(waiting || active ? VISIBLE : GONE); cancelChallengeButton.setEnabled((waiting || active) && !challengeBusy); }
     }
 
     private String shortError(String error) {
