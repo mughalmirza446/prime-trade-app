@@ -22,6 +22,7 @@ import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Locale;
@@ -57,9 +58,9 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final ArenaCanvas arena;
     private final TextView levelValue, scoreValue, bestValue, tierValue, message;
     private final TextView primaryAction;
-    private final TextView challengeStatus, challengeChatFeed;
-    private final EditText challengeCodeInput, challengeChatInput;
-    private final TextView createChallengeButton, joinChallengeButton, sendChallengeButton, cancelChallengeButton;
+    private TextView challengeStatus, challengeChatFeed;
+    private EditText challengeCodeInput, challengeChatInput;
+    private TextView createChallengeButton, joinChallengeButton, sendChallengeButton, cancelChallengeButton;
     private final ArrayList<JSONObject> challengeMessages = new ArrayList<>();
     private JSONObject challengeMatch;
     private String challengeMatchId = "";
@@ -886,7 +887,7 @@ final class PrimeSportsGamesView extends LinearLayout {
             canvas.save();canvas.translate(x,y);canvas.scale(scale,scale);
             paint.setColor(0x99020914);canvas.drawOval(new RectF(-43,10,43,38),paint);
             paint.setColor(0xFF07121D);canvas.drawRoundRect(new RectF(-37,-24,-27,24),5,5,paint);canvas.drawRoundRect(new RectF(27,-24,37,24),5,5,paint);
-            paint.setShader(new LinearGradient(-30,-32,30,34,player?0xFF9CF4FF:Color.WHITE,color,player?0xFF047EAF:0xFF172D48,Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(-30,-32,30,34,new int[]{player?0xFF9CF4FF:Color.WHITE,color,player?0xFF047EAF:0xFF172D48},null,Shader.TileMode.CLAMP));
             Path body=new Path();body.moveTo(-25,-35);body.lineTo(22,-35);body.lineTo(33,-18);body.lineTo(30,31);body.lineTo(-30,31);body.lineTo(-33,-18);body.close();canvas.drawPath(body,paint);paint.setShader(null);
             paint.setColor(0xFF0C2338);canvas.drawRoundRect(new RectF(-20,-31,20,-4),8,8,paint);
             paint.setColor(0xFFA6E7F5);canvas.drawRect(-22,17,-10,22,paint);canvas.drawRect(10,17,22,22,paint);
