@@ -3655,7 +3655,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderSmartInventory() {
         heading("Smart Inventory Intelligence",
-                "Live sales velocity, days of stock cover and supplier price benchmarks. All suggestions are read-only.");
+                "Live sales velocity, days of stock cover and historical supplier price trends. All suggestions are read-only.");
         JSONArray cached=store.rows("products");
         int low=0,zero=0;double value=0d;
         for(int i=0;i<cached.length();i++){JSONObject p=cached.optJSONObject(i);if(p==null)continue;
@@ -3673,7 +3673,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
         LinearLayout loading=new LinearLayout(activity);loading.setOrientation(VERTICAL);
         loading.setPadding(dp(12),dp(18),dp(12),dp(18));
-        TextView wait=new TextView(activity);wait.setText("Analyzing 30-day sales, stock cover and 180-day supplier bills…");
+        TextView wait=new TextView(activity);wait.setText("Analyzing 30-day sales, 90-day supplier trends and 180-day bill history…");
         wait.setTextColor(MUTED);wait.setTextSize(10);loading.addView(wait);body.addView(loading,new LinearLayout.LayoutParams(-1,-2));
         remoteAction.request("/api/smart-inventory","GET",null,(data,error)->activity.runOnUiThread(()->{
             if(!"smart_inventory".equals(section))return;
@@ -3700,9 +3700,27 @@ public class NativeWorkspaceView extends LinearLayout {
                 boolean demand=coverage.optBoolean("sales_velocity_included",false)&&!p.isNull("average_daily_demand");
                 String pace=demand?number(p.optDouble("average_daily_demand"))+" units/day · "+number(p.optDouble("sold_30d"))+" sold in 30d":"Sales movement not included for this rank";
                 String cover=p.isNull("days_of_cover")?"Not calculated":number(p.optDouble("days_of_cover"))+" days cover";
-                JSONObject supplier=p.optJSONObject("lowest_supplier");
-                String price=supplier!=null&&coverage.optBoolean("supplier_price_comparison_included",false)
-                    ?" · Lowest supplier "+supplier.optString("supplier_name","Supplier")+" · "+money(supplier.optDouble("average_unit_cost")):"";
+                StringBuilder price=new StringBuilder();
+                JSONArray supplierRows=p.optJSONArray("supplier_prices");
+                if(supplierRows!=null&&coverage.optBoolean("supplier_price_comparison_included",false)){
+                    int supplierShown=0;
+                    for(int j=0;j<supplierRows.length()&&supplierShown<3;j++){
+                        JSONObject supplierRow=supplierRows.optJSONObject(j);if(supplierRow==null)continue;
+                        double recent=supplierRow.isNull("recent_90d_average")
+                                ?supplierRow.optDouble("average_unit_cost",0)
+                                :supplierRow.optDouble("recent_90d_average",0);
+                        price.append(supplierShown==0?" · Supplier prices: ":" | ");
+                        price.append(supplierRow.optString("supplier_name","Supplier"))
+                                .append(" ").append(money(recent));
+                        if(!supplierRow.isNull("latest_unit_cost"))
+                            price.append(" (latest ").append(money(supplierRow.optDouble("latest_unit_cost"))).append(")");
+                        if(!supplierRow.isNull("price_change_percent")){
+                            double change=supplierRow.optDouble("price_change_percent");
+                            price.append(" · 90d ").append(change>0?"+":"").append(number(change)).append("%");
+                        }
+                        supplierShown++;
+                    }
+                }
                 String badge="out_of_stock".equals(status)?"OUT OF STOCK":"urgent".equals(status)?"URGENT · LOW COVER":"REORDER REVIEW";
                 addListRow(p.optString("name","Product"),
                     "On hand "+number(p.optDouble("stock_quantity"))+" · Reorder level "+number(p.optDouble("reorder_level"))+
@@ -3712,8 +3730,9 @@ public class NativeWorkspaceView extends LinearLayout {
             }
             if(shown==0)empty("No immediate reorder action is indicated. Products without demand history remain threshold-based.");
             TextView note=new TextView(activity);
-            note.setText("Read-only planning · Sales window "+coverage.optInt("sales_window_days",0)+" days · Supplier bill window "+
-                coverage.optInt("supplier_price_window_days",0)+" days. No purchase order, stock, price or payment is changed.");
+            note.setText("Read-only planning · Sales window "+coverage.optInt("sales_window_days",0)+
+                " days · Supplier bill history "+coverage.optInt("supplier_price_window_days",0)+
+                " days. Price movement compares the latest 90 days with the prior 90 days; these are recorded bills, not live market quotes. No purchase order, stock, price or payment is changed.");
             note.setTextColor(MUTED);note.setTextSize(9);note.setLineSpacing(dp(2),1f);note.setPadding(dp(4),dp(9),dp(4),dp(9));body.addView(note);
             if(allowed("warehouse")){Button suppliers=actionButton("Open Supplier & Purchase Desk");suppliers.setOnClickListener(v->render("suppliers"));body.addView(suppliers);}
             Button refresh=primaryButton("↻  Refresh live inventory analysis");refresh.setOnClickListener(v->render("smart_inventory"));body.addView(refresh);
