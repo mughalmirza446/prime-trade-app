@@ -272,6 +272,37 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         chatScrollLp.topMargin = dp(5);
         chatPanel.addView(chatScroll, chatScrollLp);
 
+        // Fast, one-tap chat phrases shared with the PRIME TRADE web arena.
+        android.widget.HorizontalScrollView quickMessageScroll = new android.widget.HorizontalScrollView(context);
+        quickMessageScroll.setHorizontalScrollBarEnabled(false);
+        quickMessageScroll.setFillViewport(false);
+        LinearLayout quickMessageRow = new LinearLayout(context);
+        quickMessageRow.setOrientation(HORIZONTAL);
+        quickMessageRow.setGravity(Gravity.CENTER_VERTICAL);
+        String[] quickMessages = {
+                "Your turn", "Hello!", "Hi!", "How are you?", "What is your name?",
+                "Follow me", "Nice move!", "Good game!", "Wait please"
+        };
+        for (String phrase : quickMessages) {
+            Button quick = button(context, phrase.toUpperCase(Locale.ROOT), false);
+            quick.setTextSize(8);
+            quick.setMinWidth(dp(54));
+            quick.setPadding(dp(10), 0, dp(10), 0);
+            LinearLayout.LayoutParams quickLp = new LinearLayout.LayoutParams(-2, dp(36));
+            quickLp.rightMargin = dp(6);
+            quickMessageRow.addView(quick, quickLp);
+            quick.setOnClickListener(v -> {
+                if (match == null || !"active".equals(match.optString("status", "")) || chatBusy) return;
+                chatInput.setText(phrase);
+                chatInput.setSelection(chatInput.length());
+                sendChat();
+            });
+        }
+        quickMessageScroll.addView(quickMessageRow, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
+        LayoutParams quickMessageLp = new LayoutParams(-1, dp(42));
+        quickMessageLp.topMargin = dp(5);
+        chatPanel.addView(quickMessageScroll, quickMessageLp);
+
         LinearLayout chatComposer = new LinearLayout(context);
         chatComposer.setOrientation(HORIZONTAL);
         chatComposer.setGravity(Gravity.CENTER_VERTICAL);
@@ -677,7 +708,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         turnInfo.setText(statusText + "   ·   " + latency);
         turnInfo.setVisibility(VISIBLE);
         status.setText(statusText);
-        chatStatus.setText(active ? "PRIVATE CHAT · LIVE · 500 CHARACTERS MAX"
+        chatStatus.setText(active ? "PRIVATE CHAT · AUTO SYNC · QUICK MESSAGES READY"
                 : completed ? "MATCH CLOSED · CHAT READ ONLY" : "WAITING FOR SECOND PLAYER");
         boolean occupied = waiting || active;
         gamePicker.setEnabled(!occupied);
@@ -722,7 +753,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         if (!networkValidated) return;
         if (hostPaused) return;
         if ("waiting".equals(state)) handler.postDelayed(poll, Math.max(2800L, pollIntervalMs));
-        else if ("active".equals(state)) handler.postDelayed(poll, Math.max(1400L, pollIntervalMs));
+        else if ("active".equals(state)) handler.postDelayed(poll, Math.max(1200L, pollIntervalMs));
     }
 
     static boolean shouldRetryMatchmaking(boolean waiting, boolean matchmaking,
@@ -852,7 +883,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     static long nextPollIntervalMs(long latencyMs) {
         long safeLatency = Math.max(0L, latencyMs);
-        return Math.max(1400L, 1800L - Math.min(400L, safeLatency / 2L));
+        // The server now returns board + chat in one DB query; stay responsive
+        // without creating an aggressive poll loop on mobile networks.
+        return Math.max(1200L, 1600L - Math.min(400L, safeLatency / 2L));
     }
 
     static long nextPollBackoffMs(long currentIntervalMs) {
@@ -1068,16 +1101,20 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             chatBusy = false;
             if (destroyed) return;
             chatSendButton.setEnabled("active".equals(match == null ? "" : match.optString("status", "")));
-            if (error != null || data == null || data.optJSONObject("message") == null) {
-                chatStatus.setText(error == null ? "MESSAGE NOT SENT · RETRY" : shortText(error, 100));
+            JSONObject saved = data == null ? null : data.optJSONObject("message");
+            if (error != null || data == null || !data.optBoolean("ok", false)
+                    || saved == null || saved.optInt("id", 0) <= 0
+                    || saved.optString("message", "").trim().isEmpty()) {
+                chatStatus.setText(error == null
+                        ? "MESSAGE NOT CONFIRMED · YOUR TEXT IS KEPT · RETRY"
+                        : "MESSAGE NOT SENT · " + shortText(error, 80));
                 return;
             }
-            JSONObject saved = data.optJSONObject("message");
             JSONArray one = new JSONArray();
             one.put(saved);
             acceptChatMessages(one);
             chatInput.setText("");
-            chatStatus.setText("MESSAGE SENT · PRIVATE TO THIS MATCH");
+            chatStatus.setText("SENT · OPPONENT SYNCING");
         });
     }
 
