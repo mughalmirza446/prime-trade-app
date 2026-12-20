@@ -93,6 +93,22 @@ public final class PrimeMiniGamesSmokeTest {
                     assertTrue(newCodes[i] + " board must have a visible touch area",
                             gameBoard.getLayoutParams().height > 0);
                 }
+
+                String[] sportsCodes = {"snooker", "racing"};
+                String[] sportsDescriptions = {
+                        "SNOOKER PRO interactive sports game board.",
+                        "CAR RACING PRO interactive sports game board."
+                };
+                for (int i = 0; i < sportsCodes.length; i++) {
+                    PrimeSportsGamesView sports = new PrimeSportsGamesView(
+                            activity, sportsCodes[i], (gameCode, gameTitle, score, levelReached, unlockedTo, won) -> { },
+                            localFakeRemote);
+                    activity.setContentView(sports);
+                    View sportsBoard = findByDescription(sports, sportsDescriptions[i]);
+                    assertNotNull(sportsCodes[i] + " native sports board should render", sportsBoard);
+                    assertTrue(sportsCodes[i] + " canvas should have a visible touch area",
+                            sportsBoard.getLayoutParams().height > 0);
+                }
             });
             scenario.onActivity(activity -> activity.setContentView(new View(activity)));
         }
