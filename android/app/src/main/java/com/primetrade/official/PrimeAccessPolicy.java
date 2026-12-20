@@ -264,6 +264,7 @@ public final class PrimeAccessPolicy {
    case "dashboard":return "dashboard";
    case "customers":return "customers";
    case "products":return "products";
+   case "smart_inventory":return "products";
    case "invoices":return "cash_memos";
    case "payments":return "payments";
    case "expenses":return "expenses";

@@ -269,4 +269,13 @@ public final class PrimeAccessPolicyTest {
   assertEquals(0,PrimeAccessPolicy.rankScoreForRole("unexpected"));
   assertFalse(PrimeAccessPolicy.hasModule("unexpected",true,set("dashboard"),"dashboard"));
  }
+ @Test public void smartInventoryUsesOnlyOwnerApprovedProductPermissions(){
+  assertEquals("products",PrimeAccessPolicy.moduleForSection("smart_inventory"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("owner",false,set(),"smart_inventory"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("warehouse",true,set("products"),"smart_inventory"));
+  assertTrue(PrimeAccessPolicy.canOpenSection("staff",true,set("products"),"smart_inventory"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("staff",false,set(),"smart_inventory"));
+  assertFalse(PrimeAccessPolicy.canOpenSection("game_only",false,set(),"smart_inventory"));
+ }
+
 }

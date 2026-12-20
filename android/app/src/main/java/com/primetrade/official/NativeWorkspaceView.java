@@ -596,6 +596,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "customers": renderCustomers(); break;
                 case "suppliers": renderSuppliers(); break;
                 case "products": renderProducts(); break;
+                case "smart_inventory": renderSmartInventory(); break;
                 case "payments": renderList("payments","Payments","customer_name","amount",()->addPayment()); break;
                 case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
                 case "warehouse": renderWarehouse(); break;
@@ -743,6 +744,7 @@ public class NativeWorkspaceView extends LinearLayout {
             case "game_training": return "game";
             case "customers": return "customers";
             case "products": return "products";
+            case "smart_inventory": return "products";
             case "payments": return "payments";
             case "expenses": return "expenses";
             case "warehouse": return "warehouse";
@@ -1239,32 +1241,36 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Cash memos","Payments","Expenses"},
                 {"Reports","Suppliers","My profile"},
                 {"Notifications","App settings",""},
-                {"Rank Requests","",""}
+                {"Rank Requests","",""},
+                {"Smart Inventory","",""}
         };
         String[][] glyphs={
                 {"customer","product","warehouse"},
                 {"memo","payment","expense"},
                 {"report","supplier","profile"},
                 {"notification","settings",""},
-                {"shield","",""}
+                {"shield","",""},
+                {"chart","",""}
         };
         String[][] pages={
                 {"customers","products","warehouse"},
                 {"invoices","payments","expenses"},
                 {"reports","suppliers","profile"},
                 {"notifications","settings",""},
-                {"rank-requests","",""}
+                {"rank-requests","",""},
+                {"smart_inventory","",""}
         };
         String[][] permissions={
                 {"customers","products","warehouse"},
                 {"cash_memos","payments","expenses"},
                 {"reports","warehouse",""},
                 {"","",""},
-                {"","",""}
+                {"","",""},
+                {"products","",""}
         };
         int[] accents={0xFF1768D2,0xFF2875E8,0xFF159B70,0xFF2368D7,
                 0xFF159A69,0xFFE05B4D,0xFF2477B8,0xFF82633A,
-                0xFF52657D,0xFF2875A8,0xFF566C83,0xFF8A6FC4};
+                0xFF52657D,0xFF2875A8,0xFF566C83,0xFF8A6FC4,0xFF159C83};
         LinearLayout moduleGrid=new LinearLayout(activity);
         moduleGrid.setOrientation(VERTICAL);
         int accentIndex=0;
@@ -3645,6 +3651,73 @@ public class NativeWorkspaceView extends LinearLayout {
                     searchIndex(title,row.optString("sku",""),row.optString("barcode",""),row.optString("category",""),row.optString("unit","")));
         }
         if(rows.length()==0)empty("No products cached yet. Connect once to load your PRIME TRADE catalogue.");
+    }
+
+    private void renderSmartInventory() {
+        heading("Smart Inventory Intelligence",
+                "Live sales velocity, days of stock cover and supplier price benchmarks. All suggestions are read-only.");
+        JSONArray cached=store.rows("products");
+        int low=0,zero=0;double value=0d;
+        for(int i=0;i<cached.length();i++){JSONObject p=cached.optJSONObject(i);if(p==null)continue;
+            double stock=availableStock(p);if(stock<=p.optDouble("reorder_level"))low++;
+            if(stock<=0d)zero++;value+=stock*p.optDouble("purchase_price");
+        }
+        if(!androidOnline()||remoteAction==null){
+            cardTitle("Offline · encrypted local snapshot");
+            metricGrid(new String[][]{{"Products",String.valueOf(cached.length())},{"Low stock",String.valueOf(low)},
+                    {"Out of stock",String.valueOf(zero)},{"Cached stock value",money(value)}});
+            addListRow("Live demand analysis unavailable",
+                    "Sales velocity, days of cover and supplier bill comparisons need a secure connection. Cached quantities remain available.",
+                    "LOCAL SNAPSHOT ONLY");
+            Button retry=primaryButton("↻  Retry live Smart Inventory");retry.setOnClickListener(v->render("smart_inventory"));body.addView(retry);return;
+        }
+        LinearLayout loading=new LinearLayout(activity);loading.setOrientation(VERTICAL);
+        loading.setPadding(dp(12),dp(18),dp(12),dp(18));
+        TextView wait=new TextView(activity);wait.setText("Analyzing 30-day sales, stock cover and 180-day supplier bills…");
+        wait.setTextColor(MUTED);wait.setTextSize(10);loading.addView(wait);body.addView(loading,new LinearLayout.LayoutParams(-1,-2));
+        remoteAction.request("/api/smart-inventory","GET",null,(data,error)->activity.runOnUiThread(()->{
+            if(!"smart_inventory".equals(section))return;
+            body.removeView(loading);
+            if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)){
+                empty(error==null||error.trim().isEmpty()?"Smart Inventory could not load. Retry when connected.":error);
+                Button retry=primaryButton("↻  Retry Smart Inventory");retry.setOnClickListener(v->render("smart_inventory"));body.addView(retry);return;
+            }
+            JSONObject summary=data.optJSONObject("summary");if(summary==null)summary=new JSONObject();
+            JSONObject coverage=data.optJSONObject("data_coverage");if(coverage==null)coverage=new JSONObject();
+            metricGrid(new String[][]{
+                {"Products analyzed",String.valueOf(summary.optInt("product_count",0))},
+                {"Reorder watch",String.valueOf(summary.optInt("watch_count",0))},
+                {"Out of stock",String.valueOf(summary.optInt("stockout_count",0))},
+                {"Suggested units",number(summary.optDouble("suggested_units",0))},
+                {"Estimated restock",money(summary.optDouble("estimated_reorder_value",0))},
+                {"Products with sales",String.valueOf(summary.optInt("products_with_sales_data",0))}
+            });
+            cardTitle("Demand & supplier signals");JSONArray products=data.optJSONArray("products");int shown=0;
+            if(products!=null)for(int i=0;i<products.length()&&shown<10;i++){
+                JSONObject p=products.optJSONObject(i);if(p==null)continue;
+                String status=p.optString("status","stable");
+                if(!"out_of_stock".equals(status)&&!"urgent".equals(status)&&!"reorder".equals(status))continue;
+                boolean demand=coverage.optBoolean("sales_velocity_included",false)&&!p.isNull("average_daily_demand");
+                String pace=demand?number(p.optDouble("average_daily_demand"))+" units/day · "+number(p.optDouble("sold_30d"))+" sold in 30d":"Sales movement not included for this rank";
+                String cover=p.isNull("days_of_cover")?"Not calculated":number(p.optDouble("days_of_cover"))+" days cover";
+                JSONObject supplier=p.optJSONObject("lowest_supplier");
+                String price=supplier!=null&&coverage.optBoolean("supplier_price_comparison_included",false)
+                    ?" · Lowest supplier "+supplier.optString("supplier_name","Supplier")+" · "+money(supplier.optDouble("average_unit_cost")):"";
+                String badge="out_of_stock".equals(status)?"OUT OF STOCK":"urgent".equals(status)?"URGENT · LOW COVER":"REORDER REVIEW";
+                addListRow(p.optString("name","Product"),
+                    "On hand "+number(p.optDouble("stock_quantity"))+" · Reorder level "+number(p.optDouble("reorder_level"))+
+                    " · "+pace+" · "+cover+" · Suggested add +"+number(p.optDouble("suggested_reorder_quantity"))+price,
+                    badge+" · EST. "+money(p.optDouble("estimated_reorder_value")));
+                shown++;
+            }
+            if(shown==0)empty("No immediate reorder action is indicated. Products without demand history remain threshold-based.");
+            TextView note=new TextView(activity);
+            note.setText("Read-only planning · Sales window "+coverage.optInt("sales_window_days",0)+" days · Supplier bill window "+
+                coverage.optInt("supplier_price_window_days",0)+" days. No purchase order, stock, price or payment is changed.");
+            note.setTextColor(MUTED);note.setTextSize(9);note.setLineSpacing(dp(2),1f);note.setPadding(dp(4),dp(9),dp(4),dp(9));body.addView(note);
+            if(allowed("warehouse")){Button suppliers=actionButton("Open Supplier & Purchase Desk");suppliers.setOnClickListener(v->render("suppliers"));body.addView(suppliers);}
+            Button refresh=primaryButton("↻  Refresh live inventory analysis");refresh.setOnClickListener(v->render("smart_inventory"));body.addView(refresh);
+        }));
     }
 
     private void renderWarehouse() {
