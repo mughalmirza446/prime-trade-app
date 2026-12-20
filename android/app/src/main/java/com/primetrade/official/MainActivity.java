@@ -429,6 +429,8 @@ public class MainActivity extends FragmentActivity {
             case "game_mines":return "minesweeper";
             case "game_lights":return "lights_out";
             case "game_reflex":return "tap_rush_reflex";
+            case "game_snooker":return "snooker";
+            case "game_racing":return "racing";
             case "game_merge":return "merge_2048";
             case "game_memory":return "memory_match";
             case "game_sudoku":return "sudoku";
@@ -456,6 +458,8 @@ public class MainActivity extends FragmentActivity {
             case "tetris_pro":return "TETRIS PRO";
             case "connect_four":return "CONNECT FOUR";
             case "checkers_pro":return "CHECKERS PRO";
+            case "snooker":return "SNOOKER PRO";
+            case "racing":return "CAR RACING PRO";
             default:return "Game Zone";
         }
     }
@@ -491,6 +495,32 @@ public class MainActivity extends FragmentActivity {
                 }
             }
             if(after!=null)after.run();
+        });
+    }
+
+    void recordNativeGameResult(String gameCode,String gameTitle,int score,int levelReached,int unlockedTo,boolean won){
+        PrimeGameMemoryStore.capture(this,gameCode);
+        PrimeGameMemorySync.enqueue(this);
+        if(!gameZoneSessionStarted||!AuthVault.hasCredentials(this)||!internet())return;
+        JSONObject body=new JSONObject();
+        try{
+            body.put("action","game_event");
+            body.put("session_id",gameZoneAuditSessionId());
+            body.put("event_id",UUID.randomUUID().toString());
+            body.put("device_label",Build.MANUFACTURER+" "+Build.MODEL);
+            body.put("app_platform","Android APK");
+            body.put("game_code",gameCode);
+            body.put("game_title",gameTitle);
+            body.put("completed",true);
+            body.put("won",won);
+            body.put("score",Math.max(0,score));
+            body.put("level_reached",Math.max(1,levelReached));
+            body.put("level_unlocked_to",Math.max(1,unlockedTo));
+            body.put("label",gameTitle+" · stage "+levelReached+" · score "+score);
+        }catch(Exception ignored){return;}
+        nativeApiRequest("/api/game-zone-activity","POST",body,(data,error)->{
+            if(error!=null)android.util.Log.w("PRIME TRADE","Sports game result sync deferred: "+error);
+            else android.util.Log.i("PRIME TRADE","Verified "+gameTitle+" result saved to Game Zone progress.");
         });
     }
 
