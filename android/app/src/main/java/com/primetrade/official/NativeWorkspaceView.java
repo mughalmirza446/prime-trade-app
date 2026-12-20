@@ -2388,6 +2388,88 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(card, cardLp);
     }
 
+
+    private void addGamePlayerIdentityCard() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+        card.setBackground(gradient(0xFF0B263C, 0xFF15455A, 18, 0xFFD7B477));
+        card.setElevation(dp(5));
+
+        TextView avatar = PrimeGameUi.text(activity, "♞", 38, 0xFF16334A, true);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(gradient(0xFFF3D99E, 0xFF9B7042, 16, 0xFFFFE8B9));
+        LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(67), dp(67));
+        avatarLp.rightMargin = dp(12);
+        card.addView(avatar, avatarLp);
+
+        LinearLayout copy = new LinearLayout(activity);
+        copy.setOrientation(VERTICAL);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        TextView kicker = PrimeGameUi.text(activity, "PRIME TRADE  ·  PLAYER IDENTITY", 7, 0xFF8EE3E1, true);
+        kicker.setLetterSpacing(.12f);
+        TextView playerName = PrimeGameUi.text(activity, "Loading player profile…", 16, Color.WHITE, true);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+        nameLp.topMargin = dp(3);
+        TextView playerTag = PrimeGameUi.text(activity, "PLAYER ID  ·  CONNECTING", 8, 0xFFFFDA9A, true);
+        playerTag.setLetterSpacing(.08f);
+        LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-1, -2);
+        tagLp.topMargin = dp(3);
+        TextView rankLine = PrimeGameUi.text(activity, "RANK  ·  --     LEVEL  ·  --     SKILL  ·  --", 8, 0xFFD2E7EE, true);
+        LinearLayout.LayoutParams rankLp = new LinearLayout.LayoutParams(-1, -2);
+        rankLp.topMargin = dp(6);
+        ProgressBar xp = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        xp.setMax(100);
+        xp.setProgress(0);
+        xp.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE7C47E));
+        xp.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x667DA8BB));
+        LinearLayout.LayoutParams xpLp = new LinearLayout.LayoutParams(-1, dp(7));
+        xpLp.topMargin = dp(5);
+        TextView totals = PrimeGameUi.text(activity, "GAMES  --     WINS  --     XP  --", 7, 0xFFAED5E2, true);
+        LinearLayout.LayoutParams totalsLp = new LinearLayout.LayoutParams(-1, -2);
+        totalsLp.topMargin = dp(5);
+        copy.addView(kicker);
+        copy.addView(playerName, nameLp);
+        copy.addView(playerTag, tagLp);
+        copy.addView(rankLine, rankLp);
+        copy.addView(xp, xpLp);
+        copy.addView(totals, totalsLp);
+        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.topMargin = dp(10);
+        cardLp.bottomMargin = dp(9);
+        body.addView(card, cardLp);
+        PrimeGameUi.attachArcadeMotion(card);
+        PrimeGameUi.applyArcadeDepth(card);
+
+        if (remoteAction == null) {
+            playerName.setText("PRIME TRADE PLAYER");
+            playerTag.setText("PLAYER ID  ·  OFFLINE");
+            return;
+        }
+        remoteAction.request("/api/game-zone-hub", "GET", null, (data, error) -> activity.runOnUiThread(() -> {
+            if (!"game".equals(section) || !card.isAttachedToWindow()) return;
+            JSONObject player = data == null ? null : data.optJSONObject("player");
+            if (error != null || player == null) {
+                playerName.setText("PLAYER PROFILE OFFLINE");
+                playerTag.setText("Connect to PRIME TRADE to refresh your player identity.");
+                return;
+            }
+            avatar.setText(player.optString("avatar_symbol", "♞"));
+            playerName.setText(player.optString("display_name", "PRIME TRADE Player"));
+            playerTag.setText("PLAYER ID  ·  " + player.optString("player_tag", "PT-00000000"));
+            rankLine.setText("RANK  ·  " + player.optString("rank", "BRONZE")
+                    + "     LEVEL  ·  " + player.optInt("level", 1)
+                    + "     SKILL  ·  " + player.optInt("skill_rating", 1000));
+            xp.setProgress(Math.max(0, Math.min(100, player.optInt("level_progress", 0))));
+            totals.setText("GAMES  " + player.optInt("games_started", 0)
+                    + "     WINS  " + player.optInt("games_won", 0)
+                    + "     XP  " + player.optInt("xp_total", 0));
+        }));
+    }
+
     private void renderGameZone() {
         heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with seventeen games, personal-best records and a dedicated player centre.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
@@ -2404,6 +2486,7 @@ public class NativeWorkspaceView extends LinearLayout {
         intro.setPadding(dp(10), dp(9), dp(10), dp(9));
         intro.setBackground(gradient(0xFF123846, 0xFF0A2534, 12, 0x66D8B675));
         body.addView(intro);
+        addGamePlayerIdentityCard();
         addGameUtilityCard("LIVE MULTIPLAYER ARENA",
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
