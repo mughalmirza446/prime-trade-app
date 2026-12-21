@@ -1880,6 +1880,169 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
 
+    /** Premium, functional arena launcher designed to visually match the Official Web Game World. */
+    private void addGameEvolutionDeck() {
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(13), dp(15), dp(13), dp(13));
+        GradientDrawable face = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF123B59, 0xFF0A263F, 0xFF071A2E});
+        face.setCornerRadius(dp(21));
+        face.setStroke(dp(1), 0x6676C6D9);
+        panel.setBackground(face);
+        panel.setElevation(dp(5));
+
+        TextView kicker = new TextView(activity);
+        kicker.setText("PRIME TRADE  ·  NEXT-GENERATION GAME WORLD");
+        kicker.setTextColor(0xFF86DCE6);
+        kicker.setTextSize(8);
+        kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        kicker.setLetterSpacing(.12f);
+        panel.addView(kicker);
+
+        TextView title = new TextView(activity);
+        title.setText("CHOOSE YOUR ARENA");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(21);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setLetterSpacing(-.025f);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.topMargin = dp(5);
+        panel.addView(title, titleLp);
+
+        TextView subtitle = new TextView(activity);
+        subtitle.setText("Immersive presentation · Real game controls · One connected Game Zone");
+        subtitle.setTextColor(0xFFB7D1E1);
+        subtitle.setTextSize(9);
+        LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(-1, -2);
+        subtitleLp.topMargin = dp(4);
+        subtitleLp.bottomMargin = dp(12);
+        panel.addView(subtitle, subtitleLp);
+
+        TextView liveTag = new TextView(activity);
+        liveTag.setText("LIVE MULTIPLAYER  ·  PRIVATE ROOMS  ·  RANKED PLAY");
+        liveTag.setTextColor(0xFFB7F1E0);
+        liveTag.setTextSize(8);
+        liveTag.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        liveTag.setPadding(dp(9), dp(8), dp(9), dp(8));
+        liveTag.setBackground(gradient(0xFF104B4A, 0xFF0A3037, 10, 0x8878DCC7));
+        panel.addView(liveTag);
+
+        addGameEvolutionCard(panel, "LIVE NETWORK", "MULTIPLAYER ARENA",
+                "Private rooms, invitations and server-validated turns for four supported competitive games.",
+                "game_online", "♟", 0xFF64DCCB);
+
+        TextView sportsTag = new TextView(activity);
+        sportsTag.setText("IMMERSIVE SPORTS  ·  NATIVE ANDROID RENDERER");
+        sportsTag.setTextColor(0xFFFFD994);
+        sportsTag.setTextSize(8);
+        sportsTag.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        sportsTag.setPadding(dp(9), dp(8), dp(9), dp(8));
+        sportsTag.setBackground(gradient(0xFF4B3C27, 0xFF2C2830, 10, 0x88E4BE7B));
+        LinearLayout.LayoutParams sportsLp = new LinearLayout.LayoutParams(-1, -2);
+        sportsLp.topMargin = dp(6);
+        panel.addView(sportsTag, sportsLp);
+
+        addGameEvolutionCard(panel, "CUE · ANGLE · BALL PHYSICS", "SNOOKER & 8-BALL POOL",
+                "Perspective table, cue aiming, shot power, ball collisions and pocket play. Android renderer: 2.5D.",
+                "game_snooker", "🎱", 0xFF51D4A7);
+        addGameEvolutionCard(panel, "CIRCUIT · GARAGE · BOOST", "CAR RACING PRO",
+                "Perspective race circuit, selectable cars, rival traffic, boost controls and staged progression. Android renderer: 2.5D.",
+                "game_racing", "🏎", 0xFF67C8FF);
+        addGameEvolutionCard(panel, "FULL BOARD · LEGAL MOVES", "CHESS PRO",
+                "Complete square chess board, sculpted raised pieces and legal move interaction.",
+                "game_chess", "♞", 0xFFEBCB8A);
+
+        TextView note = new TextView(activity);
+        note.setText("The Android sports renderers are native 2.5D experiences. True WebGL 3D scenes currently run in the Official Web Game Zone.");
+        note.setTextColor(0xFF9CB8CA);
+        note.setTextSize(8);
+        note.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
+        noteLp.topMargin = dp(7);
+        panel.addView(note, noteLp);
+
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(-1, -2);
+        panelLp.topMargin = dp(12);
+        panelLp.bottomMargin = dp(9);
+        body.addView(panel, panelLp);
+        PrimeGameUi.attachArcadeMotion(panel);
+        PrimeGameUi.applyArcadeDepth(panel);
+    }
+
+    private void addGameEvolutionCard(LinearLayout parent, String kicker, String title,
+            String description, String destination, String symbol, int accent) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(10), dp(10), dp(9), dp(10));
+        card.setMinimumHeight(dp(88));
+        GradientDrawable face = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{PrimeGameUi.blend(accent, 0xFF173B54, .22f), 0xFF09243C, 0xFF071A2E});
+        face.setCornerRadius(dp(14));
+        face.setStroke(dp(1), PrimeGameUi.blend(accent, 0x667BCBE0, .42f));
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44FFFFFF), face, null));
+        card.setElevation(dp(3));
+        card.setClipToOutline(true);
+        card.setFocusable(true);
+        card.setClickable(true);
+
+        TextView emblem = new TextView(activity);
+        emblem.setText(symbol);
+        emblem.setTextSize(25);
+        emblem.setGravity(Gravity.CENTER);
+        emblem.setTextColor(0xFF213247);
+        emblem.setBackground(gradient(PrimeGameUi.blend(accent, 0xFFFFFFFF, .52f),
+                PrimeGameUi.blend(accent, 0xFF754A2D, .24f), 12, 0xCCFFFFFF));
+        emblem.setElevation(dp(2));
+        card.addView(emblem, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout copy = new LinearLayout(activity);
+        copy.setOrientation(VERTICAL);
+        copy.setPadding(dp(10), 0, dp(5), 0);
+        TextView tag = new TextView(activity);
+        tag.setText(kicker);
+        tag.setTextColor(PrimeGameUi.blend(accent, 0xFFFFFFFF, .28f));
+        tag.setTextSize(7);
+        tag.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        tag.setLetterSpacing(.08f);
+        TextView name = new TextView(activity);
+        name.setText(title);
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(11);
+        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView detail = new TextView(activity);
+        detail.setText(description);
+        detail.setTextColor(0xFFC5D9E5);
+        detail.setTextSize(8);
+        detail.setMaxLines(3);
+        detail.setLineSpacing(dp(1), 1f);
+        copy.addView(tag);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+        nameLp.topMargin = dp(3);
+        copy.addView(name, nameLp);
+        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+        detailLp.topMargin = dp(3);
+        copy.addView(detail, detailLp);
+        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView arrow = new TextView(activity);
+        arrow.setText("↗");
+        arrow.setTextColor(0xFFFFD993);
+        arrow.setTextSize(20);
+        arrow.setGravity(Gravity.CENTER);
+        card.addView(arrow, new LinearLayout.LayoutParams(dp(24), dp(42)));
+        card.setContentDescription(kicker + ". " + title + ". " + description + ". Open.");
+        card.setOnClickListener(v -> render(destination));
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.topMargin = dp(8);
+        parent.addView(card, cardLp);
+        PrimeGameUi.attachArcadeMotion(card);
+        PrimeGameUi.applyArcadeDepth(card);
+    }
+
     private void renderGameStore() {
         heading("GAME STORE · PLAYER COLLECTION","A separate collection for each Game Zone title. Credits, purchase limits and ownership are checked by PRIME TRADE Official.");
         if(!androidOnline()||remoteAction==null){
@@ -2493,6 +2656,7 @@ public class NativeWorkspaceView extends LinearLayout {
         intro.setPadding(dp(10), dp(9), dp(10), dp(9));
         intro.setBackground(gradient(0xFF123846, 0xFF0A2534, 12, 0x66D8B675));
         body.addView(intro);
+        addGameEvolutionDeck();
         addGamePlayerIdentityCard();
         addGameUtilityCard("AI GAME COACH",
                 "Get strategy, move explanations, practice routines and Snooker shot guidance from the shared Game Coach.",
