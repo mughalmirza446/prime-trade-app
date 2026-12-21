@@ -449,7 +449,7 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
         int widthDp = PrimeGameViewport.widthDp(this);
         int heightDp = PrimeGameViewport.heightDp(this);
         boolean compact = heightDp < 740 || widthDp < 360;
-        int boardSide = PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 210, 346, 430);
+        int boardSide = PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 210, 500, 430);
         LayoutParams boardLp = (LayoutParams) board.getLayoutParams();
         boardLp.height = PrimeGameUi.dp(getContext(), boardSide + 12);
         boardLp.topMargin = PrimeGameUi.dp(getContext(), compact ? 4 : 8);
