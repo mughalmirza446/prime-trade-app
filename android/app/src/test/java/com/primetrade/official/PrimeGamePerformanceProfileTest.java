@@ -68,4 +68,43 @@ public final class PrimeGamePerformanceProfileTest {
         assertEquals(390L, PrimeGamePerformanceProfile.moveAnimationDurationMs(null, 390L));
         assertTrue(PrimeGamePerformanceProfile.allowsAmbient(null));
     }
+    @Test
+    public void autoGraphicsStepsDownOnlyAfterSustainedSlowFrameWindows() {
+        assertEquals(PrimeGamePerformanceProfile.HIGH,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
+                        PrimeGamePerformanceProfile.HIGH, 18, 1, 0));
+        assertEquals(PrimeGamePerformanceProfile.BALANCED,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
+                        PrimeGamePerformanceProfile.HIGH, 18, 2, 0));
+        assertEquals(PrimeGamePerformanceProfile.LOW,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
+                        PrimeGamePerformanceProfile.BALANCED, 18, 2, 0));
+        assertEquals(PrimeGamePerformanceProfile.LOW,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
+                        PrimeGamePerformanceProfile.LOW, 18, 3, 0));
+    }
+
+    @Test
+    public void autoGraphicsRestoresQualityGraduallyAndNeverExceedsDeviceBudget() {
+        assertEquals(PrimeGamePerformanceProfile.HIGH,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
+                        PrimeGamePerformanceProfile.BALANCED, 58, 0, 3));
+        assertEquals(PrimeGamePerformanceProfile.HIGH,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
+                        PrimeGamePerformanceProfile.BALANCED, 58, 0, 4));
+        assertEquals(PrimeGamePerformanceProfile.BALANCED,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.BALANCED,
+                        PrimeGamePerformanceProfile.LOW, 58, 0, 4));
+    }
+
+    @Test
+    public void autoGraphicsKeepsTierStableForBorderlineOrUnverifiedFrames() {
+        assertEquals(PrimeGamePerformanceProfile.ULTRA,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.ULTRA,
+                        PrimeGamePerformanceProfile.ULTRA, 38, 0, 0));
+        assertEquals(PrimeGamePerformanceProfile.HIGH,
+                PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
+                        PrimeGamePerformanceProfile.HIGH, 0, 1, 0));
+    }
+
 }

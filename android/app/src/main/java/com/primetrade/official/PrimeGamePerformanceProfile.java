@@ -14,12 +14,23 @@ final class PrimeGamePerformanceProfile {
     private static final long MIB = 1024L * 1024L;
     private static final long GIB = 1024L * MIB;
     private static volatile int cachedTier = -1;
+    private static volatile int adaptiveCap = -1;
+    private static long frameWindowStartMs;
+    private static int frameWindowCount;
+    private static int consecutiveSlowWindows;
+    private static int consecutiveHealthyWindows;
 
     private PrimeGamePerformanceProfile() { }
 
     static int tier(Context context) {
         int manual = selectedTier(context);
         if (manual >= LOW && manual <= MAX) return manual;
+        int base = deviceTier(context);
+        int cap = adaptiveCap;
+        return cap >= LOW ? Math.min(base, cap) : base;
+    }
+
+    private static int deviceTier(Context context) {
         int current = cachedTier;
         if (current >= LOW) return current;
         synchronized (PrimeGamePerformanceProfile.class) {
@@ -42,6 +53,77 @@ final class PrimeGamePerformanceProfile {
             cachedTier = tierFor(totalRam, lowRamDevice, maxHeap);
             return cachedTier;
         }
+    }
+
+    /**
+     * Feed display-frame callbacks only while Auto is selected. A two-and-a-half
+     * second rolling window with hysteresis prevents a single dropped frame from
+     * changing the graphics preset. This is a UI frame-pacing estimate, not a GPU
+     * benchmark; it never changes game rules, physics or touch-input scheduling.
+     */
+    static boolean observeAnimationFrame(Context context, long frameTimeMs) {
+        if (context == null || selectedTier(context) != AUTO) {
+            synchronized (PrimeGamePerformanceProfile.class) {
+                resetAdaptiveState();
+            }
+            return false;
+        }
+        int base = deviceTier(context);
+        synchronized (PrimeGamePerformanceProfile.class) {
+            if (frameWindowStartMs <= 0L) {
+                frameWindowStartMs = frameTimeMs;
+                frameWindowCount = 1;
+                return false;
+            }
+            frameWindowCount++;
+            long elapsed = frameTimeMs - frameWindowStartMs;
+            if (elapsed < 2500L) return false;
+            int fps = elapsed <= 0L ? 0
+                    : Math.max(1, Math.min(240, Math.round(frameWindowCount * 1000f / elapsed)));
+            if (fps < 34) {
+                consecutiveSlowWindows++;
+                consecutiveHealthyWindows = 0;
+            } else if (fps >= 45) {
+                consecutiveHealthyWindows++;
+                consecutiveSlowWindows = 0;
+            } else {
+                consecutiveSlowWindows = 0;
+                consecutiveHealthyWindows = 0;
+            }
+            int current = adaptiveCap >= LOW ? Math.min(base, adaptiveCap) : base;
+            int next = adaptiveCapFor(base, current, fps,
+                    consecutiveSlowWindows, consecutiveHealthyWindows);
+            frameWindowStartMs = frameTimeMs;
+            frameWindowCount = 0;
+            if (next == current) return false;
+            adaptiveCap = next;
+            consecutiveSlowWindows = 0;
+            consecutiveHealthyWindows = 0;
+            return true;
+        }
+    }
+
+    /** Pure, hysteresis-based Auto tier adjustment for deterministic unit tests. */
+    static int adaptiveCapFor(int deviceTier, int currentCap, int measuredFps,
+            int slowWindows, int healthyWindows) {
+        int base = Math.max(LOW, Math.min(MAX, deviceTier));
+        int cap = currentCap < LOW ? base : Math.min(base, Math.max(LOW, currentCap));
+        if ((measuredFps < 22 && slowWindows >= 2)
+                || (measuredFps < 34 && slowWindows >= 3)) {
+            return Math.max(LOW, cap - 1);
+        }
+        if (measuredFps >= 45 && healthyWindows >= 4) {
+            return Math.min(base, cap + 1);
+        }
+        return cap;
+    }
+
+    private static void resetAdaptiveState() {
+        adaptiveCap = -1;
+        frameWindowStartMs = 0L;
+        frameWindowCount = 0;
+        consecutiveSlowWindows = 0;
+        consecutiveHealthyWindows = 0;
     }
 
     /** Pure classifier so thresholds can be unit-tested without a physical device. */
@@ -115,6 +197,7 @@ final class PrimeGamePerformanceProfile {
                 .edit().putInt(PROFILE_KEY, next).apply();
         synchronized (PrimeGamePerformanceProfile.class) {
             cachedTier = -1;
+            resetAdaptiveState();
         }
         PrimeArcadeCanvas.configure(context);
     }

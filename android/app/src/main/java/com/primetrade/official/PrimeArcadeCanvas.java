@@ -31,7 +31,6 @@ final class PrimeArcadeCanvas {
         configure(view.getContext());
         if (!PrimeGamePerformanceProfile.allowsAmbient(view.getContext())
                 || PrimeGameUi.reducedMotionEnabled(view.getContext())) return null;
-        final long frameIntervalMs = PrimeGamePerformanceProfile.ambientFrameIntervalMs(view.getContext());
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.setDuration(3600L);
         animator.setRepeatCount(ValueAnimator.INFINITE);
@@ -39,6 +38,10 @@ final class PrimeArcadeCanvas {
         final long[] lastFrameAt = {0L};
         animator.addUpdateListener(value -> {
             long now = android.os.SystemClock.uptimeMillis();
+            if (PrimeGamePerformanceProfile.observeAnimationFrame(view.getContext(), now)) {
+                configure(view.getContext());
+            }
+            long frameIntervalMs = PrimeGamePerformanceProfile.ambientFrameIntervalMs(view.getContext());
             if (now - lastFrameAt[0] >= frameIntervalMs) {
                 lastFrameAt[0] = now;
                 view.invalidate();
