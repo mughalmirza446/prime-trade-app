@@ -117,6 +117,24 @@ This program upgrades and connects those foundations. It does not claim that eac
 
 **Acceptance:** simulate 100+ concurrent startup requests, verify bounded database calls and no duplicate rewards/checkpoints, preserve offline outbox data, and confirm recovery after a temporary 429/503.
 
+## N7 — Game Zone resilience and database query budget
+
+### Current implementation progress — 21 December 2026
+- Added a managed Game Zone GET request coordinator for the hub, progress, store, private memory and match reads.
+- Limits concurrent managed reads to four and coalesces identical in-flight GET requests.
+- Caches only the non-sensitive dashboard summary GET endpoints for 650 ms, with a maximum of 50 cache entries. Cache is cleared on page hide/page show.
+- Keeps Game Memory and Match reads in-flight-only; no stale checkpoint or match response is cached.
+- Retries only idempotent GET responses for HTTP 429, 502, 503 and 504, up to two retries, with jitter and Retry-After support. POST writes, payment operations and Game Memory checkpoint POSTs are not automatically retried.
+- Arena bootstrap retries only transient failures, with bounded exponential backoff and automatic refresh when connectivity returns or the page becomes visible.
+- Official business workspace GET requests use bounded three-attempt backoff; POST/PUT/DELETE remain single-attempt.
+- Game Zone sends coarse counters (safe GET retries, 429/503 hits, active and queued reads) through the existing 30-second throttled diagnostics event. Owner Control consumes the signed Official snapshot and displays per-session aggregate counters; it does not expose board data, private chat or business records.
+
+### Verification status
+- JavaScript syntax checks passed for the updated Game Zone request coordinator, Arena bootstrap, Game Zone client, Official app client, Game Zone activity API and Owner Control client.
+- A controlled request-coordinator test passed: simultaneous identical reads shared one request pipeline; a simulated 503 was retried and recovered; the short-lived cache reused the successful GET; POST bypassed the read retry layer; eight distinct managed reads never exceeded four concurrent requests.
+- A parser test confirmed that Owner diagnostics extract API retries, rate-limit hits and queue/active-read counters correctly.
+- Full production 100+ concurrent-user load test, offline mobile testing, and sustained 429/503 recovery in a physical Android device remain outstanding release gates.
+
 ## 9. International reference frameworks
 
 - NIST Cybersecurity Framework 2.0 for governance, identification, protection, detection, response and recovery.
