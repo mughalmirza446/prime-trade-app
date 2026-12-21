@@ -743,6 +743,7 @@ public final class PrimeChessGameView extends LinearLayout {
         });
         TextView restart=PrimeGameUi.button(context,"⟲  NEW MATCH",0xFFFFD477,0xFF4A3411,()->confirmRestart());
         addControl(controls,undo);addControl(controls,flipButton);addControl(controls,restart);
+        flipButton.setVisibility(computerMode?GONE:VISIBLE);
         LayoutParams controlsLp=new LayoutParams(-1,-2);controlsLp.topMargin=PrimeGameUi.dp(context,8);addView(controls,controlsLp);
 
         moveText=PrimeGameUi.text(context,"MOVE HISTORY  ·  NO MOVES YET",9,0xFFD1E2ED,false);
