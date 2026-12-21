@@ -69,6 +69,10 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.fragment.app.FragmentActivity;
+import androidx.work.Constraints;
+import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.NetworkType;
+import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
 import androidx.webkit.JavaScriptReplyProxy;
@@ -86,6 +90,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executor;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -105,6 +110,7 @@ public class MainActivity extends FragmentActivity {
     private static final int PROFILE_PHOTO_REQUEST=4303;
     private static final int LOCATION_PERMISSION_REQUEST=4306;
     private static final int ACTION_LOCATION_PERMISSION_REQUEST=4307;
+    private static final int UPDATE_NOTIFICATION_PERMISSION_REQUEST=4308;
     
     private WebView web;
     private TextView offline, lockButton;
@@ -266,6 +272,8 @@ public class MainActivity extends FragmentActivity {
         root.addView(appFrame,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         uiReady=true;
+        PrimeTradeUpdateNotifications.ensureChannel(this);
+        schedulePeriodicAppUpdateChecks();
 
         securePrefs.edit().putBoolean("pt_location_verified_this_launch",false).apply();
         if(AuthVault.hasCredentials(this)){
@@ -761,7 +769,11 @@ public class MainActivity extends FragmentActivity {
             if(callback==null)return;
             if(hasLocationPermission())captureOneShotActionLocation(callback);
             else callback.complete(null,null); // Continue saving the business record without a GPS stamp.
-        }
+        }else if(requestCode==UPDATE_NOTIFICATION_PERMISSION_REQUEST){
+            if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED){
+                PrimeTradeUpdateNotifications.ensureChannel(this);
+                checkForAppUpdate(true);
+            }
     }
 
     private void setupWeb(ProgressBar progress){
@@ -1279,16 +1291,8 @@ public class MainActivity extends FragmentActivity {
             stopNativePresenceHeartbeat();
             if(!gameZoneSessionStarted)trackGameZoneSection(nativeSection);
         }else if(locationVerifiedThisLaunch)activateVerifiedNativeSession();
-        checkForAppUpdate(false);
-        if(gameOnly)requestGameNotificationPermissionIfNeeded();
-    }
-    private void requestGameNotificationPermissionIfNeeded(){
-        if(android.os.Build.VERSION.SDK_INT<33||nativeWorkspace==null||!nativeWorkspace.isGamingOnly())return;
-        if(checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED)return;
-        android.content.SharedPreferences p=getSharedPreferences("pt_game_notifications",MODE_PRIVATE);
-        if(p.getBoolean("permission_requested",false))return;
-        p.edit().putBoolean("permission_requested",true).apply();
-        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},8241);
+        requestAppUpdateNotificationPermissionIfNeeded();
+        checkForAppUpdate(true);
     }
 
     private void observeNativeSync(){
@@ -2147,6 +2151,7 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onResume(){
         super.onResume();
+        schedulePeriodicAppUpdateChecks();
         pausedForInterstitial=false;
         if(backgroundedAtElapsed>0L){
             long awayFor=SystemClock.elapsedRealtime()-backgroundedAtElapsed;
@@ -2173,6 +2178,12 @@ public class MainActivity extends FragmentActivity {
             }
             checkForAppUpdate(false);
         }
+    }
+
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if(intent!=null&&intent.getBooleanExtra("pt_open_update",false))checkForAppUpdate(true);
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
@@ -2207,11 +2218,33 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private void schedulePeriodicAppUpdateChecks(){
+        Constraints constraints=new Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build();
+        PeriodicWorkRequest request=new PeriodicWorkRequest.Builder(
+                AppUpdateCheckWorker.class,6,TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .build();
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                "prime_trade_signed_update_check",ExistingPeriodicWorkPolicy.KEEP,request);
+    }
+
+    private void requestAppUpdateNotificationPermissionIfNeeded(){
+        if(Build.VERSION.SDK_INT<33)return;
+        if(checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)return;
+        SharedPreferences prefs=getSharedPreferences("pt_app_update_state",MODE_PRIVATE);
+        if(prefs.getBoolean("notification_permission_requested",false))return;
+        prefs.edit().putBoolean("notification_permission_requested",true).apply();
+        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                UPDATE_NOTIFICATION_PERMISSION_REQUEST);
+    }
+
     private void checkForAppUpdate(boolean force){
         if(BuildConfig.PT_PLAY_STORE_DISTRIBUTION){
             if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(
                     "Google Play edition updates are delivered by Google Play. Tap Check Update to open the official store listing.",
-                    "", "Enable automatic updates in Google Play to receive future releases without downloading APK files.", false);
+                    "", "Enable automatic updates in Google Play to receive future releases without downloading APK files.", false, false);
             if(force)openGooglePlayListing();
             return;
         }
@@ -2231,12 +2264,16 @@ public class MainActivity extends FragmentActivity {
             String version=info==null?"":info.versionName;
             String notes=info==null?"":info.releaseNotes;
             boolean available=info!=null&&info.available;
-            if(force&&available){
-                status="PRIME TRADE "+version+" is ready. Open the official GitHub release page to review and download the update.";
-                if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,true);
-                Toast.makeText(this,status,Toast.LENGTH_LONG).show();
+            boolean mandatory=info!=null&&info.mandatory;
+            if(available)PrimeTradeUpdateNotifications.show(this,info);
+            if(available){
+                status=mandatory
+                        ? "PRIME TRADE "+version+" is mandatory. Update the app before continuing."
+                        : "PRIME TRADE "+version+" is ready. Open the official GitHub release page to review and download the update.";
+                if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,true,mandatory);
+                if(force&&!mandatory)Toast.makeText(this,status,Toast.LENGTH_LONG).show();
             }else{
-                if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,available);
+                if(nativeWorkspace!=null)nativeWorkspace.setAppUpdateInfo(status,version,notes,false,false);
                 if(force)Toast.makeText(this,status,Toast.LENGTH_LONG).show();
             }
             if(appUpdateForceCheckPending){
