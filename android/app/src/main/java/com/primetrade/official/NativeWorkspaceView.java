@@ -121,6 +121,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private String latestAppVersion = "";
     private String appUpdateNotes = "";
     private boolean appUpdateAvailable = false;
+    private boolean appUpdateMandatory = false;
     // POS Tax is the canonical setting; legacy aliases are read only for older installations.
     private boolean posTaxEnabled=true;
     private double posTaxAmount=1.0;
@@ -490,11 +491,25 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     public void setAppUpdateInfo(String statusText, String latestVersion, String releaseNotes, boolean available) {
+        setAppUpdateInfo(statusText,latestVersion,releaseNotes,available,false);
+    }
+
+    public void setAppUpdateInfo(String statusText, String latestVersion, String releaseNotes,
+                                 boolean available, boolean mandatory) {
         appUpdateStatus = statusText == null ? "Update status unavailable." : statusText;
         latestAppVersion = latestVersion == null ? "" : latestVersion;
         appUpdateNotes = releaseNotes == null ? "" : releaseNotes;
         appUpdateAvailable = available;
+        appUpdateMandatory = available && mandatory;
         if(available&&isGamingOnly())PrimeGameActivityLog.recordAppUpdateIfNew(activity,latestAppVersion);
+        if(appUpdateMandatory){
+            render("update_required");
+            return;
+        }
+        if("update_required".equals(section)){
+            render(isGamingOnly()?"game":"dashboard");
+            return;
+        }
         if ("dashboard".equals(section) || "settings".equals(section)
                 || "game_settings".equals(section) || "game_notifications".equals(section)) render(section);
     }
@@ -557,20 +572,25 @@ public class NativeWorkspaceView extends LinearLayout {
             else if("files".equals(requestedSection))requestedSection="game_files";
             else requestedSection="game";
         }
+        // A trusted, checksum-verified release can lock every account, including Game Zone-only.
+        // The update screen is native and does not depend on business-module permissions.
+        if(appUpdateMandatory && appUpdateAvailable)requestedSection="update_required";
         boolean protectedOnlineMatch=hasProtectedOnlineMatch();
-        if (PrimeFriendlyArenaView.shouldBlockArenaNavigation(section, requestedSection, protectedOnlineMatch)) {
+        if (!"update_required".equals(requestedSection)
+                && PrimeFriendlyArenaView.shouldBlockArenaNavigation(section, requestedSection, protectedOnlineMatch)) {
             Toast.makeText(activity,
                     "LIVE MATCH PROTECTED · Finish or explicitly cancel the match before changing screens.",
                     Toast.LENGTH_LONG).show();
             return;
         }
-        if (PrimeFriendlyArenaView.shouldReuseArenaView(section, requestedSection, protectedOnlineMatch)) {
+        if (!"update_required".equals(requestedSection)
+                && PrimeFriendlyArenaView.shouldReuseArenaView(section, requestedSection, protectedOnlineMatch)) {
             updateStatus();
             updateNavigation();
             return;
         }
         section=requestedSection;
-        boolean gameMode=isGameSection(requestedSection);
+        boolean gameMode=isGameSection(requestedSection)||"update_required".equals(requestedSection);
         appBar.setVisibility(gameMode?View.GONE:View.VISIBLE);
         bottomNav.setVisibility(gameMode?View.GONE:View.VISIBLE);
         statusCard.setVisibility(!gameMode&&isOwner()?View.VISIBLE:View.GONE);
@@ -585,6 +605,10 @@ public class NativeWorkspaceView extends LinearLayout {
             body.removeAllViews();
             updateStatus();
             updateNavigation();
+            if("update_required".equals(section)){
+                renderMandatoryUpdate();
+                return;
+            }
             if(!canOpenSection(section)){
                 heading("This section is not enabled","Your PRIME TRADE Owner controls access to every business area.");
                 empty("No records or details are available here until the Owner grants the matching permission.");
@@ -3068,6 +3092,30 @@ public class NativeWorkspaceView extends LinearLayout {
                 addListRow(e.optString("game","PRIME GAME")+" · "+e.optString("title","Achievement"),e.optString("detail",""),at>0?df.format(new java.util.Date(at)):"");}}
         Button feed=primaryButton("Open Game Activity & Updates");feed.setOnClickListener(v->render("game_notifications"));body.addView(feed);
     }
+    private void renderMandatoryUpdate(){
+        heading("Update required to continue",
+                "A new, official PRIME TRADE Android version is marked mandatory for every account. Update the app before you can continue using business features or Game Zone.");
+        cardTitle("REQUIRED OFFICIAL UPDATE");
+        addListRow("Installed version",appVersionLabel(),"UPDATE REQUIRED");
+        addListRow("Required version",latestAppVersion.isEmpty()?"Latest signed release":latestAppVersion,"MANDATORY");
+        if(!appUpdateNotes.isEmpty())addListRow("Release notes",appUpdateNotes,"OFFICIAL RELEASE");
+        addListRow("Why this screen is locked",
+                "This version is below the minimum supported version published with the verified PRIME TRADE release. Your account and saved records remain on the server / encrypted phone storage; this update does not delete them.",
+                "SECURITY POLICY");
+        Button install=primaryButton("Download required update · "+(latestAppVersion.isEmpty()?"Open release":latestAppVersion));
+        install.setOnClickListener(v->{if(installAppUpdateAction!=null)installAppUpdateAction.run();});
+        body.addView(install,new LinearLayout.LayoutParams(-1,dp(50)));
+        Button check=actionButton("Check update status again");
+        check.setOnClickListener(v->{if(checkAppUpdateAction!=null)checkAppUpdateAction.run();});
+        LinearLayout.LayoutParams checkLp=new LinearLayout.LayoutParams(-1,dp(48));
+        checkLp.topMargin=dp(9);
+        body.addView(check,checkLp);
+        addListRow("Installation",BuildConfig.PT_PLAY_STORE_DISTRIBUTION
+                ?"Complete the update in Google Play, then reopen PRIME TRADE."
+                :"Open the official GitHub release, install the signed APK using Android's installer, then reopen PRIME TRADE.",
+                "ANDROID CONFIRMATION");
+    }
+
     private void renderGameSettings(){
         heading("Game App Settings","Only personal gameplay preferences, app lock and signed app updates are available here.");
         cardTitle("Gameplay");
@@ -3090,8 +3138,9 @@ public class NativeWorkspaceView extends LinearLayout {
         cardTitle("App protection");addListRow("App lock","The Android app lock remains available. Device PIN or biometrics are handled by Android.","DEVICE SECURITY");
         Button lock=actionButton("Lock PRIME TRADE app now");lock.setOnClickListener(v->{if(appLockAction!=null)appLockAction.run();});body.addView(lock);
         cardTitle("Signed app updates");addListRow("Installed version",appVersionLabel(),"THIS PHONE");
-        addListRow("Update service",appUpdateStatus,appUpdateAvailable?"UPDATE AVAILABLE":"RELEASE CHECK");
+        addListRow("Update service",appUpdateStatus,appUpdateMandatory?"MANDATORY UPDATE":(appUpdateAvailable?"UPDATE AVAILABLE":"RELEASE CHECK"));
         if(!latestAppVersion.isEmpty())addListRow("Latest published version",latestAppVersion,"SIGNED RELEASE");
+        if(appUpdateMandatory)addListRow("Access policy","You must install the required version before using PRIME TRADE again.","ACCESS LOCKED");
         Button check=actionButton("Check & download latest app update");check.setOnClickListener(v->{if(checkAppUpdateAction!=null)checkAppUpdateAction.run();});body.addView(check);
         if(appUpdateAvailable){Button install=primaryButton("Install update "+latestAppVersion);install.setOnClickListener(v->{if(installAppUpdateAction!=null)installAppUpdateAction.run();});body.addView(install);}
         addListRow("Business options","Tax, currency, customers, payments, invoices, supplier management and workspace sync are hidden from this account.","OWNER CONTROLLED");
@@ -4851,7 +4900,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
         cardTitle("Automatic app updates");
         addListRow("Installed app version",appVersionLabel(),"THIS PHONE");
-        addListRow("Update service",appUpdateStatus,appUpdateAvailable?"DOWNLOAD AVAILABLE":"LIVE RELEASE CHECK");
+        addListRow("Update service",appUpdateStatus,appUpdateMandatory?"MANDATORY UPDATE":(appUpdateAvailable?"DOWNLOAD AVAILABLE":"LIVE RELEASE CHECK"));
         if(!latestAppVersion.isEmpty())addListRow("Latest published version",latestAppVersion,"GITHUB SIGNED RELEASE");
         if(!appUpdateNotes.isEmpty())addListRow("Release notes",appUpdateNotes,"LATEST RELEASE");
         addListRow("One-tap update","Check & download runs the live release check and starts the APK download automatically when a newer signed version is published.","OFFICIAL SIGNED RELEASES");
