@@ -127,7 +127,7 @@ This program upgrades and connects those foundations. It does not claim that eac
 - Retries only idempotent GET responses for HTTP 429, 502, 503 and 504, up to two retries, with jitter and Retry-After support. POST writes, payment operations and Game Memory checkpoint POSTs are not automatically retried.
 - Arena bootstrap retries only transient failures, with bounded exponential backoff and automatic refresh when connectivity returns or the page becomes visible.
 - Official business workspace GET requests use bounded three-attempt backoff; POST/PUT/DELETE remain single-attempt.
-- Game Zone sends coarse counters (safe GET retries, 429/503 hits, active and queued reads) through the existing 30-second throttled diagnostics event. Owner Control consumes the signed Official snapshot and displays per-session aggregate counters; it does not expose board data, private chat or business records.
+- Game Zone sends coarse counters (safe GET retries, 429/503 hits, active and queued reads) through the existing 30-second throttled diagnostics event. Official migration 0049 adds `game_diagnostics` to the audit event allow-list without changing existing rows, so the telemetry insert is accepted by the database. Owner Control consumes the signed Official snapshot and displays per-session aggregate counters; it does not expose board data, private chat or business records.
 
 ### Verification status
 - JavaScript syntax checks passed for the updated Game Zone request coordinator, Arena bootstrap, Game Zone client, Official app client, Game Zone activity API and Owner Control client.
