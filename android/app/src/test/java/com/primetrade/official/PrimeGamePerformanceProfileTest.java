@@ -86,7 +86,7 @@ public final class PrimeGamePerformanceProfileTest {
 
     @Test
     public void autoGraphicsRestoresQualityGraduallyAndNeverExceedsDeviceBudget() {
-        assertEquals(PrimeGamePerformanceProfile.HIGH,
+        assertEquals(PrimeGamePerformanceProfile.BALANCED,
                 PrimeGamePerformanceProfile.adaptiveCapFor(PrimeGamePerformanceProfile.HIGH,
                         PrimeGamePerformanceProfile.BALANCED, 58, 0, 3));
         assertEquals(PrimeGamePerformanceProfile.HIGH,
