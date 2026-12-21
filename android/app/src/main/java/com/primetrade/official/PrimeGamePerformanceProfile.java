@@ -18,6 +18,8 @@ final class PrimeGamePerformanceProfile {
     private PrimeGamePerformanceProfile() { }
 
     static int tier(Context context) {
+        int manual = selectedTier(context);
+        if (manual >= LOW && manual <= MAX) return manual;
         int current = cachedTier;
         if (current >= LOW) return current;
         synchronized (PrimeGamePerformanceProfile.class) {
@@ -77,6 +79,44 @@ final class PrimeGamePerformanceProfile {
             case MAX: return "MAX";
             default: return "HIGH";
         }
+    }
+
+    private static final String PREFERENCES = "pt_workspace_settings";
+    private static final String PROFILE_KEY = "game_graphics_profile";
+    static final int AUTO = -1;
+
+    static int selectedTier(Context context) {
+        try {
+            return context.getApplicationContext()
+                    .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                    .getInt(PROFILE_KEY, AUTO);
+        } catch (RuntimeException ignored) {
+            return AUTO;
+        }
+    }
+
+    static String selectedLabel(Context context) {
+        int selected = selectedTier(context);
+        if (selected < LOW || selected > MAX) {
+            return "AUTO · DEVICE OPTIMIZED (" + labelForTier(tier(context)) + ")";
+        }
+        return labelForTier(selected);
+    }
+
+    static void cycleSelectedTier(Context context) {
+        final int[] profiles = {AUTO, LOW, BALANCED, HIGH, ULTRA, MAX};
+        int current = selectedTier(context), index = 0;
+        for (int i = 0; i < profiles.length; i++) {
+            if (profiles[i] == current) { index = i; break; }
+        }
+        int next = profiles[(index + 1) % profiles.length];
+        context.getApplicationContext()
+                .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .edit().putInt(PROFILE_KEY, next).apply();
+        synchronized (PrimeGamePerformanceProfile.class) {
+            cachedTier = -1;
+        }
+        PrimeArcadeCanvas.configure(context);
     }
 
     static String label(Context context) {
