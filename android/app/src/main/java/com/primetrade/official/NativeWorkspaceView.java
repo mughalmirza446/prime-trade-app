@@ -1206,6 +1206,8 @@ public class NativeWorkspaceView extends LinearLayout {
             if(count>0)body.addView(actions);
         }
 
+        addNativeBusinessIntelligenceCard();
+
         if(allowed("game")){
             LinearLayout gameCard = new LinearLayout(activity);
             gameCard.setOrientation(HORIZONTAL);
@@ -1367,6 +1369,114 @@ public class NativeWorkspaceView extends LinearLayout {
             noteLp.topMargin=dp(8);
             body.addView(queueNote,noteLp);
         }
+    }
+
+    /** Owner-approved, read-only AI review. The Official API re-checks every permission server-side. */
+    private void addNativeBusinessIntelligenceCard() {
+        JSONObject profile=currentStaffProfile();
+        String role=profile.optString("role","");
+        if(!hasConfirmedBusinessAccess(profile)||PrimeAccessPolicy.isGameOnly(role))return;
+        if(!(allowed("reports")||allowed("cash_memos")||allowed("payments")
+                ||allowed("products")||allowed("warehouse")))return;
+
+        LinearLayout panel=new LinearLayout(activity);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(14),dp(13),dp(14),dp(13));
+        panel.setBackground(gradient(0xFF102F45,0xFF145D5A,17,0x88D9B77B));
+        panel.setElevation(dp(4));
+
+        TextView kicker=new TextView(activity);
+        kicker.setText("PRIME TRADE  ·  BUSINESS INTELLIGENCE");
+        kicker.setTextColor(0xFFFFDDA0);
+        kicker.setTextSize(8);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        kicker.setLetterSpacing(.10f);
+        panel.addView(kicker);
+
+        TextView title=new TextView(activity);
+        title.setText("AI Business Review");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(16);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);
+        titleLp.topMargin=dp(4);
+        panel.addView(title,titleLp);
+
+        TextView detail=new TextView(activity);
+        detail.setText("Read-only analysis of your approved sales, receivables, stock and purchasing data. It never edits a bill, payment or stock record.");
+        detail.setTextColor(0xFFE1ECE8);
+        detail.setTextSize(9);
+        detail.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);
+        detailLp.topMargin=dp(4);
+        panel.addView(detail,detailLp);
+
+        TextView result=new TextView(activity);
+        result.setText("Generate a review to see evidence-based business observations and safe next steps.");
+        result.setTextColor(0xFF173247);
+        result.setTextSize(10);
+        result.setLineSpacing(dp(3),1f);
+        result.setPadding(dp(11),dp(10),dp(11),dp(10));
+        result.setBackground(round(0xFFF4F7F5,12));
+        result.setContentDescription("Read-only PRIME TRADE AI business review result");
+        LinearLayout.LayoutParams resultLp=new LinearLayout.LayoutParams(-1,-2);
+        resultLp.topMargin=dp(10);
+        panel.addView(result,resultLp);
+
+        TextView scope=new TextView(activity);
+        scope.setText("Only Owner-approved modules are sent to the analysis service. No business records are changed.");
+        scope.setTextColor(0xFFC8DDD7);
+        scope.setTextSize(8);
+        scope.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams scopeLp=new LinearLayout.LayoutParams(-1,-2);
+        scopeLp.topMargin=dp(7);
+        panel.addView(scope,scopeLp);
+
+        Button generate=primaryButton("Generate AI business review");
+        LinearLayout.LayoutParams buttonLp=new LinearLayout.LayoutParams(-1,dp(46));
+        buttonLp.topMargin=dp(10);
+        panel.addView(generate,buttonLp);
+        generate.setOnClickListener(v->{
+            if(remoteAction==null||!androidOnline()){
+                result.setText("Connect to the internet to request the live AI review. Your saved business records remain unchanged.");
+                return;
+            }
+            generate.setEnabled(false);
+            generate.setText("Analyzing approved business data…");
+            result.setText("Checking the latest permitted business aggregates. This is a read-only request.");
+            remoteAction.request("/api/business-assistant","POST",new JSONObject(),(data,error)->activity.runOnUiThread(()->{
+                if(!"dashboard".equals(section))return;
+                generate.setEnabled(true);
+                generate.setText("Generate AI business review");
+                if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)){
+                    String message=error!=null&&!error.trim().isEmpty()?error:
+                            data==null?"The AI review returned no response.":data.optString("error","The AI review could not be completed.");
+                    result.setText("AI review unavailable: "+message);
+                    return;
+                }
+                String analysis=data.optString("analysis","").trim();
+                if(analysis.isEmpty()){
+                    result.setText("The AI service returned an empty review. Retry after checking the connection.");
+                    return;
+                }
+                result.setText(analysis);
+                JSONObject metrics=data.optJSONObject("metrics");
+                JSONObject integrity=metrics==null?null:metrics.optJSONObject("integrity");
+                if(integrity!=null){
+                    scope.setText("SCOPE · "+data.optString("scope","Owner-approved modules")
+                            +" · Integrity indicators: "+integrity.optInt("invoice_mismatches",0)+" invoice, "
+                            +integrity.optInt("supplier_bill_mismatches",0)+" supplier-bill, "
+                            +integrity.optInt("stock_mismatches",0)+" stock. Aggregate-only; review manually.");
+                }else{
+                    scope.setText("SCOPE · "+data.optString("scope","Owner-approved modules")
+                            +" · Reconciliation details are not included in this account's Reports permission.");
+                }
+            }));
+        });
+        LinearLayout.LayoutParams panelLp=new LinearLayout.LayoutParams(-1,-2);
+        panelLp.topMargin=dp(12);
+        panelLp.bottomMargin=dp(8);
+        body.addView(panel,panelLp);
     }
 
     private LinearLayout quickAction(String glyph,String label,String description,boolean enabled,Runnable action) {
