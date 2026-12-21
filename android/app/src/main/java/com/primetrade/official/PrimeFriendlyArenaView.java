@@ -43,7 +43,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private static final String[] GAME_LABELS = {"Chess Pro", "Checkers Pro", "Connect Four", "Tic-Tac-Toe Arena"};
     private final NativeWorkspaceView.RemoteAction remote;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final TextView status, roomTitle, roomCode, turnInfo, opponentInfo, chatStatus;
+    private final TextView status, roomTitle, roomCode, turnInfo, opponentInfo, playerSeatInfo, chatStatus;
     private final EditText joinCode, chatInput;
     private final Spinner gamePicker;
     private final Button createButton, joinButton, quickMatchButton, rankedMatchButton, tournamentButton, refreshButton, resignButton, cancelButton, shareButton, chatSendButton;
@@ -244,6 +244,13 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         board = new ArenaBoard(context, this::onBoardTap);
         board.setVisibility(GONE);
         addView(board, new LayoutParams(-1, responsiveBoardHeightPx()));
+
+        playerSeatInfo = text("YOU · PLAYER POSITION", 10, 0xFF85E1C1, true);
+        playerSeatInfo.setGravity(Gravity.CENTER);
+        playerSeatInfo.setPadding(dp(10), dp(8), dp(10), dp(8));
+        playerSeatInfo.setBackground(rounded(0xFF0C3940, 12, 0x8873D9B5));
+        playerSeatInfo.setVisibility(GONE);
+        addView(playerSeatInfo, new LayoutParams(-1, dp(42)));
 
         turnInfo = text("", 11, 0xFF21465F, true);
         turnInfo.setGravity(Gravity.CENTER);
@@ -692,7 +699,25 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         JSONObject guest = match.optJSONObject("guest");
         String hostName = host == null ? "Player 1" : host.optString("display_name", "Player 1");
         String guestName = guest == null ? "Waiting for opponent" : guest.optString("display_name", "Player 2");
-        opponentInfo.setText(hostName + "   VS   " + guestName);
+        if (active || completed) {
+            boolean localIsHost = isHost();
+            String ownName = localIsHost ? hostName : guestName;
+            String farName = localIsHost ? guestName : hostName;
+            String gameCode = match.optString("game_code", "");
+            String color = match.optString("player_color", match.optString("player_side", ""));
+            boolean localBlack = "black".equalsIgnoreCase(color) || "b".equalsIgnoreCase(color);
+            boolean boardGame = "chess".equals(gameCode) || "checkers".equals(gameCode);
+            String ownSide = boardGame ? (localBlack ? "BLACK" : "WHITE") : "YOUR SEAT";
+            String farSide = boardGame ? (localBlack ? "WHITE" : "BLACK") : "OPPONENT";
+            opponentInfo.setText("OPPONENT · " + farSide + " · " + farName);
+            playerSeatInfo.setText("YOU · " + ownSide + " · " + ownName);
+            playerSeatInfo.setVisibility(VISIBLE);
+            playerSeatInfo.setContentDescription("Your near-side seat. " + ownSide + ". " + ownName);
+            opponentInfo.setContentDescription("Opponent's far-side seat. " + farSide + ". " + farName);
+        } else {
+            opponentInfo.setText(hostName + "   VS   " + guestName);
+            playerSeatInfo.setVisibility(GONE);
+        }
         String statusText;
         if ("waiting".equals(match.optString("status"))) statusText = matchmaking
                 ? matchmakingWaitingMessage()
@@ -1015,7 +1040,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private int responsiveBoardHeightPx() {
         int widthDp = PrimeGameViewport.widthDp(this);
         int heightDp = PrimeGameViewport.heightDp(this);
-        return dp(PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 320, 620, 360));
+        return dp(PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 340, 700, 430));
     }
 
     private void applyResponsiveBoardSize() {
