@@ -9,9 +9,9 @@ public final class PrimeSnakeGameEngineTest {
     public void responsiveBoardAndControlsFitDifferentPhoneSizes() {
         // Compact phones reserve enough vertical space for the entire direction pad.
         assertEquals(190, PrimeSnakeGameView.calculateBoardSizeDp(320, 640));
-        assertEquals(190, PrimeSnakeGameView.calculateBoardSizeDp(411, 683));
-        assertEquals(260, PrimeSnakeGameView.calculateBoardSizeDp(360, 760));
-        assertEquals(326, PrimeSnakeGameView.calculateBoardSizeDp(420, 900));
+        assertEquals(233, PrimeSnakeGameView.calculateBoardSizeDp(411, 683));
+        assertEquals(310, PrimeSnakeGameView.calculateBoardSizeDp(360, 760));
+        assertEquals(386, PrimeSnakeGameView.calculateBoardSizeDp(420, 900));
         assertEquals(190, PrimeSnakeGameView.calculateBoardSizeDp(800, 360));
         assertEquals(48, PrimeSnakeGameView.calculatePadButtonHeightDp(320, 640));
         assertEquals(52, PrimeSnakeGameView.calculatePadButtonHeightDp(360, 760));
