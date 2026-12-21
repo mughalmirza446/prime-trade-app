@@ -1040,7 +1040,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
     private int responsiveBoardHeightPx() {
         int widthDp = PrimeGameViewport.widthDp(this);
         int heightDp = PrimeGameViewport.heightDp(this);
-        return dp(PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 280, 700, 430));
+        // Keep the online arena board at a usable minimum while still adapting to larger screens.
+        int adaptiveDp = PrimeGameViewport.adaptiveSquareDp(widthDp, heightDp, 320, 700, 430);
+        return dp(Math.max(320, adaptiveDp));
     }
 
     private void applyResponsiveBoardSize() {
