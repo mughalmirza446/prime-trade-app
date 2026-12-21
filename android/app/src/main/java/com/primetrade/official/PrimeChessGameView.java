@@ -70,6 +70,72 @@ public final class PrimeChessGameView extends LinearLayout {
 
         Engine() { reset(); }
 
+        boolean loadFen(String value) {
+            if (value == null) return false;
+            String trimmed = value.trim();
+            if (trimmed.isEmpty()) return false;
+            String[] fields = trimmed.split("\\s+");
+            if (fields.length < 4) return false;
+            String[] ranks = fields[0].split("/");
+            if (ranks.length != 8) return false;
+
+            char[][] parsed = new char[8][8];
+            for (int row = 0; row < 8; row++) {
+                int col = 0;
+                for (int i = 0; i < ranks[row].length(); i++) {
+                    char token = ranks[row].charAt(i);
+                    if (token >= '1' && token <= '8') {
+                        col += token - '0';
+                    } else if ("prnbqkPRNBQK".indexOf(token) >= 0) {
+                        if (col >= 8) return false;
+                        parsed[row][col++] = token;
+                    } else {
+                        return false;
+                    }
+                    if (col > 8) return false;
+                }
+                if (col != 8) return false;
+            }
+
+            String rights = fields[2];
+            boolean nextWhiteKingSide = rights.indexOf('K') >= 0;
+            boolean nextWhiteQueenSide = rights.indexOf('Q') >= 0;
+            boolean nextBlackKingSide = rights.indexOf('k') >= 0;
+            boolean nextBlackQueenSide = rights.indexOf('q') >= 0;
+            int nextEpRow = -1, nextEpCol = -1;
+            if (!"-".equals(fields[3])) {
+                String ep = fields[3];
+                if (ep.length() != 2 || ep.charAt(0) < 'a' || ep.charAt(0) > 'h'
+                        || ep.charAt(1) < '1' || ep.charAt(1) > '8') return false;
+                nextEpCol = ep.charAt(0) - 'a';
+                nextEpRow = 8 - (ep.charAt(1) - '0');
+            }
+            int nextHalfMove = 0, nextFullMove = 1;
+            try { if (fields.length > 4) nextHalfMove = Math.max(0, Integer.parseInt(fields[4])); }
+            catch (NumberFormatException ignored) { return false; }
+            try { if (fields.length > 5) nextFullMove = Math.max(1, Integer.parseInt(fields[5])); }
+            catch (NumberFormatException ignored) { return false; }
+
+            for (int row = 0; row < 8; row++)
+                System.arraycopy(parsed[row], 0, board[row], 0, 8);
+            whiteToMove = "w".equals(fields[1]);
+            if (!whiteToMove && !"b".equals(fields[1])) return false;
+            whiteKingSide = nextWhiteKingSide;
+            whiteQueenSide = nextWhiteQueenSide;
+            blackKingSide = nextBlackKingSide;
+            blackQueenSide = nextBlackQueenSide;
+            epRow = nextEpRow;
+            epCol = nextEpCol;
+            halfMoveClock = nextHalfMove;
+            fullMoveNumber = nextFullMove;
+            finished = false;
+            result = "";
+            history.clear();
+            moveLog.clear();
+            lastMove = null;
+            return true;
+        }
+
         void reset() {
             char[] back={'r','n','b','q','k','b','n','r'};
             for(int r=0;r<8;r++) for(int c=0;c<8;c++) board[r][c]=0;
@@ -627,6 +693,7 @@ public final class PrimeChessGameView extends LinearLayout {
 
         statusText=PrimeGameUi.text(context,"WHITE TO MOVE · SELECT A PIECE",10,0xFFE2F3FB,true);
         statusText.setGravity(Gravity.CENTER);
+        statusText.setLineSpacing(PrimeGameUi.dp(context,2),1f);
         statusText.setPadding(PrimeGameUi.dp(context,8),PrimeGameUi.dp(context,9),
                 PrimeGameUi.dp(context,8),PrimeGameUi.dp(context,9));
         statusText.setBackground(PrimeGameUi.gradient(context,0xFF174B63,0xFF0B2941,0x995BDCEB,12));
@@ -894,6 +961,21 @@ public final class PrimeChessGameView extends LinearLayout {
                 }).show();
     }
 
+    private String mobileLegalMoveHints() {
+        if (selectedRow < 0 || selectedCol < 0 || engine.isFinished() || !isHumanTurn()) return "";
+        List<Move> available = engine.legalMovesFrom(selectedRow, selectedCol);
+        if (available.isEmpty()) return "NO LEGAL DESTINATIONS";
+        StringBuilder result = new StringBuilder("POSSIBLE MOVES · ");
+        for (int i = 0; i < available.size(); i++) {
+            Move move = available.get(i);
+            boolean capture = engine.pieceAt(move.toRow, move.toCol) != 0 || move.enPassant;
+            if (i > 0) result.append("   ·   ");
+            result.append(capture ? "CAPTURE " : "MOVE ");
+            result.append(Engine.squareName(move.toRow, move.toCol).toUpperCase(java.util.Locale.ROOT));
+        }
+        return result.toString();
+    }
+
     private void onSquareTap(int row,int col){
         if(engine.isFinished()){updateUi(engine.result());return;}
         if(!isHumanTurn()){updateUi("COMPUTER IS THINKING · PLEASE WAIT");return;}
@@ -960,7 +1042,10 @@ public final class PrimeChessGameView extends LinearLayout {
         if(countView instanceof TextView)((TextView)countView).setText(String.format(java.util.Locale.US,"%02d",engine.moveCount()));
         String status=engine.isKingInCheck(engine.isWhiteToMove())&&!engine.isFinished()
                 ?"CHECK! · "+message:message;
+        String legalHints = mobileLegalMoveHints();
+        if (!legalHints.isEmpty()) status += "\n" + legalHints + "\nTAP A MARKED SQUARE OR ITS COORDINATE.";
         statusText.setText(status);
+        statusText.setContentDescription(status);
         List<String> log=engine.moveLog();
         if(log.isEmpty())moveText.setText("MOVE HISTORY  ·  NO MOVES YET");
         else{
@@ -1276,18 +1361,40 @@ public final class PrimeChessGameView extends LinearLayout {
 
         private void drawLegalMarkers(Canvas canvas){
             if(selectedRow<0)return;
+            float radius=Math.max(PrimeGameUi.dp(context,6f),
+                    Math.min(PrimeGameUi.dp(context,11f),Math.min(getWidth(),getHeight())/38f));
             for(Move m:engine.legalMovesFrom(selectedRow,selectedCol)){
                 PointF center=centers[m.toRow][m.toCol];
-                char target=engine.pieceAt(m.toRow,m.toCol);
-                float radius=PrimeGameUi.dp(context,Math.max(5,Math.min(11,Math.min(getWidth(),getHeight())/43)));
-                if(target==0&&!m.enPassant){
-                    paint.setColor(0xB7D1FFF0);canvas.drawCircle(center.x,center.y,radius*.68f,paint);
+                boolean capture=engine.pieceAt(m.toRow,m.toCol)!=0||m.enPassant;
+                if(capture){
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(PrimeGameUi.dp(context,2.5f));
+                    paint.setShadowLayer(PrimeGameUi.dp(context,3f),0,0,0xAAFFC05D);
+                    paint.setColor(0xFFFFD17C);
+                    canvas.drawCircle(center.x,center.y,radius*1.48f,paint);
+                    paint.clearShadowLayer();
                 }else{
-                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(radius*.30f);
-                    paint.setColor(0xFFFFA75F);canvas.drawCircle(center.x,center.y,radius*1.38f,paint);
                     paint.setStyle(Paint.Style.FILL);
+                    paint.setShadowLayer(PrimeGameUi.dp(context,4f),0,0,0xAA25D9A6);
+                    paint.setColor(0xD92EDBA8);
+                    canvas.drawCircle(center.x,center.y,radius,paint);
+                    paint.clearShadowLayer();
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(PrimeGameUi.dp(context,1.1f));
+                    paint.setColor(0xF0E9FFF8);
+                    canvas.drawCircle(center.x,center.y,radius*1.12f,paint);
                 }
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(Math.max(PrimeGameUi.dp(context,6f),radius*.78f));
+                paint.setColor(capture?0xFFFFE8B9:0xFFFFFFFF);
+                canvas.drawText(Engine.squareName(m.toRow,m.toCol).toUpperCase(java.util.Locale.ROOT),
+                        center.x,center.y+PrimeGameUi.dp(context,2.7f),paint);
+                paint.setTextAlign(Paint.Align.LEFT);
             }
+            paint.setStyle(Paint.Style.FILL);
+            paint.clearShadowLayer();
         }
 
         private void drawPieces(Canvas canvas){

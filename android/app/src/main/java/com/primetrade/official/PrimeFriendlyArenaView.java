@@ -119,7 +119,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         heroPanel = new LinearLayout(context);
         heroPanel.setOrientation(VERTICAL);
         heroPanel.setPadding(dp(17), dp(16), dp(17), dp(15));
-        heroPanel.setBackground(gradient(0xFF081A2C, 0xFF155D60, 0xFF3A9C9B, 18));
+        heroPanel.setBackground(PrimeGameUi.arcadeSurfaceDrawable(context,
+                0xFF081A2C,0xFF155D60,0xFF3A9C9B,18,0xFF72E1CB));
+        PrimeGameUi.attachArcadeMotion(heroPanel);
         TextView kicker = text("PRIME TRADE  /  LIVE PLAY", 9, 0xFF8EEBDD, true);
         kicker.setLetterSpacing(.12f);
         heroPanel.addView(kicker);
@@ -698,9 +700,18 @@ final class PrimeFriendlyArenaView extends LinearLayout {
         else if ("completed".equals(match.optString("status"))) statusText = match.optString("result", "MATCH COMPLETE");
         else if ("active".equals(match.optString("status"))) statusText = myTurn() ? "YOUR TURN · Make a move on the board." : "OPPONENT'S TURN · Waiting for the other player.";
         else statusText = "ROOM " + match.optString("status", "").toUpperCase(Locale.ROOT);
+        String quality = lastLatencyMs < 0 ? "CHECKING"
+                : lastLatencyMs < 120 ? "EXCELLENT"
+                : lastLatencyMs < 250 ? "GOOD"
+                : lastLatencyMs < 500 ? "FAIR" : "SLOW";
         String latency = !networkValidated ? "OFFLINE · RECONNECTING"
-                : lastLatencyMs < 0 ? "LINK READY" : "SYNC RTT · " + lastLatencyMs + " ms";
+                : lastLatencyMs < 0 ? "LINK READY"
+                : "SYNC RTT · " + lastLatencyMs + " ms · " + quality;
         turnInfo.setText(statusText + "   ·   " + latency);
+        turnInfo.setContentDescription(statusText + ". " + latency);
+        turnInfo.setTextColor(!networkValidated ? 0xFFB94A4A
+                : lastLatencyMs >= 500 ? 0xFFC17D24
+                : lastLatencyMs >= 0 ? 0xFF167C68 : 0xFF3F6178);
         turnInfo.setVisibility(VISIBLE);
         status.setText(statusText);
         chatStatus.setText(active ? "PRIVATE CHAT · AUTO SYNC · QUICK MESSAGES READY"
@@ -927,6 +938,7 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     private void sendMove(JSONObject fields) {
         if (match == null || requestBusy || !"active".equals(match.optString("status")) || !myTurn()) return;
+        turnInfo.setText("MOVE SENT · WAITING FOR SECURE SERVER CONFIRMATION");
         sendAction("move", fields);
     }
 
@@ -961,6 +973,9 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                     selectedRow = actualRow;
                     selectedCol = actualCol;
                     board.setSelection(row, col);
+                    if ("chess".equals(game) && board.hasChessRules()) {
+                        turnInfo.setText("YOUR TURN · " + board.legalMoveHintText(actualRow, actualCol));
+                    }
                 }
                 return;
             }
@@ -968,9 +983,18 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 selectedRow = actualRow;
                 selectedCol = actualCol;
                 board.setSelection(row, col);
+                if ("chess".equals(game) && board.hasChessRules()) {
+                    turnInfo.setText("YOUR TURN · " + board.legalMoveHintText(actualRow, actualCol));
+                }
                 return;
             }
             if ("chess".equals(game)) {
+                if (board.hasChessRules()
+                        && !board.isLegalChessMove(selectedRow, selectedCol, actualRow, actualCol)) {
+                    turnInfo.setText("NOT A LEGAL SQUARE · "
+                            + board.legalMoveHintText(selectedRow, selectedCol));
+                    return;
+                }
                 fields.put("from", squareName(selectedRow, selectedCol));
                 fields.put("to", squareName(actualRow, actualCol));
                 fields.put("promotion", "q");
@@ -1263,6 +1287,10 @@ final class PrimeFriendlyArenaView extends LinearLayout {
 
     private static final class ArenaBoard extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private PrimeChessGameView.Engine chessRules;
+        private android.animation.ValueAnimator arrivalAnimator;
+        private float arrivalProgress = 1f;
+        private int arrivalRow = -1, arrivalCol = -1;
         private final RectF rect = new RectF();
         private final Path tilePath = new Path();
         private final BoardTap tap;
@@ -1279,8 +1307,55 @@ final class PrimeFriendlyArenaView extends LinearLayout {
             setContentDescription("Full-size PRIME TRADE head-to-head chess and board-game arena. The board scales to the phone screen width.");
         }
 
-        void setMatch(JSONObject value) { match = value; invalidate(); }
-        void updateMatch(JSONObject value) { match = value; }
+        void setMatch(JSONObject value) {
+            boolean advanced = isNewVersion(value);
+            match = value;
+            refreshChessRules();
+            if (advanced) animateLastMove();
+            invalidate();
+        }
+        void updateMatch(JSONObject value) {
+            boolean changed = PrimeFriendlyArenaView.boardStateChanged(match, value);
+            boolean advanced = isNewVersion(value);
+            match = value;
+            if (changed) {
+                refreshChessRules();
+                if (advanced) animateLastMove();
+                invalidate();
+            }
+        }
+        private boolean isNewVersion(JSONObject value) {
+            return match != null && value != null
+                    && match.optString("match_id", "").equals(value.optString("match_id", ""))
+                    && value.optInt("version", 0) > match.optInt("version", 0);
+        }
+        private void refreshChessRules() {
+            chessRules = null;
+            if (match == null || !"chess".equals(match.optString("game_code", ""))) return;
+            PrimeChessGameView.Engine rules = new PrimeChessGameView.Engine();
+            if (rules.loadFen(match.optString("fen", ""))) chessRules = rules;
+        }
+        boolean hasChessRules() { return chessRules != null; }
+        boolean isLegalChessMove(int fromRow, int fromCol, int toRow, int toCol) {
+            if (chessRules == null) return true;
+            for (PrimeChessGameView.Move move : chessRules.legalMovesFrom(fromRow, fromCol))
+                if (move.toRow == toRow && move.toCol == toCol) return true;
+            return false;
+        }
+        String legalMoveHintText(int fromRow, int fromCol) {
+            if (chessRules == null) return "LEGAL MOVE HINTS NOT AVAILABLE";
+            java.util.List<PrimeChessGameView.Move> moves = chessRules.legalMovesFrom(fromRow, fromCol);
+            if (moves.isEmpty()) return "NO LEGAL DESTINATIONS";
+            StringBuilder text = new StringBuilder("POSSIBLE TARGETS · ");
+            for (int i = 0; i < moves.size(); i++) {
+                PrimeChessGameView.Move move = moves.get(i);
+                boolean capture = chessRules.pieceAt(move.toRow, move.toCol) != 0 || move.enPassant;
+                if (i > 0) text.append("  ·  ");
+                text.append(capture ? "CAPTURE " : "MOVE ");
+                text.append(PrimeFriendlyArenaView.squareName(move.toRow, move.toCol).toUpperCase(Locale.ROOT));
+            }
+            return text.toString();
+        }
         void setSelection(int row, int col) { selectedRow = row; selectedCol = col; invalidate(); }
         void clearSelection() { selectedRow = selectedCol = -1; invalidate(); }
         private float d(float v) { return v * density; }
@@ -1353,6 +1428,96 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 if (piece != 0) drawChessPiece(canvas, piece, x + cell / 2, y + cell * .70f, cell);
             }
             paint.clearShadowLayer();
+            drawChessLegalMarkers(canvas);
+            drawLastMovePulse(canvas);
+        }
+
+        private void drawChessLegalMarkers(Canvas canvas) {
+            if (chessRules == null || selectedRow < 0 || selectedCol < 0) return;
+            boolean black = "black".equals(match.optString("player_color"))
+                    || "b".equals(match.optString("player_side"));
+            int fromRow = black ? 7 - selectedRow : selectedRow;
+            int fromCol = black ? 7 - selectedCol : selectedCol;
+            for (PrimeChessGameView.Move move : chessRules.legalMovesFrom(fromRow, fromCol)) {
+                int row = black ? 7 - move.toRow : move.toRow;
+                int col = black ? 7 - move.toCol : move.toCol;
+                float cx = left + (col + .5f) * cell;
+                float cy = top + (row + .5f) * cell;
+                boolean capture = chessRules.pieceAt(move.toRow, move.toCol) != 0 || move.enPassant;
+                if (capture) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(d(2.7f));
+                    paint.setShadowLayer(d(3), 0, 0, 0xAAFFC45F);
+                    paint.setColor(0xFFFFD37D);
+                    canvas.drawCircle(cx, cy, cell * .39f, paint);
+                    paint.clearShadowLayer();
+                } else {
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setShadowLayer(d(4), 0, 0, 0xAA2DE2AE);
+                    paint.setColor(0xCC2EDBA8);
+                    canvas.drawCircle(cx, cy, cell * .16f, paint);
+                    paint.clearShadowLayer();
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(d(1.1f));
+                    paint.setColor(0xFFF0FFF8);
+                    canvas.drawCircle(cx, cy, cell * .19f, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(Math.max(d(6f), cell * .17f));
+                paint.setColor(capture ? 0xFFFFE9BA : 0xFFDFFFF3);
+                canvas.drawText(PrimeFriendlyArenaView.squareName(move.toRow, move.toCol).toUpperCase(Locale.ROOT),
+                        cx, cy + cell * .44f, paint);
+                paint.setTextAlign(Paint.Align.LEFT);
+            }
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        private void animateLastMove() {
+            if (arrivalAnimator != null) { arrivalAnimator.cancel(); arrivalAnimator = null; }
+            arrivalRow = arrivalCol = -1;
+            JSONArray moves = match == null ? null : match.optJSONArray("moves");
+            if (moves == null || moves.length() == 0) return;
+            JSONObject last = moves.optJSONObject(moves.length() - 1);
+            if (last == null) return;
+            String to = last.optString("to", "").toLowerCase(Locale.ROOT);
+            if (to.length() != 2 || to.charAt(0) < 'a' || to.charAt(0) > 'h'
+                    || to.charAt(1) < '1' || to.charAt(1) > '8') return;
+            arrivalRow = 8 - (to.charAt(1) - '0');
+            arrivalCol = to.charAt(0) - 'a';
+            arrivalProgress = 0f;
+            android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            arrivalAnimator = animator;
+            animator.setDuration(340L);
+            animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            animator.addUpdateListener(value -> {
+                arrivalProgress = (float) value.getAnimatedValue();
+                invalidate();
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (arrivalAnimator == animator) arrivalAnimator = null;
+                }
+            });
+            animator.start();
+        }
+
+        private void drawLastMovePulse(Canvas canvas) {
+            if (arrivalRow < 0 || arrivalCol < 0 || arrivalProgress >= 1f) return;
+            boolean black = "black".equals(match.optString("player_color"))
+                    || "b".equals(match.optString("player_side"));
+            int row = black ? 7 - arrivalRow : arrivalRow;
+            int col = black ? 7 - arrivalCol : arrivalCol;
+            float cx = left + (col + .5f) * cell;
+            float cy = top + (row + .5f) * cell;
+            int alpha = Math.round(205f * (1f - arrivalProgress));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(3f));
+            paint.setColor(Color.argb(alpha, 73, 232, 191));
+            float radius = cell * (.25f + .30f * arrivalProgress);
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setStyle(Paint.Style.FILL);
         }
 
         private String chessGlyph(char piece) {
@@ -1470,6 +1635,11 @@ final class PrimeFriendlyArenaView extends LinearLayout {
                 paint.setColor("X".equals(mark) ? 0xFFFFD477 : 0xFF72E6D3);
                 canvas.drawText("X".equals(mark) ? "✕" : "◯", cx, cy + cell * .23f, paint);
             }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (arrivalAnimator != null) { arrivalAnimator.cancel(); arrivalAnimator = null; }
+            super.onDetachedFromWindow();
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {

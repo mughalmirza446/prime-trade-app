@@ -154,7 +154,12 @@ final class PrimeSportsGamesView extends LinearLayout {
 
         arena = new ArenaCanvas(context);
         arena.setContentDescription(gameTitle() + " interactive sports game board.");
-        LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1, -2);
+        int arenaWidthPx = Math.max(dp(280),
+                getResources().getDisplayMetrics().widthPixels - dp(38));
+        float arenaWorldHeight = "snooker".equals(gameCode) ? 500f : 520f;
+        int arenaHeightPx = Math.max(dp(150),
+                Math.min(dp(240), Math.round(arenaWidthPx * arenaWorldHeight / 900f)));
+        LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1, arenaHeightPx);
         boardLp.topMargin = dp(9);
         addView(arena, boardLp);
 

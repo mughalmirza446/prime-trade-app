@@ -368,8 +368,10 @@ public class NativeWorkspaceView extends LinearLayout {
         appBar.setOrientation(HORIZONTAL);
         appBar.setGravity(Gravity.CENTER_VERTICAL);
         appBar.setPadding(dp(12),dp(7),dp(12),dp(7));
-        appBar.setBackground(gradient(0xFF06192D,0xFF0F5964,0,0));
+        appBar.setBackground(PrimeGameUi.arcadeSurfaceDrawable(activity,
+                0xFF06192D,0xFF0F5964,0x8876D7C8,16,0xFF76D7C8));
         appBar.setElevation(dp(4));
+        PrimeGameUi.attachArcadeMotion(appBar);
 
         SmartIconView menu=new SmartIconView(activity,"menu",Color.WHITE,0x22FFFFFF);
         menu.setContentDescription("Open PRIME TRADE modules");
@@ -421,10 +423,12 @@ public class NativeWorkspaceView extends LinearLayout {
         statusCard.setOrientation(HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
         statusCard.setPadding(dp(12),dp(6),dp(8),dp(6));
-        statusCard.setBackground(gradient(0xFFFBFDFE,0xFFECF5F5,16,0xFFCADDE0));
+        statusCard.setBackground(PrimeGameUi.arcadeSurfaceDrawable(activity,
+                0xFFFBFDFE,0xFFECF5F5,0x66A9D4D0,16,0xFF6EBCAC));
         LinearLayout.LayoutParams statusCardLp=new LinearLayout.LayoutParams(-1,-2);
         statusCardLp.setMargins(dp(12),dp(8),dp(12),dp(5));
         statusCard.setElevation(dp(2));
+        PrimeGameUi.attachArcadeMotion(statusCard);
         status=new TextView(activity);
         status.setTextColor(0xFF526874);
         status.setTextSize(9);
@@ -468,8 +472,10 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.setOrientation(HORIZONTAL);
         bottomNav.setGravity(Gravity.CENTER);
         bottomNav.setPadding(dp(8),dp(5),dp(8),dp(5));
-        bottomNav.setBackground(gradient(0xFF071B30,0xFF154657,20,0xFFD9B878));
+        bottomNav.setBackground(PrimeGameUi.arcadeSurfaceDrawable(activity,
+                0xFF071B30,0xFF154657,0x88D9B878,20,0xFFD9B878));
         bottomNav.setElevation(dp(8));
+        PrimeGameUi.attachArcadeMotion(bottomNav);
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("⚙","Settings","settings"),new LinearLayout.LayoutParams(0,dp(54),1));
