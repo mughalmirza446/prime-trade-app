@@ -297,6 +297,17 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             ((View) appBarField.get(workspace)).getVisibility());
                     assertEquals("Bottom navigation must return after leaving Game Zone", View.VISIBLE,
                             ((View) navField.get(workspace)).getVisibility());
+
+                    workspace.setAppUpdateInfo("Mandatory update", "1.13.22",
+                            "Security update required", true, true);
+                    assertTrue("A mandatory update must take over the entire workspace",
+                            containsText(workspace, "Update required to continue"));
+                    assertTrue("The required signed update action must be visible",
+                            containsText(workspace, "Download required update"));
+                    assertEquals("App bar must not offer a bypass from mandatory update",
+                            View.GONE, ((View) appBarField.get(workspace)).getVisibility());
+                    assertEquals("Bottom navigation must not offer a bypass from mandatory update",
+                            View.GONE, ((View) navField.get(workspace)).getVisibility());
                 } catch (Exception error) {
                     throw new AssertionError("Game viewport and back-navigation check failed.", error);
                 }
