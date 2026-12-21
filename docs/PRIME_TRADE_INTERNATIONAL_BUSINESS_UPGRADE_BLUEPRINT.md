@@ -106,6 +106,17 @@ This program upgrades and connects those foundations. It does not claim that eac
 
 **Acceptance:** agreed capacity target achieved; alerts delivered; backup restore proven; rollback rehearsed; no increase in data-loss or cross-tenant risk.
 
+## 11. N7 — Game Zone resilience and database query budget
+
+- Inventory which UI entry points trigger progress, Game Memory, store, hub and coach calls on app/page startup.
+- Coalesce concurrent identical requests into one in-flight promise; ensure the 17-game catalogue does not fan out duplicate per-game database requests.
+- Use short-lived cache only for non-sensitive summaries; keep private Game Memory uncached across session boundaries.
+- Add exponential backoff with jitter for HTTP 429/503 and honor Retry-After. Do not retry a non-idempotent checkpoint write without the original event ID.
+- Keep Game Memory and progress reads batched (one query per snapshot), use keyset pagination for history/archive lists, and bound concurrent writes.
+- Add API request correlation ID, query count/latency metrics, rate-limit counters and Owner-visible service health without exposing private game boards or chat.
+
+**Acceptance:** simulate 100+ concurrent startup requests, verify bounded database calls and no duplicate rewards/checkpoints, preserve offline outbox data, and confirm recovery after a temporary 429/503.
+
 ## 9. International reference frameworks
 
 - NIST Cybersecurity Framework 2.0 for governance, identification, protection, detection, response and recovery.
