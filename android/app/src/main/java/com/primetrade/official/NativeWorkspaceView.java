@@ -612,6 +612,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "settings": renderSettings(); break;
                 case "notifications": renderNotifications(); break;
                 case "game": renderGameZone(); break;
+                case "game_coach": renderGameZone(); PrimeNativeGameCoach.open(activity,remoteAction); break;
                 case "game_notifications": renderGameNotifications(); break;
                 case "game_online": renderGameOnline(); break;
                 case "game_store": renderGameStore(); break;
@@ -2493,6 +2494,9 @@ public class NativeWorkspaceView extends LinearLayout {
         intro.setBackground(gradient(0xFF123846, 0xFF0A2534, 12, 0x66D8B675));
         body.addView(intro);
         addGamePlayerIdentityCard();
+        addGameUtilityCard("AI GAME COACH",
+                "Get strategy, move explanations, practice routines and Snooker shot guidance from the shared Game Coach.",
+                "game_coach", "chart");
         addGameUtilityCard("LIVE MULTIPLAYER ARENA",
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
