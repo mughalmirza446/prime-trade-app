@@ -175,7 +175,7 @@ final class PrimeExpandedGamesView extends LinearLayout {
     }
 
     private int desiredBoardHeightDp() {
-        return "tetris".equals(gameCode) ? 410 : "memory".equals(gameCode) ? 365 : 335;
+        return "tetris".equals(gameCode) ? 470 : "memory".equals(gameCode) ? 440 : 420;
     }
 
     private int responsiveBoardHeightDp() {
