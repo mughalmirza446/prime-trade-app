@@ -15,6 +15,14 @@ public final class PrimeGameViewportTest {
     }
 
     @Test
+    public void snakeDirectionPadUsesAccessibleCompactTouchTargets() {
+        assertEquals(44, PrimeSnakeGameView.calculatePadButtonHeightDp(393, 659));
+        assertEquals(44, PrimeSnakeGameView.calculatePadButtonHeightDp(320, 640));
+        assertEquals(52, PrimeSnakeGameView.calculatePadButtonHeightDp(360, 720));
+        assertEquals(56, PrimeSnakeGameView.calculatePadButtonHeightDp(411, 800));
+    }
+
+    @Test
     public void adaptiveBoardsStayWithinConfiguredMinimumAndMaximum() {
         for (int width = 280; width <= 900; width += 20) {
             for (int height = 320; height <= 1000; height += 20) {
