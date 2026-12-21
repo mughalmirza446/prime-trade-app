@@ -391,7 +391,7 @@ public final class PrimeBlockPuzzleGameView extends LinearLayout {
 
         board = new BoardView(context);
         board.setContentDescription("Block Puzzle 10 by 10 board. Select a piece, then tap its top-left placement cell.");
-        LayoutParams boardLp = new LayoutParams(-1, PrimeGameUi.dp(context, 346));
+        LayoutParams boardLp = new LayoutParams(-1, PrimeGameUi.dp(context, 500));
         boardLp.topMargin = PrimeGameUi.dp(context, 8);
         addView(board, boardLp);
 
