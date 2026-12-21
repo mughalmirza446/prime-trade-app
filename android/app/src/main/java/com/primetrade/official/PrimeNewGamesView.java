@@ -140,7 +140,7 @@ final class PrimeNewGamesView extends LinearLayout {
         viewportTracker = new PrimeGameViewport.Tracker(this, this::applyResponsiveLayout);
     }
 
-    private int desiredBoardHeightDp() { return "mines".equals(gameCode) ? 410 : 390; }
+    private int desiredBoardHeightDp() { return "mines".equals(gameCode) ? 470 : 450; }
 
     private int responsiveBoardHeightDp() {
         return PrimeGameViewport.adaptiveSquareDp(
