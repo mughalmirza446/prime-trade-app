@@ -19,6 +19,15 @@ public class AppUpdateManagerTest {
     }
 
     @Test
+    public void minimumSupportedVersionForcesOlderInstallationsToUpdate() {
+        assertTrue(AppUpdateManager.isMandatoryVersion(126L, 125L));
+        assertTrue(AppUpdateManager.isMandatoryVersion(126L, 1L));
+        assertFalse(AppUpdateManager.isMandatoryVersion(126L, 126L));
+        assertFalse(AppUpdateManager.isMandatoryVersion(0L, 125L));
+        assertFalse(AppUpdateManager.isMandatoryVersion(125L, 126L));
+    }
+
+    @Test
     public void acceptsGithubReleaseFriendlyAssetLabel() {
         assertTrue(AppUpdateManager.isOfficialApkAsset(
                 "app-release.apk",
