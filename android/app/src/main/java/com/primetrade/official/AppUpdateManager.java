@@ -40,12 +40,14 @@ public final class AppUpdateManager {
         public final String apkSha256;
         public final long versionCode;
         public final long currentVersionCode;
+        public final long minimumVersionCode;
         public final boolean available;
+        public final boolean mandatory;
         public final long checkedAt;
 
         UpdateInfo(String packageName, String versionName, String apkUrl, String releaseUrl,
                    String releaseNotes, String status, String apkSha256, long versionCode, long currentVersionCode,
-                   boolean available, long checkedAt) {
+                   long minimumVersionCode, boolean available, boolean mandatory, long checkedAt) {
             this.packageName = packageName;
             this.versionName = versionName;
             this.apkUrl = apkUrl;
@@ -55,7 +57,9 @@ public final class AppUpdateManager {
             this.apkSha256 = apkSha256;
             this.versionCode = versionCode;
             this.currentVersionCode = currentVersionCode;
+            this.minimumVersionCode = minimumVersionCode;
             this.available = available;
+            this.mandatory = mandatory;
             this.checkedAt = checkedAt;
         }
     }
@@ -124,6 +128,15 @@ public final class AppUpdateManager {
                 deliver(callback, info, null);
             } catch (Exception error) {
                 String message = error.getMessage();
+                // Keep an already verified release policy available while offline.
+                // This prevents a required update from disappearing when the network drops.
+                if (!cachedRelease.isEmpty()) {
+                    try {
+                        UpdateInfo cached = parse(app, new JSONObject(cachedRelease), lastCheck);
+                        deliver(callback, cached, null);
+                        return;
+                    } catch (Exception ignored) { }
+                }
                 deliver(callback, null, message == null ? "Could not check PRIME TRADE updates." : message);
             } finally {
                 if (connection != null) connection.disconnect();
@@ -138,6 +151,7 @@ public final class AppUpdateManager {
         String packageName = metadata(body, "PT_PACKAGE");
         String versionName = metadata(body, "PT_VERSION_NAME");
         String codeValue = metadata(body, "PT_VERSION_CODE");
+        String minimumCodeValue = metadata(body, "PT_MIN_SUPPORTED_VERSION_CODE");
         String notes = metadata(body, "PT_RELEASE_NOTES");
         String apkSha256 = metadata(body, "PT_APK_SHA256");
         boolean checksumValid = apkSha256.matches("(?i)[0-9a-f]{64}");
@@ -145,6 +159,9 @@ public final class AppUpdateManager {
         long versionCode;
         try { versionCode = Long.parseLong(codeValue); }
         catch (Exception ignored) { versionCode = 0L; }
+        long minimumVersionCode;
+        try { minimumVersionCode = Long.parseLong(minimumCodeValue); }
+        catch (Exception ignored) { minimumVersionCode = 0L; }
 
         String rawReleaseUrl = release.optString("html_url", "");
         String releaseUrl = isTrustedReleasePage(rawReleaseUrl) ? rawReleaseUrl : "";
@@ -171,6 +188,7 @@ public final class AppUpdateManager {
         boolean packageMatches = !packageName.isEmpty() && packageName.equals(context.getPackageName());
         boolean versionNewer = versionCode > currentCode;
         boolean available = packageMatches && versionNewer && !apkUrl.isEmpty() && checksumValid && !releaseUrl.isEmpty();
+        boolean mandatory = available && isMandatoryVersion(minimumVersionCode, currentCode);
         String status;
         if (!packageMatches) {
             status = "This test or older package build cannot use production update metadata. Open the official release page manually.";
@@ -184,12 +202,19 @@ public final class AppUpdateManager {
             status = "The release APK is missing a valid SHA-256 checksum. Download blocked for safety.";
         } else if (releaseUrl.isEmpty()) {
             status = "The release link is not an official PRIME TRADE GitHub release page.";
+        } else if (mandatory) {
+            status = "A mandatory PRIME TRADE update is available. Install version " + versionName + " before continuing.";
         } else {
             status = "A new PRIME TRADE update is available. Review it on the official GitHub release page.";
         }
         if (notes.isEmpty()) notes = "Official PRIME TRADE Android update.";
         return new UpdateInfo(packageName, versionName, apkUrl, releaseUrl,
-                notes, status, apkSha256, versionCode, currentCode, available, checkedAt);
+                notes, status, apkSha256, versionCode, currentCode, minimumVersionCode,
+                available, mandatory, checkedAt);
+    }
+
+    static boolean isMandatoryVersion(long minimumVersionCode, long installedVersionCode) {
+        return minimumVersionCode > 0L && installedVersionCode < minimumVersionCode;
     }
 
     static boolean isTrustedReleasePage(String raw) {
