@@ -110,7 +110,7 @@ This program upgrades and connects those foundations. It does not claim that eac
 
 - Inventory which UI entry points trigger progress, Game Memory, store, hub and coach calls on app/page startup.
 - Coalesce concurrent identical requests into one in-flight promise; ensure the 17-game catalogue does not fan out duplicate per-game database requests.
-- Use short-lived cache only for non-sensitive summaries; keep private Game Memory uncached across session boundaries.
+- Do not cache user-scoped Game Zone responses (hub, progress, store, memory or matches); coalesce identical in-flight GET requests only.
 - Add exponential backoff with jitter for HTTP 429/503 and honor Retry-After. Do not retry a non-idempotent checkpoint write without the original event ID.
 - Keep Game Memory and progress reads batched (one query per snapshot), use keyset pagination for history/archive lists, and bound concurrent writes.
 - Add API request correlation ID, query count/latency metrics, rate-limit counters and Owner-visible service health without exposing private game boards or chat.
@@ -122,8 +122,7 @@ This program upgrades and connects those foundations. It does not claim that eac
 ### Current implementation progress — 21 December 2026
 - Added a managed Game Zone GET request coordinator for the hub, progress, store, private memory and match reads.
 - Limits concurrent managed reads to four and coalesces identical in-flight GET requests.
-- Caches only the non-sensitive dashboard summary GET endpoints for 650 ms, with a maximum of 50 cache entries. Cache is cleared on page hide/page show.
-- Keeps Game Memory and Match reads in-flight-only; no stale checkpoint or match response is cached.
+- Does not cache any user-scoped Game Zone GET response; all five managed endpoints use in-flight coalescing only, preventing a prior account's response from remaining in memory after completion.
 - Retries only idempotent GET responses for HTTP 429, 502, 503 and 504, up to two retries, with jitter and Retry-After support. POST writes, payment operations and Game Memory checkpoint POSTs are not automatically retried.
 - Arena bootstrap retries only transient failures, with bounded exponential backoff and automatic refresh when connectivity returns or the page becomes visible.
 - Official business workspace GET requests use bounded three-attempt backoff; POST/PUT/DELETE remain single-attempt.
@@ -131,7 +130,7 @@ This program upgrades and connects those foundations. It does not claim that eac
 
 ### Verification status
 - JavaScript syntax checks passed for the updated Game Zone request coordinator, Arena bootstrap, Game Zone client, Official app client, Game Zone activity API and Owner Control client.
-- A controlled request-coordinator test passed: simultaneous identical reads shared one request pipeline; a simulated 503 was retried and recovered; the short-lived cache reused the successful GET; POST bypassed the read retry layer; eight distinct managed reads never exceeded four concurrent requests.
+- A controlled request-coordinator test passed: simultaneous identical reads shared one request pipeline; a simulated 503 was retried and recovered; a later GET was sent to the server again (no response cache); POST bypassed the read retry layer; eight distinct managed reads never exceeded four concurrent requests.
 - A parser test confirmed that Owner diagnostics extract API retries, rate-limit hits and queue/active-read counters correctly.
 - Full production 100+ concurrent-user load test, offline mobile testing, and sustained 429/503 recovery in a physical Android device remain outstanding release gates.
 
