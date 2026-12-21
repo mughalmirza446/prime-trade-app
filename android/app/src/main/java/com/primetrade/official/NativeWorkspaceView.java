@@ -3346,7 +3346,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void updateNavigation() {
         if(bottomNav==null)return;
-        if(isGameSection(section)){bottomNav.setVisibility(View.GONE);return;}
+        if(isGameSection(section)||"update_required".equals(section)){bottomNav.setVisibility(View.GONE);return;}
         int visible=0;
         for(int i=0;i<bottomNav.getChildCount();i++){
             View child=bottomNav.getChildAt(i);
