@@ -750,7 +750,9 @@ public final class PrimeSnakeGameView extends LinearLayout {
 
     /** Smaller D-pad keys preserve comfortable touch targets without pushing the board away. */
     static int calculatePadButtonHeightDp(int widthDp, int heightDp) {
-        if (heightDp < 690 || widthDp < 340) return 48;
+        // Compact viewports keep the three-row D-pad inside the visible workspace
+        // while retaining a 44dp touch target for each direction.
+        if (heightDp < 690 || widthDp < 340) return 44;
         if (heightDp < 780 || widthDp < 375) return 52;
         return 56;
     }
