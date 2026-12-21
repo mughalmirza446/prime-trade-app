@@ -774,6 +774,7 @@ public class MainActivity extends FragmentActivity {
                 PrimeTradeUpdateNotifications.ensureChannel(this);
                 checkForAppUpdate(true);
             }
+        }
     }
 
     private void setupWeb(ProgressBar progress){
