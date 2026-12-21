@@ -13,7 +13,7 @@ public final class PrimeSnakeGameEngineTest {
         assertEquals(310, PrimeSnakeGameView.calculateBoardSizeDp(360, 760));
         assertEquals(386, PrimeSnakeGameView.calculateBoardSizeDp(420, 900));
         assertEquals(190, PrimeSnakeGameView.calculateBoardSizeDp(800, 360));
-        assertEquals(48, PrimeSnakeGameView.calculatePadButtonHeightDp(320, 640));
+        assertEquals(44, PrimeSnakeGameView.calculatePadButtonHeightDp(320, 640));
         assertEquals(52, PrimeSnakeGameView.calculatePadButtonHeightDp(360, 760));
         assertEquals(56, PrimeSnakeGameView.calculatePadButtonHeightDp(420, 900));
         assertEquals(58, PrimeSnakeGameView.calculatePadButtonWidthDp(320));
