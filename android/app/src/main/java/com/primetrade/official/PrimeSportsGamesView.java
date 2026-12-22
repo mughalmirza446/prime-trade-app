@@ -1196,6 +1196,24 @@ final class PrimeSportsGamesView extends LinearLayout {
                 canvas.drawLine(47, y, 853, y + 2, paint);
             }
 
+            // Directional overhead illumination and fine cross-woven tournament felt.
+            paint.setShader(new RadialGradient(380f,118f,520f,
+                    new int[]{0x2678F4D4,0x0F52D3BC,0x00000000},
+                    new float[]{0f,.56f,1f},Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(38,42,862,458),13,13,paint);
+            paint.setShader(null);
+            paint.setColor(0x0FDCFFF0);
+            paint.setStrokeWidth(.55f);
+            for(int i=0;i<55;i++){
+                float y=48+i*7.3f;
+                canvas.drawLine(45,y,855,y+1.4f,paint);
+            }
+            paint.setColor(0x0C00130D);
+            for(int i=0;i<48;i++){
+                float x=48+i*17f;
+                canvas.drawLine(x,48,x-3.5f,452,paint);
+            }
+
             // Inner table lip, baulk line, D and the traditional table spots.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2.2f);
@@ -1281,9 +1299,19 @@ final class PrimeSportsGamesView extends LinearLayout {
             canvas.drawCircle(x, y, 18.2f, paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(.9f);
-            paint.setColor(0x779B7956);
-            canvas.drawCircle(x, y, 16.5f, paint);
+            paint.setStrokeWidth(1.4f);
+            paint.setColor(0xB8D6B17A);
+            canvas.drawCircle(x,y,17.3f,paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(x+2f,y+4f,16f,
+                    new int[]{0xFF000000,0xFF010304,0xFF11191A},
+                    new float[]{0f,.7f,1f},Shader.TileMode.CLAMP));
+            canvas.drawCircle(x,y,15.4f,paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.0f);
+            paint.setColor(0x77FFF0CC);
+            canvas.drawArc(new RectF(x-20.2f,y-20.2f,x+20.2f,y+20.2f),205,112,false,paint);
             paint.setStyle(Paint.Style.FILL);
         }
 
@@ -1322,6 +1350,12 @@ final class PrimeSportsGamesView extends LinearLayout {
                     x + r * .03f, y - r * .52f), paint);
             paint.setColor(0x26FFFFFF);
             canvas.drawCircle(x + r * .42f, y + r * .34f, r * .12f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(.55f,r*.045f));
+            paint.setColor(0x66FFFFFF);
+            canvas.drawArc(new RectF(x-r*.76f,y-r*.76f,x+r*.76f,y+r*.76f),
+                    204f+(float)Math.atan2(ball.vy,ball.vx)*18f,58f,false,paint);
+            paint.setStyle(Paint.Style.FILL);
         }
 
         private int blendBallColor(int base, int overlay, float amount) {
@@ -1517,34 +1551,261 @@ final class PrimeSportsGamesView extends LinearLayout {
 
         private void drawRacing(Canvas canvas){
             float sx=getWidth()/900f,sy=getHeight()/520f;
-            canvas.save();canvas.scale(sx,sy);
-            paint.setShader(new LinearGradient(0,0,0,520,new int[]{0xFF081A36,0xFF17496F,0xFF071726},null,Shader.TileMode.CLAMP));canvas.drawRect(0,0,900,520,paint);paint.setShader(null);
-            for(int i=0;i<25;i++){paint.setColor(0x66D6F4FF);canvas.drawCircle((i*83+17)%900,30+(i*47)%160,1.5f,paint);}
-            Path road=new Path();road.moveTo(320,0);road.lineTo(580,0);road.lineTo(780,520);road.lineTo(120,520);road.close();paint.setShader(new LinearGradient(0,0,0,520,0xFF172E43,0xFF2A4052,Shader.TileMode.CLAMP));canvas.drawPath(road,paint);paint.setShader(null);
-            paint.setColor(0xD3A8DDF6);paint.setStrokeWidth(6);canvas.drawLine(318,0,118,520,paint);canvas.drawLine(582,0,782,520,paint);
-            paint.setColor(0xA9F1E6BE);paint.setStrokeWidth(4);
-            for(int i=0;i<12;i++){float y=(i*65f+roadOffset)%620f;float z=y/520f;float x1=406-z*68;float x2=494+z*68;float half=2+z*1.5f;canvas.drawLine(x1,y,x1-half,y+28+z*8,paint);canvas.drawLine(x2,y,x2+half,y+28+z*8,paint);}
+            float phase=PrimeArcadeCanvas.phase();
+            canvas.save();
+            canvas.scale(sx,sy);
+
+            // Night-time international street circuit: depth, skyline, floodlights and asphalt.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0,0,0,520,
+                    new int[]{0xFF07152C,0xFF153B59,0xFF0C273B,0xFF061522},
+                    new float[]{0f,.36f,.72f,1f},Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,900,520,paint);paint.setShader(null);
+            paint.setShader(new RadialGradient(450,155,560,
+                    new int[]{0x6655BFEA,0x2232A5BA,0x00000000},
+                    new float[]{0f,.58f,1f},Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,900,520,paint);paint.setShader(null);
+
+            // City skyline silhouettes and animated glass-window reflections.
+            for(int i=0;i<19;i++){
+                float x=i*51f-12f;
+                float bw=29+(i%4)*7;
+                float bh=75+(i*37%112);
+                paint.setShader(new LinearGradient(0,180-bh,0,185,
+                        new int[]{0xFF142B42,0xFF0B1C30},null,Shader.TileMode.CLAMP));
+                canvas.drawRect(x,180-bh,x+bw,188,paint);paint.setShader(null);
+                for(int row=0;row<4;row++)for(int col=0;col<2;col++){
+                    int alpha=42+((i*7+row*11+col*17)%50);
+                    paint.setColor((alpha<<24)|(i%3==0?0x00EBCB83:i%3==1?0x0075DDF2:0x0084D8C3));
+                    canvas.drawRoundRect(new RectF(x+5+col*11,180-bh+12+row*17,
+                            x+9+col*11,180-bh+18+row*17),1.5f,1.5f,paint);
+                }
+            }
+
+            // Tall circuit barriers behind the road.
+            paint.setShader(new LinearGradient(0,0,0,520,
+                    new int[]{0xFF1C526A,0xFF0C2B40,0xFF081C2A},null,Shader.TileMode.CLAMP));
+            canvas.drawRect(0,178,900,520,paint);paint.setShader(null);
+            for(int i=0;i<14;i++){
+                float y=190+i*25f;
+                paint.setColor(i%2==0?0xFF23647C:0xFF12394E);
+                canvas.drawRect(0,y,900,y+2,paint);
+            }
+
+            // Broad three-lane circuit with dark tarmac, lane reflectors and race kerbs.
+            Path road=new Path();
+            road.moveTo(292,0);road.lineTo(608,0);road.lineTo(884,520);road.lineTo(16,520);road.close();
+            paint.setShader(new LinearGradient(0,0,0,520,
+                    new int[]{0xFF303E4D,0xFF202C39,0xFF151F2B},null,Shader.TileMode.CLAMP));
+            canvas.drawPath(road,paint);paint.setShader(null);
+
+            Path leftShoulder=new Path();leftShoulder.moveTo(292,0);leftShoulder.lineTo(310,0);leftShoulder.lineTo(69,520);leftShoulder.lineTo(16,520);leftShoulder.close();
+            Path rightShoulder=new Path();rightShoulder.moveTo(590,0);rightShoulder.lineTo(608,0);rightShoulder.lineTo(884,520);rightShoulder.lineTo(831,520);rightShoulder.close();
+            paint.setShader(new LinearGradient(0,0,0,520,new int[]{0xFF1A3547,0xFF0D1D2B},null,Shader.TileMode.CLAMP));
+            canvas.drawPath(leftShoulder,paint);canvas.drawPath(rightShoulder,paint);paint.setShader(null);
+
+            // Luminous edge strips and segmented red/ivory kerb paint.
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(5f);paint.setColor(0xFF8CD5E4);
+            canvas.drawLine(292,0,16,520,paint);canvas.drawLine(608,0,884,520,paint);
+            paint.setStrokeWidth(1.3f);paint.setColor(0xA8F4D18A);
+            canvas.drawLine(299,0,26,520,paint);canvas.drawLine(601,0,874,520,paint);
+            paint.setStyle(Paint.Style.FILL);
+            for(int i=0;i<28;i++){
+                float y=(i*28f+roadOffset*1.15f)%560f;
+                float t=y/520f;
+                float leftX=292-276*t,rightX=608+276*t;
+                float width=3.2f+t*5.2f;
+                paint.setColor(i%2==0?0xFFE5E9E4:0xFFD34D54);
+                canvas.drawRoundRect(new RectF(leftX-width,y,leftX,y+11+t*7),1,1,paint);
+                canvas.drawRoundRect(new RectF(rightX,y,rightX+width,y+11+t*7),1,1,paint);
+            }
+
+            // Broken lane marks grow toward the player to reinforce forward speed.
+            for(int laneIndex=0;laneIndex<2;laneIndex++){
+                float topX=397+laneIndex*106;
+                float bottomX=450;
+                for(int i=0;i<17;i++){
+                    float y=(i*45f+roadOffset*1.32f)%570f;
+                    float z=y/520f;
+                    float x=topX+(bottomX-topX)*z;
+                    float half=1.1f+z*2.2f;
+                    float len=13+z*18;
+                    paint.setColor(0x668DD6E7);
+                    canvas.drawRoundRect(new RectF(x-half,y,x+half,Math.min(520,y+len)),half,half,paint);
+                }
+            }
+
+            // Asphalt microtexture and lateral light trails; density is bounded for the device renderer.
+            for(int i=0;i<64;i++){
+                float y=(i*17f+roadOffset*2.4f)%520f;
+                float z=y/520f;
+                float x=450+((i*97)%121-60)*(0.45f+z*.72f);
+                paint.setColor(i%3==0?0x227DA3B2:0x126F8995);
+                paint.setStrokeWidth(.6f+z*.7f);
+                canvas.drawLine(x,y,x+(i%2==0?1:-1)*(3+z*5),y+2+z*4,paint);
+            }
+
+            // Overhead gantries, spotlights and distant race marshals.
+            for(int i=0;i<4;i++){
+                float y=54+i*36f;
+                float half=74+i*29;
+                paint.setColor(0x667DB9CF);paint.setStrokeWidth(2.2f+i*.6f);
+                canvas.drawLine(450-half,y,450+half,y,paint);
+                paint.setShader(new RadialGradient(450-half,y+2,22+i*5,
+                        new int[]{0x44B8F6FF,0x00B8F6FF},null,Shader.TileMode.CLAMP));
+                canvas.drawCircle(450-half,y+2,22+i*5,paint);
+                canvas.drawCircle(450+half,y+2,22+i*5,paint);paint.setShader(null);
+            }
+
+            // Rival traffic and credits, scaled by perspective.
             float[] laneX={292,450,608};
-            for(RoadObject obj:roadObjects){float scale=.55f+Math.max(0,obj.y/520f)*.55f;float x=laneX[obj.lane];if(obj.coin){paint.setShadowLayer(11,0,0,0xFFFFD36A);paint.setColor(0xFFF8D06A);canvas.drawCircle(x,obj.y,14*scale,paint);paint.clearShadowLayer();paint.setColor(0xFF63451A);paint.setTextSize(10*scale);canvas.drawText("CR",x-8*scale,obj.y+3*scale,paint);}else drawCar(canvas,x,obj.y,obj.color,false,scale);}
+            for(RoadObject obj:roadObjects){
+                float scale=.55f+Math.max(0,obj.y/520f)*.55f;
+                float x=laneX[obj.lane];
+                if(obj.coin){
+                    float pulse=.84f+.16f*(float)Math.sin(phase*6.28318f+obj.y*.02f);
+                    float radius=13*scale*pulse;
+                    paint.setShader(new RadialGradient(x-radius*.24f,obj.y-radius*.28f,radius*1.45f,
+                            new int[]{0xFFFFF4B8,0xFFFFC94F,0xFFD47C25,0x803D230A},
+                            new float[]{0f,.34f,.76f,1f},Shader.TileMode.CLAMP));
+                    canvas.drawCircle(x,obj.y,radius,paint);paint.setShader(null);
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2f*scale);paint.setColor(0xFFFFE7A0);
+                    canvas.drawCircle(x,obj.y,radius*.78f,paint);paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(0xFF63451A);paint.setTextSize(9*scale);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    paint.setTextAlign(Paint.Align.CENTER);canvas.drawText("PT",x,obj.y+3.2f*scale,paint);paint.setTextAlign(Paint.Align.LEFT);
+                }else drawCar(canvas,x,obj.y,obj.color,false,scale);
+            }
             drawCar(canvas,laneX[lane],423,0xFF13BCE9,true,1.12f);
-            paint.setColor(0xD9061321);canvas.drawRoundRect(new RectF(18,14,315,108),14,14,paint);paint.setColor(0xFFD6F6FF);paint.setTextSize(15);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);canvas.drawText("PRIME TRADE  ·  RACING",34,40,paint);paint.setTextSize(13);paint.setColor(Color.WHITE);canvas.drawText("STAGE "+level+" / 20",34,67,paint);paint.setColor(0xFFF8D67C);canvas.drawText("DISTANCE "+(int)distance+" m",34,91,paint);
-            paint.setColor(0xD9061321);canvas.drawRoundRect(new RectF(680,14,880,108),14,14,paint);paint.setColor(Color.WHITE);canvas.drawText("LIVES  "+lives,697,43,paint);paint.setColor(0xFFFFE08B);canvas.drawText("COINS  "+coins,697,68,paint);paint.setColor(0xFFB8E9FF);canvas.drawText("BOOST  "+(int)boost+"%",697,92,paint);
-            if(finished){paint.setColor(0xE506121F);canvas.drawRoundRect(new RectF(210,175,690,325),20,20,paint);paint.setColor(GOLD);paint.setTextSize(28);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);canvas.drawText(lives>0?"STAGE COMPLETE":"RACE OVER",450,235,paint);paint.setColor(Color.WHITE);paint.setTextSize(17);canvas.drawText("SCORE  "+score+" · "+(int)distance+" m",450,272,paint);paint.setTextAlign(Paint.Align.LEFT);}
-            if(paused){paint.setColor(0xDA06121F);canvas.drawRoundRect(new RectF(250,190,650,320),20,20,paint);paint.setColor(GOLD);paint.setTextSize(28);paint.setTextAlign(Paint.Align.CENTER);canvas.drawText("PAUSED",450,255,paint);paint.setTextAlign(Paint.Align.LEFT);}
+
+            // Boost reserve is shown as atmospheric speed ribbons; input/physics stays unchanged.
+            for(int i=0;i<7;i++){
+                float x=115+i*102f+(float)Math.sin(phase*6.28318f+i)*9f;
+                float y=(i*83f+roadOffset*3.2f)%520f;
+                paint.setColor(boost>25?0x2638D9F1:0x1238D9F1);
+                paint.setStrokeWidth(boost>25?2f:1f);
+                canvas.drawLine(x,y,x+(lane-1)*5,y+16,paint);
+            }
+
+            // Glass HUD plates with level, distance, score, lives and boost meter.
+            paint.setShader(new LinearGradient(18,14,315,108,
+                    new int[]{0xEF07182B,0xD9183D55,0xEF061728},null,Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(18,14,320,112),17,17,paint);paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);paint.setColor(0x9B88D9E5);
+            canvas.drawRoundRect(new RectF(18,14,320,112),17,17,paint);paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF9CE7EA);paint.setTextSize(10);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            canvas.drawText("PRIME TRADE  /  NIGHT CIRCUIT",34,35,paint);
+            paint.setColor(Color.WHITE);paint.setTextSize(17);canvas.drawText("STAGE "+level+" / 20",34,62,paint);
+            paint.setColor(0xFFF2D18B);paint.setTextSize(12);canvas.drawText("DISTANCE "+(int)distance+" m",34,83,paint);
+            paint.setColor(0xFFAAC7D4);paint.setTextSize(9);canvas.drawText("SCORE "+score,34,99,paint);
+
+            paint.setShader(new LinearGradient(680,14,880,108,
+                    new int[]{0xEF07182B,0xD9183D55,0xEF061728},null,Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(680,14,882,112),17,17,paint);paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);paint.setColor(0x887BD7E5);
+            canvas.drawRoundRect(new RectF(680,14,882,112),17,17,paint);paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFD8EAF1);paint.setTextSize(10);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            canvas.drawText("RACE TELEMETRY",696,35,paint);
+            paint.setColor(Color.WHITE);paint.setTextSize(14);canvas.drawText("LIVES  "+lives,696,57,paint);
+            paint.setColor(0xFFFFE08B);canvas.drawText("CREDITS  "+coins,696,78,paint);
+            paint.setColor(0xFFB8E9FF);canvas.drawText("BOOST  "+(int)boost+"%",696,99,paint);
+            paint.setColor(0xFF19394B);canvas.drawRoundRect(new RectF(786,89,865,98),4,4,paint);
+            paint.setColor(0xFF59D9E9);canvas.drawRoundRect(new RectF(786,89,786+79*clamp(boost,0,100)/100f,98),4,4,paint);
+
+            paint.setColor(0xFFB7E0E7);paint.setTextSize(8);paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("THREE-LANE STREET CIRCUIT",450,18,paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+
+            if(finished){
+                paint.setColor(0xE506121F);canvas.drawRoundRect(new RectF(185,166,715,352),23,23,paint);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f);paint.setColor(0xFFE8CC91);
+                canvas.drawRoundRect(new RectF(185,166,715,352),23,23,paint);paint.setStyle(Paint.Style.FILL);
+                paint.setColor(GOLD);paint.setTextSize(28);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                canvas.drawText(lives>0?"STAGE COMPLETE":"RACE OVER",450,231,paint);
+                paint.setColor(Color.WHITE);paint.setTextSize(17);canvas.drawText("SCORE  "+score+"  ·  "+(int)distance+" M",450,270,paint);
+                paint.setColor(0xFFBBD4DF);paint.setTextSize(10);canvas.drawText(lives>0?"PRO DRIVER · NEXT CIRCUIT UNLOCKED":"REPAIR YOUR CAR · RETRY THE STAGE",450,300,paint);
+                paint.setTextAlign(Paint.Align.LEFT);
+            }
+            if(paused){
+                paint.setColor(0xDA06121F);canvas.drawRoundRect(new RectF(250,190,650,320),20,20,paint);
+                paint.setColor(GOLD);paint.setTextSize(28);paint.setTextAlign(Paint.Align.CENTER);canvas.drawText("PAUSED",450,255,paint);paint.setTextAlign(Paint.Align.LEFT);
+            }
             canvas.restore();
         }
+
         private void drawCar(Canvas canvas,float x,float y,int color,boolean player,float scale){
-            canvas.save();canvas.translate(x,y);canvas.scale(scale,scale);
-            paint.setColor(0x99020914);canvas.drawOval(new RectF(-43,10,43,38),paint);
-            paint.setColor(0xFF07121D);canvas.drawRoundRect(new RectF(-37,-24,-27,24),5,5,paint);canvas.drawRoundRect(new RectF(27,-24,37,24),5,5,paint);
-            paint.setShader(new LinearGradient(-30,-32,30,34,new int[]{player?0xFF9CF4FF:Color.WHITE,color,player?0xFF047EAF:0xFF172D48},null,Shader.TileMode.CLAMP));
-            Path body=new Path();body.moveTo(-25,-35);body.lineTo(22,-35);body.lineTo(33,-18);body.lineTo(30,31);body.lineTo(-30,31);body.lineTo(-33,-18);body.close();canvas.drawPath(body,paint);paint.setShader(null);
-            paint.setColor(0xFF0C2338);canvas.drawRoundRect(new RectF(-20,-31,20,-4),8,8,paint);
-            paint.setColor(0xFFA6E7F5);canvas.drawRect(-22,17,-10,22,paint);canvas.drawRect(10,17,22,22,paint);
-            paint.setColor(0xFFFFD678);canvas.drawRect(-21,-33,-12,-28,paint);canvas.drawRect(12,-33,21,-28,paint);
-            if(player){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xFFA7F8FF);canvas.drawRoundRect(new RectF(-29,-37,29,34),8,8,paint);paint.setStyle(Paint.Style.FILL);}
+            canvas.save();
+            canvas.translate(x,y);
+            canvas.scale(scale,scale);
+
+            // Ground contact, tyres and diffuse underglow.
+            paint.setShader(new RadialGradient(0,13,55,
+                    new int[]{player?0x8860E8FF:0x665CAFCB,0x33000815,0x00000815},
+                    new float[]{0f,.55f,1f},Shader.TileMode.CLAMP));
+            canvas.drawOval(new RectF(-48,-40,48,47),paint);paint.setShader(null);
+            paint.setColor(0xAA020A12);canvas.drawOval(new RectF(-41,17,41,48),paint);
+
+            // Four wide low-profile tyres with metal hub details.
+            for(int side:new int[]{-1,1})for(int axle:new int[]{-1,1}){
+                float tx=side*32,ty=axle*17;
+                paint.setColor(0xFF050A10);canvas.drawRoundRect(new RectF(tx-7,ty-11,tx+7,ty+11),4,4,paint);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(0xFF697B88);
+                canvas.drawRoundRect(new RectF(tx-5.2f,ty-8.5f,tx+5.2f,ty+8.5f),3,3,paint);
+                paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFB9CBD1);canvas.drawCircle(tx,ty,3.4f,paint);
+                paint.setColor(0xFF44535D);canvas.drawCircle(tx,ty,1.35f,paint);
+            }
+
+            // Sculpted aerodynamic body shell with a pronounced nose and rear deck.
+            Path shell=new Path();
+            shell.moveTo(-17,-50);shell.quadTo(0,-57,17,-50);
+            shell.lineTo(29,-34);shell.quadTo(36,-19,34,4);
+            shell.lineTo(29,37);shell.quadTo(0,45,-29,37);
+            shell.lineTo(-34,4);shell.quadTo(-36,-19,-29,-34);shell.close();
+            paint.setShader(new LinearGradient(-30,-48,31,40,
+                    new int[]{player?0xFFE1FCFF:Color.WHITE,color,
+                            player?0xFF047EAF:0xFF21364A,0xFF07121F},
+                    new float[]{0f,.22f,.72f,1f},Shader.TileMode.CLAMP));
+            canvas.drawPath(shell,paint);paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);
+            paint.setColor(player?0xCCB8F7FF:0x99FFFFFF);canvas.drawPath(shell,paint);paint.setStyle(Paint.Style.FILL);
+
+            // Shoulder/fender contour, bonnet highlights and central racing stripe.
+            paint.setColor(0x3AFFFFFF);paint.setStrokeWidth(2.4f);paint.setStyle(Paint.Style.STROKE);
+            canvas.drawLine(-25,-29,-28,14,paint);canvas.drawLine(25,-29,28,14,paint);paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(-18,-42,18,-5,
+                    new int[]{0xAAFFFFFF,0x44FFFFFF,0x00FFFFFF},null,Shader.TileMode.CLAMP));
+            Path bonnet=new Path();bonnet.moveTo(-18,-43);bonnet.quadTo(0,-49,18,-43);
+            bonnet.lineTo(21,-12);bonnet.quadTo(0,-4,-21,-12);bonnet.close();canvas.drawPath(bonnet,paint);paint.setShader(null);
+
+            // Panoramic blue-tinted glass, divided windscreen and a rear window.
+            paint.setShader(new LinearGradient(-22,-31,20,23,
+                    new int[]{0xFFE2F7FF,0xFF5D99B2,0xFF122D44,0xFF081625},
+                    new float[]{0f,.25f,.68f,1f},Shader.TileMode.CLAMP));
+            Path windscreen=new Path();windscreen.moveTo(-20,-31);windscreen.quadTo(0,-39,20,-31);
+            windscreen.lineTo(18,-7);windscreen.quadTo(0,-2,-18,-7);windscreen.close();canvas.drawPath(windscreen,paint);
+            Path rearGlass=new Path();rearGlass.moveTo(-17,12);rearGlass.quadTo(0,5,17,12);
+            rearGlass.lineTo(14,27);rearGlass.quadTo(0,31,-14,27);rearGlass.close();canvas.drawPath(rearGlass,paint);
+            paint.setShader(null);
+            paint.setColor(0xAAE8F7F5);paint.setStrokeWidth(1.2f);paint.setStyle(Paint.Style.STROKE);
+            canvas.drawLine(0,-32,0,-8,paint);canvas.drawLine(0,13,0,27,paint);paint.setStyle(Paint.Style.FILL);
+
+            // Front splitter, rear diffuser, side mirrors and LED lamps.
+            paint.setColor(0xFF0A1724);canvas.drawRoundRect(new RectF(-28,-48,28,-42),3,3,paint);
+            paint.setColor(0xFF192733);canvas.drawRoundRect(new RectF(-28,36,28,43),3,3,paint);
+            for(int side:new int[]{-1,1}){
+                paint.setColor(0xFFD9F6FF);canvas.drawRoundRect(new RectF(side*18-5,-46,side*18+5,-42),2,2,paint);
+                paint.setColor(0xFFFF5264);canvas.drawRoundRect(new RectF(side*18-5,34,side*18+5,39),2,2,paint);
+                paint.setColor(0xFF25394B);canvas.drawRoundRect(new RectF(side*29-3,-24,side*29+4,-12),2,2,paint);
+            }
+            if(player){
+                paint.setColor(0xFFFFD78B);paint.setTextSize(6.5f);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                paint.setTextAlign(Paint.Align.CENTER);canvas.drawText("PRIME GT",0,8,paint);paint.setTextAlign(Paint.Align.LEFT);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.6f);paint.setColor(0xAAE4FAFF);
+                canvas.drawRoundRect(new RectF(-33,-52,33,46),12,12,paint);paint.setStyle(Paint.Style.FILL);
+            }
             canvas.restore();
         }
+
         @Override public boolean onTouchEvent(MotionEvent event){
             if("snooker".equals(gameCode)){
                 if(event.getAction()==MotionEvent.ACTION_UP&&!moving&&!finished){

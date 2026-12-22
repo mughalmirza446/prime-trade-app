@@ -269,6 +269,22 @@ final class PrimeArcadeCanvas {
         canvas.drawRoundRect(inner, Math.max(1f, radius - density * 4f),
                 Math.max(1f, radius - density * 4f), paint);
         paint.setStyle(Paint.Style.FILL);
+        // A slow satin highlight sweeps across each shared game-board frame.
+        // Low-power devices keep the same static material without the extra pass.
+        if (currentTier >= PrimeGamePerformanceProfile.BALANCED) {
+            float sweep = (phase * .34f) % 1.35f;
+            float span = Math.max(26f, bounds.width() * .24f);
+            float start = bounds.left - span + (bounds.width() + span * 2f) * sweep;
+            canvas.save();
+            canvas.rotate(-11f, bounds.centerX(), bounds.centerY());
+            paint.setShader(new LinearGradient(start, bounds.top, start + span, bounds.top,
+                    new int[]{0x00FFFFFF,0x15FFFFFF,0x42FFFFFF,0x15FFFFFF,0x00FFFFFF},
+                    new float[]{0f,.30f,.50f,.70f,1f},Shader.TileMode.CLAMP));
+            canvas.drawRect(bounds.left-span,bounds.top-span,bounds.right+span,bounds.bottom+span,paint);
+            canvas.restore();
+            paint.setShader(null);
+        }
+        paint.setStyle(Paint.Style.FILL);
         canvas.restoreToCount(save);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);

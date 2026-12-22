@@ -26,8 +26,8 @@ android {
         targetSdk = 36
         // Updates open the verified official release page; Android retains final install confirmation.
         // Native Online Arena board layout heights are converted to px after dp-based sizing.
-        versionCode = 133
-        versionName = "1.13.29"
+        versionCode = 134
+        versionName = "1.13.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
