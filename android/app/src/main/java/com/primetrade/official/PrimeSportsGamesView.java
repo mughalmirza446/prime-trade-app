@@ -74,6 +74,15 @@ final class PrimeSportsGamesView extends LinearLayout {
         }
     };
     private SeekBar powerBar;
+    private TextView powerLabel, aimReadout;
+    private int selectedTargetBallIndex = -1;
+    private int selectedPocketIndex = -1;
+    private boolean assistedAim;
+    private float manualAimDistance;
+    private AimSolution aimSolution;
+    private static final float[][] SNOOKER_POCKETS = {
+            {54f,58f},{450f,58f},{846f,58f},{54f,442f},{450f,442f},{846f,442f}
+    };
     private int level, unlocked, best, score;
     private boolean finished, paused, moving;
     private boolean destroyed;
@@ -162,6 +171,18 @@ final class PrimeSportsGamesView extends LinearLayout {
         LinearLayout.LayoutParams boardLp = new LinearLayout.LayoutParams(-1, arenaHeightPx);
         boardLp.topMargin = dp(9);
         addView(arena, boardLp);
+
+        aimReadout = PrimeGameUi.text(context,
+                "MANUAL AIM · Tap a coloured ball, then tap a pocket for precision guidance.",
+                9, 0xFF17445E, true);
+        aimReadout.setGravity(android.view.Gravity.CENTER);
+        aimReadout.setPadding(dp(10), dp(9), dp(10), dp(9));
+        aimReadout.setBackground(PrimeGameUi.gradient(context,
+                0xFFE7F5F2, 0xFFDDEEF1, 0xFFB7D5D9, 11));
+        LinearLayout.LayoutParams aimReadoutLp = new LinearLayout.LayoutParams(-1, -2);
+        aimReadoutLp.topMargin = dp(5);
+        addView(aimReadout, aimReadoutLp);
+        if (!"snooker".equals(gameCode)) aimReadout.setVisibility(GONE);
 
         message = PrimeGameUi.text(context, "", 10, 0xFF31556D, true);
         message.setGravity(android.view.Gravity.CENTER);
@@ -563,7 +584,7 @@ final class PrimeSportsGamesView extends LinearLayout {
 
     private void buildControls() {
         if ("snooker".equals(gameCode)) {
-            TextView powerLabel = PrimeGameUi.text(getContext(), "CUE POWER  ·  " + Math.round(power * 100) + "%", 8, 0xFF254E68, true);
+            powerLabel = PrimeGameUi.text(getContext(), "CUE POWER  ·  " + Math.round(power * 100) + "%", 8, 0xFF254E68, true);
             addView(powerLabel, new LinearLayout.LayoutParams(-1, -2));
             powerBar = new SeekBar(getContext());
             powerBar.setMax(100);
@@ -573,14 +594,16 @@ final class PrimeSportsGamesView extends LinearLayout {
                 @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                     power = clamp(progress / 100f, .25f, 1f);
                     powerLabel.setText("CUE POWER  ·  " + Math.round(power * 100) + "%");
+                    updateAimReadout();
                     arena.invalidate();
                 }
                 @Override public void onStartTrackingTouch(SeekBar seekBar) {}
                 @Override public void onStopTrackingTouch(SeekBar seekBar) {}
             });
             addView(powerBar, new LinearLayout.LayoutParams(-1, dp(38)));
-            addButtonRow(new String[]{"AIM  ←", "STRIKE  ↗", "AIM  →", "RESET RACK"}, new Runnable[]{
-                    () -> rotateAim(-.09f), this::strikeSnooker, () -> rotateAim(.09f), () -> resetGame(false)
+            addButtonRow(new String[]{"AIM −1°", "STRIKE", "AIM +1°", "RESET RACK"}, new Runnable[]{
+                    () -> rotateAim((float)-Math.toRadians(1d)), this::strikeSnooker,
+                    () -> rotateAim((float)Math.toRadians(1d)), () -> resetGame(false)
             });
         } else {
             addButtonRow(new String[]{"◀ LEFT", "⚡ BOOST", "RIGHT ▶", "Ⅱ PAUSE"}, new Runnable[]{
@@ -620,6 +643,13 @@ final class PrimeSportsGamesView extends LinearLayout {
         primaryAction.setVisibility(GONE);
         if ("snooker".equals(gameCode)) {
             potted = 0; shots = 0; fouls = 0;
+            selectedTargetBallIndex = -1;
+            selectedPocketIndex = -1;
+            assistedAim = false;
+            manualAimDistance = 0f;
+            aimSolution = null;
+            power = .68f;
+            if (powerBar != null) powerBar.setProgress(68);
             balls.clear();
             cueX = 210f; cueY = 250f;
             balls.add(new Ball(cueX, cueY, 11f, 0, 0xFFF9F5E8, true));
@@ -634,7 +664,7 @@ final class PrimeSportsGamesView extends LinearLayout {
                 }
             }
             aimAngle = 0f;
-            setMessage("Tap the table to aim · Set cue power · Strike to pot every ball.");
+            setMessage("Precision pot assist: tap a coloured ball, then tap a pocket. Adjust power and strike.");
         } else {
             lane=1;distance=0f;coins=0;lives=3;boost=100f;roadOffset=0f;
             spawnTimer=0f;hitCooldown=0f;roadObjects.clear();
@@ -643,6 +673,7 @@ final class PrimeSportsGamesView extends LinearLayout {
             handler.post(frame);
         }
         updateHud();
+        updateAimReadout();
         arena.invalidate();
     }
 
@@ -661,7 +692,211 @@ final class PrimeSportsGamesView extends LinearLayout {
     private void rotateAim(float by) {
         if (moving || finished) return;
         aimAngle += by;
+        assistedAim = false;
+        aimSolution = null;
+        selectedTargetBallIndex = -1;
+        selectedPocketIndex = -1;
+        updateAimReadout();
         arena.invalidate();
+    }
+
+    private static AimSolution calculateAimGeometry(float cueX, float cueY,
+                                                     float targetX, float targetY,
+                                                     float pocketX, float pocketY,
+                                                     float ballRadius) {
+        float objectDx = pocketX - targetX;
+        float objectDy = pocketY - targetY;
+        float objectDistance = (float)Math.hypot(objectDx, objectDy);
+        if (objectDistance < 1f || ballRadius <= 0f) return null;
+
+        float ux = objectDx / objectDistance;
+        float uy = objectDy / objectDistance;
+        float ghostX = targetX - ux * (ballRadius * 2f);
+        float ghostY = targetY - uy * (ballRadius * 2f);
+        float cueDx = ghostX - cueX;
+        float cueDy = ghostY - cueY;
+        float cueDistance = (float)Math.hypot(cueDx, cueDy);
+        if (cueDistance < 1f) return null;
+
+        float cueUx = cueDx / cueDistance;
+        float cueUy = cueDy / cueDistance;
+        float alignment = clamp(cueUx * ux + cueUy * uy, -1f, 1f);
+        float cutAngle = (float)Math.toDegrees(Math.acos(alignment));
+        float angle = (float)Math.atan2(cueDy, cueDx);
+        float recommendedPower = clamp(.27f + (cueDistance + objectDistance) / 2600f,
+                .30f, .72f);
+        return new AimSolution(angle, ghostX, ghostY, cueDistance, objectDistance,
+                cutAngle, recommendedPower, alignment > .03f, true, true);
+    }
+
+    private static final class AimSolution {
+        final float angle, ghostX, ghostY, cueDistance, objectDistance;
+        final float cutAngleDegrees, recommendedPower;
+        final boolean approachForward, cuePathClear, objectPathClear;
+
+        AimSolution(float angle, float ghostX, float ghostY, float cueDistance,
+                    float objectDistance, float cutAngleDegrees, float recommendedPower,
+                    boolean approachForward, boolean cuePathClear, boolean objectPathClear) {
+            this.angle = angle;
+            this.ghostX = ghostX;
+            this.ghostY = ghostY;
+            this.cueDistance = cueDistance;
+            this.objectDistance = objectDistance;
+            this.cutAngleDegrees = cutAngleDegrees;
+            this.recommendedPower = recommendedPower;
+            this.approachForward = approachForward;
+            this.cuePathClear = cuePathClear;
+            this.objectPathClear = objectPathClear;
+        }
+    }
+
+    private boolean isSegmentClear(float startX, float startY, float endX, float endY,
+                                   int ignoreFirst, int ignoreSecond) {
+        float dx = endX - startX;
+        float dy = endY - startY;
+        float lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared < 1f) return true;
+        for (int i = 0; i < balls.size(); i++) {
+            if (i == ignoreFirst || i == ignoreSecond) continue;
+            Ball obstacle = balls.get(i);
+            if (obstacle.pocketed) continue;
+            float t = ((obstacle.x - startX) * dx + (obstacle.y - startY) * dy) / lengthSquared;
+            t = clamp(t, 0f, 1f);
+            float closestX = startX + t * dx;
+            float closestY = startY + t * dy;
+            float clearance = obstacle.r + 11f + 1.5f;
+            if (Math.hypot(obstacle.x - closestX, obstacle.y - closestY) < clearance) return false;
+        }
+        return true;
+    }
+
+    private int nearestPocketIndex(float x, float y) {
+        for (int i = 0; i < SNOOKER_POCKETS.length; i++) {
+            float[] pocket = SNOOKER_POCKETS[i];
+            if (Math.hypot(x - pocket[0], y - pocket[1]) <= 39f) return i;
+        }
+        return -1;
+    }
+
+    private int nearestObjectBallIndex(float x, float y) {
+        int bestIndex = -1;
+        float bestDistance = Float.MAX_VALUE;
+        for (int i = 1; i < balls.size(); i++) {
+            Ball ball = balls.get(i);
+            if (ball.pocketed) continue;
+            float d = (float)Math.hypot(x - ball.x, y - ball.y);
+            if (d <= ball.r + 17f && d < bestDistance) {
+                bestDistance = d;
+                bestIndex = i;
+            }
+        }
+        return bestIndex;
+    }
+
+    private int findBestTargetForPocket(int pocketIndex) {
+        if (pocketIndex < 0 || pocketIndex >= SNOOKER_POCKETS.length || balls.isEmpty()) return -1;
+        Ball cue = balls.get(0);
+        float[] pocket = SNOOKER_POCKETS[pocketIndex];
+        int bestIndex = -1;
+        float bestScore = Float.MAX_VALUE;
+        for (int i = 1; i < balls.size(); i++) {
+            Ball target = balls.get(i);
+            if (target.pocketed) continue;
+            AimSolution candidate = calculateAimGeometry(cue.x, cue.y, target.x, target.y,
+                    pocket[0], pocket[1], target.r);
+            if (candidate == null) continue;
+            boolean cueClear = isSegmentClear(cue.x, cue.y, candidate.ghostX, candidate.ghostY, 0, i);
+            boolean objectClear = isSegmentClear(target.x, target.y, pocket[0], pocket[1], 0, i);
+            float scoreValue = candidate.cueDistance + candidate.objectDistance * .9f
+                    + candidate.cutAngleDegrees * 3f
+                    + (!candidate.approachForward ? 2200f : 0f)
+                    + (!cueClear ? 900f : 0f) + (!objectClear ? 700f : 0f);
+            if (scoreValue < bestScore) {
+                bestScore = scoreValue;
+                bestIndex = i;
+            }
+        }
+        return bestIndex;
+    }
+
+    private void applyPocketAim(int ballIndex, int pocketIndex) {
+        if (balls.isEmpty() || ballIndex <= 0 || ballIndex >= balls.size()
+                || pocketIndex < 0 || pocketIndex >= SNOOKER_POCKETS.length) return;
+        Ball cue = balls.get(0);
+        Ball target = balls.get(ballIndex);
+        if (cue.pocketed || target.pocketed) return;
+        float[] pocket = SNOOKER_POCKETS[pocketIndex];
+        AimSolution geometry = calculateAimGeometry(cue.x, cue.y, target.x, target.y,
+                pocket[0], pocket[1], target.r);
+        if (geometry == null) {
+            setMessage("This ball and pocket do not form a valid aiming line. Choose another pocket.");
+            return;
+        }
+        boolean cueClear = isSegmentClear(cue.x, cue.y, geometry.ghostX, geometry.ghostY, 0, ballIndex);
+        boolean objectClear = isSegmentClear(target.x, target.y, pocket[0], pocket[1], 0, ballIndex);
+        aimSolution = new AimSolution(geometry.angle, geometry.ghostX, geometry.ghostY,
+                geometry.cueDistance, geometry.objectDistance, geometry.cutAngleDegrees,
+                geometry.recommendedPower, geometry.approachForward, cueClear, objectClear);
+        aimAngle = aimSolution.angle;
+        selectedTargetBallIndex = ballIndex;
+        selectedPocketIndex = pocketIndex;
+        assistedAim = true;
+        power = aimSolution.recommendedPower;
+        if (powerBar != null) powerBar.setProgress(Math.round(power * 100f));
+        updateAimReadout();
+        if (!aimSolution.approachForward) {
+            setMessage("HARD SHOT · The cue ball is approaching from the pocket side. Select a different ball or pocket.");
+        } else if (!cueClear) {
+            setMessage("BLOCKED CUE LINE · Another ball is between the cue ball and the calculated contact point.");
+        } else if (!objectClear) {
+            setMessage("BLOCKED POT LINE · Another ball is between the target ball and the selected pocket.");
+        } else {
+            setMessage("PRECISION AIM LOCKED · Ghost-ball contact point and pocket line calculated. Adjust power if needed, then strike.");
+        }
+        arena.invalidate();
+    }
+
+    private void updateAimReadout() {
+        if (aimReadout == null || !"snooker".equals(gameCode)) return;
+        if (assistedAim && aimSolution != null && selectedTargetBallIndex > 0) {
+            Ball target = balls.get(selectedTargetBallIndex);
+            String status = aimSolution.approachForward && aimSolution.cuePathClear
+                    && aimSolution.objectPathClear ? "CLEAR LINE" : "CHECK LINE";
+            String text = String.format(Locale.US,
+                    "TARGET %s → POCKET %d  ·  CUE %.0f units  ·  POT %.0f units\nCUT %.1f°  ·  AIM %.1f°  ·  POWER %d%%  ·  %s",
+                    ballColourName(target.color), selectedPocketIndex + 1,
+                    aimSolution.cueDistance, aimSolution.objectDistance,
+                    aimSolution.cutAngleDegrees, normalisedAimDegrees(aimAngle),
+                    Math.round(power * 100f), status);
+            aimReadout.setText(text);
+            if (powerLabel != null) powerLabel.setText("CUE POWER  ·  " + Math.round(power * 100f)
+                    + "%  ·  RECOMMENDED");
+        } else if (selectedTargetBallIndex > 0 && selectedTargetBallIndex < balls.size()) {
+            Ball target = balls.get(selectedTargetBallIndex);
+            aimReadout.setText("TARGET " + ballColourName(target.color)
+                    + " SELECTED  ·  Tap one of the six pockets to calculate the contact point.");
+            if (powerLabel != null) powerLabel.setText("CUE POWER  ·  " + Math.round(power * 100f) + "%");
+        } else {
+            aimReadout.setText(String.format(Locale.US,
+                    "MANUAL AIM %.1f°  ·  POWER %d%%  ·  Tap a coloured ball, then a pocket for exact pot guidance.",
+                    normalisedAimDegrees(aimAngle), Math.round(power * 100f)));
+            if (powerLabel != null) powerLabel.setText("CUE POWER  ·  " + Math.round(power * 100f) + "%");
+        }
+    }
+
+    private static float normalisedAimDegrees(float angle) {
+        float degrees = (float)Math.toDegrees(angle) % 360f;
+        return degrees < 0f ? degrees + 360f : degrees;
+    }
+
+    private static String ballColourName(int color) {
+        if (color == 0xFFCE374B) return "RED";
+        if (color == 0xFFF1C74B) return "YELLOW";
+        if (color == 0xFF399967) return "GREEN";
+        if (color == 0xFF68B7DF) return "BLUE";
+        if (color == 0xFFB679D1) return "PURPLE";
+        if (color == 0xFFE99D59) return "ORANGE";
+        return "BALL";
     }
 
     private void strikeSnooker() {
@@ -726,8 +961,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     }
 
     private boolean nearPocket(float x,float y,float radius) {
-        float[][] pocket={{54,58},{450,58},{846,58},{54,442},{450,442},{846,442}};
-        for(float[] p:pocket)if(Math.hypot(x-p[0],y-p[1])<radius)return true;
+        for(float[] p:SNOOKER_POCKETS)if(Math.hypot(x-p[0],y-p[1])<radius)return true;
         return false;
     }
 
@@ -865,12 +1099,12 @@ final class PrimeSportsGamesView extends LinearLayout {
             paint.setShader(new LinearGradient(0,42,0,458,0xFF13845F,0xFF03432F,Shader.TileMode.CLAMP));canvas.drawRoundRect(new RectF(38,42,862,458),15,15,paint);paint.setShader(null);
             paint.setColor(0xFFD6B780);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);canvas.drawRoundRect(new RectF(31,34,869,466),14,14,paint);paint.setStyle(Paint.Style.FILL);
             paint.setColor(0x75C7EBD0);paint.setStrokeWidth(2);paint.setStyle(Paint.Style.STROKE);canvas.drawLine(275,42,275,458,paint);canvas.drawArc(new RectF(219,194,331,306),90,180,false,paint);paint.setStyle(Paint.Style.FILL);
-            float[][] pockets={{54,58},{450,58},{846,58},{54,442},{450,442},{846,442}};
-            for(float[] pocket:pockets){paint.setShader(new RadialGradient(pocket[0]-4,pocket[1]-4,18,new int[]{0xFF02070B,0xFF050D12,0xFFB28A5D},null,Shader.TileMode.CLAMP));canvas.drawCircle(pocket[0],pocket[1],19,paint);paint.setShader(null);}
+            for(float[] pocket:SNOOKER_POCKETS){paint.setShader(new RadialGradient(pocket[0]-4,pocket[1]-4,18,new int[]{0xFF02070B,0xFF050D12,0xFFB28A5D},null,Shader.TileMode.CLAMP));canvas.drawCircle(pocket[0],pocket[1],19,paint);paint.setShader(null);}
             for(Ball ball:balls)if(!ball.pocketed){paint.setShadowLayer(6,2,4,0xAA000000);paint.setShader(new RadialGradient(ball.x-ball.r*.36f,ball.y-ball.r*.4f,ball.r*1.3f,new int[]{Color.WHITE,ball.color,0xFF14202A},null,Shader.TileMode.CLAMP));canvas.drawCircle(ball.x,ball.y,ball.r,paint);paint.setShader(null);paint.clearShadowLayer();paint.setColor(0xBFFFFFFF);canvas.drawCircle(ball.x-ball.r*.35f,ball.y-ball.r*.35f,ball.r*.17f,paint);}
             if(!moving&&!finished&&!balls.isEmpty()){
-                Ball cue=balls.get(0);float dx=(float)Math.cos(aimAngle),dy=(float)Math.sin(aimAngle);
-                paint.setColor(0xE8F9EACD);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{7,8},0));canvas.drawLine(cue.x+dx*18,cue.y+dy*18,cue.x+dx*175,cue.y+dy*175,paint);paint.setPathEffect(null);paint.setStyle(Paint.Style.FILL);
+                Ball cue=balls.get(0);
+                drawSnookerAimGuide(canvas,cue);
+                float dx=(float)Math.cos(aimAngle),dy=(float)Math.sin(aimAngle);
                 paint.setColor(0xFFD6B27C);paint.setStrokeWidth(7);canvas.drawLine(cue.x-dx*64,cue.y-dy*64,cue.x-dx*29,cue.y-dy*29,paint);
                 paint.setColor(0xFFEDE1C5);paint.setStrokeWidth(2);canvas.drawLine(cue.x-dx*64,cue.y-dy*64,cue.x-dx*54,cue.y-dy*54,paint);
             }
@@ -878,6 +1112,99 @@ final class PrimeSportsGamesView extends LinearLayout {
             paint.setColor(0xFFD4F5E6);canvas.drawText("FRAME "+level+" / 10  ·  POTTED "+potted,690,23,paint);
             canvas.restore();
         }
+        private void drawSnookerAimGuide(Canvas canvas, Ball cue) {
+            float dx = (float)Math.cos(aimAngle);
+            float dy = (float)Math.sin(aimAngle);
+            int guideColor = 0xFF65F0C1;
+            if (assistedAim && aimSolution != null && selectedTargetBallIndex > 0
+                    && selectedTargetBallIndex < balls.size()) {
+                Ball target = balls.get(selectedTargetBallIndex);
+                boolean clear = aimSolution.approachForward && aimSolution.cuePathClear
+                        && aimSolution.objectPathClear;
+                guideColor = clear ? 0xFF62F0B8 : 0xFFFF6D72;
+
+                paint.setColor(guideColor);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.5f);
+                paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{9,6},0));
+                canvas.drawLine(cue.x + dx * 14f, cue.y + dy * 14f,
+                        aimSolution.ghostX, aimSolution.ghostY, paint);
+                paint.setColor(aimSolution.objectPathClear ? 0xFF72F0B6 : 0xFFFF7777);
+                canvas.drawLine(target.x, target.y,
+                        SNOOKER_POCKETS[selectedPocketIndex][0],
+                        SNOOKER_POCKETS[selectedPocketIndex][1], paint);
+                paint.setPathEffect(null);
+                paint.setStyle(Paint.Style.FILL);
+
+                paint.setColor(0xAAE7FFF5);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.5f);
+                canvas.drawCircle(aimSolution.ghostX, aimSolution.ghostY, target.r + 1.5f, paint);
+                paint.setColor(guideColor);
+                paint.setStrokeWidth(3f);
+                canvas.drawCircle(target.x, target.y, target.r + 6f, paint);
+                paint.setColor(0xFFFFE2A5);
+                paint.setStrokeWidth(3f);
+                canvas.drawCircle(SNOOKER_POCKETS[selectedPocketIndex][0],
+                        SNOOKER_POCKETS[selectedPocketIndex][1], 25f, paint);
+                paint.setStyle(Paint.Style.FILL);
+
+                paint.setColor(0xFFF5F8F4);
+                paint.setTextSize(11f);
+                paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                canvas.drawText("GHOST", aimSolution.ghostX + 10f, aimSolution.ghostY - 10f, paint);
+                canvas.drawText("POCKET " + (selectedPocketIndex + 1),
+                        SNOOKER_POCKETS[selectedPocketIndex][0] + 16f,
+                        SNOOKER_POCKETS[selectedPocketIndex][1] + 12f, paint);
+            } else {
+                float distance = rayDistanceToFirstContact(cue, dx, dy);
+                paint.setColor(0xE8F9EACD);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2f);
+                paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{7,7},0));
+                canvas.drawLine(cue.x + dx * 15f, cue.y + dy * 15f,
+                        cue.x + dx * distance, cue.y + dy * distance, paint);
+                paint.setPathEffect(null);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFFFFE0A2);
+                canvas.drawCircle(cue.x + dx * distance, cue.y + dy * distance, 4f, paint);
+                if (selectedTargetBallIndex > 0 && selectedTargetBallIndex < balls.size()) {
+                    Ball target = balls.get(selectedTargetBallIndex);
+                    paint.setColor(0xFFFFE0A2);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(3f);
+                    canvas.drawCircle(target.x, target.y, target.r + 6f, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+            }
+        }
+
+        private float rayDistanceToFirstContact(Ball cue, float dx, float dy) {
+            float limit = Float.MAX_VALUE;
+            float minX = 54f + cue.r, maxX = 846f - cue.r;
+            float minY = 58f + cue.r, maxY = 442f - cue.r;
+            if (dx > .0001f) limit = Math.min(limit, (maxX - cue.x) / dx);
+            else if (dx < -.0001f) limit = Math.min(limit, (minX - cue.x) / dx);
+            if (dy > .0001f) limit = Math.min(limit, (maxY - cue.y) / dy);
+            else if (dy < -.0001f) limit = Math.min(limit, (minY - cue.y) / dy);
+
+            for (int i = 1; i < balls.size(); i++) {
+                Ball other = balls.get(i);
+                if (other.pocketed) continue;
+                float rx = other.x - cue.x, ry = other.y - cue.y;
+                float projection = rx * dx + ry * dy;
+                if (projection <= 0f) continue;
+                float perpendicularSquared = rx * rx + ry * ry - projection * projection;
+                float radius = cue.r + other.r;
+                if (perpendicularSquared >= radius * radius) continue;
+                float entry = projection - (float)Math.sqrt(Math.max(0f,
+                        radius * radius - perpendicularSquared));
+                if (entry > 0f) limit = Math.min(limit, entry);
+            }
+            if (!Float.isFinite(limit) || limit < 0f) return 175f;
+            return clamp(limit, 24f, 790f);
+        }
+
         private void drawRacing(Canvas canvas){
             float sx=getWidth()/900f,sy=getHeight()/520f;
             canvas.save();canvas.scale(sx,sy);
@@ -911,13 +1238,47 @@ final class PrimeSportsGamesView extends LinearLayout {
         @Override public boolean onTouchEvent(MotionEvent event){
             if("snooker".equals(gameCode)){
                 if(event.getAction()==MotionEvent.ACTION_UP&&!moving&&!finished){
-                    float x=event.getX()*900f/Math.max(1,getWidth()),y=event.getY()*500f/Math.max(1,getHeight());
+                    float x=event.getX()*900f/Math.max(1,getWidth());
+                    float y=event.getY()*500f/Math.max(1,getHeight());
                     Ball cue=balls.isEmpty()?null:balls.get(0);
                     if(cue==null||cue.pocketed)return true;
+
+                    int pocketIndex=nearestPocketIndex(x,y);
+                    if(pocketIndex>=0){
+                        int targetIndex=selectedTargetBallIndex>0
+                                ? selectedTargetBallIndex : findBestTargetForPocket(pocketIndex);
+                        if(targetIndex>0){
+                            applyPocketAim(targetIndex,pocketIndex);
+                        }else{
+                            setMessage("No available target ball. Reset the rack or choose another pocket.");
+                        }
+                        invalidate();
+                        return true;
+                    }
+
+                    int targetIndex=nearestObjectBallIndex(x,y);
+                    if(targetIndex>0){
+                        selectedTargetBallIndex=targetIndex;
+                        selectedPocketIndex=-1;
+                        assistedAim=false;
+                        aimSolution=null;
+                        updateAimReadout();
+                        setMessage("TARGET "+ballColourName(balls.get(targetIndex).color)
+                                +" SELECTED · Now tap one of the six pockets.");
+                        invalidate();
+                        return true;
+                    }
+
+                    selectedTargetBallIndex=-1;
+                    selectedPocketIndex=-1;
+                    assistedAim=false;
+                    aimSolution=null;
                     aimAngle=(float)Math.atan2(y-cue.y,x-cue.x);
-                    power=clamp((float)Math.hypot(x-cue.x,y-cue.y)/400f,.25f,1f);
-                    if(powerBar!=null)powerBar.setProgress((int)(power*100));
-                    invalidate();return true;
+                    manualAimDistance=(float)Math.hypot(x-cue.x,y-cue.y);
+                    updateAimReadout();
+                    setMessage("Manual aim set · Tap a coloured ball and a pocket for calculated pot guidance.");
+                    invalidate();
+                    return true;
                 }
             }else{
                 if(event.getAction()==MotionEvent.ACTION_DOWN){downX=event.getX();downY=event.getY();return true;}
