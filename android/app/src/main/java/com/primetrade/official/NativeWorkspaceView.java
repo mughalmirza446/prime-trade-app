@@ -361,7 +361,7 @@ public class NativeWorkspaceView extends LinearLayout {
         this.posTaxEnabled=workspacePrefs.getBoolean("pos_tax_enabled",workspacePrefs.getBoolean("pus_tax_enabled",true));
         this.posTaxAmount=Math.max(0,workspacePrefs.getFloat("pos_tax_amount",workspacePrefs.getFloat("pus_tax_amount",1.0f)));
         setOrientation(VERTICAL);
-        setBackgroundColor(BG);
+        setBackground(PrimeTradeVisuals.createWorkspaceBackdrop(activity));
         setPadding(0,0,0,0);
 
         // Fixed native brand bar: no website chrome or visible WebView.
@@ -667,6 +667,7 @@ public class NativeWorkspaceView extends LinearLayout {
             }
             // Apply native depth feedback to authorised business controls as well as arcade cards.
             PrimeGameUi.applyArcadeDepth(body);
+            PrimeTradeVisuals.applyWorkspaceFinish(body, gameMode);
             animateWorkspaceTransition();
         } catch(RuntimeException error) {
             showRenderFailure(requestedSection,error);
