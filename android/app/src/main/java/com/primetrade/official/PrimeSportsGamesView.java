@@ -1077,7 +1077,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final class ArenaCanvas extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private float downX,downY;
-        ArenaCanvas(Context context){super(context);setLayerType(View.LAYER_TYPE_HARDWARE,null);paint.setDither(true);paint.setFilterBitmap(true);paint.setSubpixelText(true);}
+        ArenaCanvas(Context context){super(context);setLayerType("snooker".equals(gameCode)?View.LAYER_TYPE_HARDWARE:View.LAYER_TYPE_SOFTWARE,null);paint.setDither(true);paint.setFilterBitmap(true);paint.setSubpixelText(true);}
         @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
             int width=MeasureSpec.getSize(widthMeasureSpec);
             if(width<=0)width=dp(320);
