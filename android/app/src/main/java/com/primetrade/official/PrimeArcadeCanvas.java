@@ -121,6 +121,25 @@ final class PrimeArcadeCanvas {
                 canvas.drawRect(0f, scanY - 18f, width, scanY + 18f, paint);
                 paint.setShader(null);
             }
+
+            // A broad, diagonal material reflection sweeps across the arcade floor.
+            // Restricted to HIGH/ULTRA/MAX tiers; reuses the existing animation clock.
+            if (currentTier >= PrimeGamePerformanceProfile.HIGH) {
+                float beamWidth = Math.max(width * .13f, 28f);
+                float beamX = (phase * 1.32f % 1f) * (width + beamWidth * 2f)
+                        - beamWidth * 1.5f;
+                int beamSave = canvas.save();
+                canvas.rotate(-13f, width * .5f, height * .5f);
+                paint.setShader(new LinearGradient(beamX - beamWidth, 0f,
+                        beamX + beamWidth, 0f,
+                        new int[]{0x00000000, alpha(Color.WHITE, 7),
+                                alpha(accent, 15), alpha(Color.WHITE, 6), 0x00000000},
+                        new float[]{0f, .32f, .5f, .68f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(beamX - beamWidth, -height, beamX + beamWidth,
+                        height * 2f, paint);
+                paint.setShader(null);
+                canvas.restoreToCount(beamSave);
+            }
             if (currentTier == PrimeGamePerformanceProfile.HIGH) {
                 paint.setShader(new RadialGradient(width * .5f, height * .48f,
                         Math.max(width, height) * .76f,
