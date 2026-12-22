@@ -110,7 +110,7 @@ final class PrimeSportsGamesView extends LinearLayout {
             } else if (!finished) updateRace();
             arena.invalidate();
             if (!pocketAnimations.isEmpty() || (!finished && (moving || "racing".equals(gameCode)))) {
-                handler.postDelayed(this, 16L);
+                handler.postDelayed(this, gameplayFrameIntervalMs());
             }
         }
     };
@@ -1085,6 +1085,13 @@ final class PrimeSportsGamesView extends LinearLayout {
         if(!moving && pocketAnimations.isEmpty()){
             setMessage("Balls settled · "+(isLegalEightBall()?"BLACK 8-BALL OPEN · Line up the final pot.":"Adjust your angle and strike again."));
         }
+    }
+
+    private long gameplayFrameIntervalMs() {
+        int tier=PrimeGamePerformanceProfile.tier(appContext);
+        if(tier<=PrimeGamePerformanceProfile.LOW)return 33L;
+        if(tier==PrimeGamePerformanceProfile.BALANCED)return 24L;
+        return 16L;
     }
 
     private boolean nearPocket(float x,float y,float radius) {
