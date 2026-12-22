@@ -700,7 +700,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         arena.invalidate();
     }
 
-    private static AimSolution calculateAimGeometry(float cueX, float cueY,
+    static AimSolution calculateAimGeometry(float cueX, float cueY,
                                                      float targetX, float targetY,
                                                      float pocketX, float pocketY,
                                                      float ballRadius) {
@@ -729,7 +729,7 @@ final class PrimeSportsGamesView extends LinearLayout {
                 cutAngle, recommendedPower, alignment > .03f, true, true);
     }
 
-    private static final class AimSolution {
+    static final class AimSolution {
         final float angle, ghostX, ghostY, cueDistance, objectDistance;
         final float cutAngleDegrees, recommendedPower;
         final boolean approachForward, cuePathClear, objectPathClear;
@@ -1077,7 +1077,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final class ArenaCanvas extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private float downX,downY;
-        ArenaCanvas(Context context){super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        ArenaCanvas(Context context){super(context);setLayerType(View.LAYER_TYPE_HARDWARE,null);paint.setDither(true);paint.setFilterBitmap(true);paint.setSubpixelText(true);}
         @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
             int width=MeasureSpec.getSize(widthMeasureSpec);
             if(width<=0)width=dp(320);
@@ -1091,92 +1091,356 @@ final class PrimeSportsGamesView extends LinearLayout {
             super.onDraw(canvas);
             if("snooker".equals(gameCode))drawSnooker(canvas);else drawRacing(canvas);
         }
-        private void drawSnooker(Canvas canvas){
-            float sx=getWidth()/900f,sy=getHeight()/500f;
-            canvas.save();canvas.scale(sx,sy);
-            paint.setShader(new LinearGradient(0,0,0,500,0xFF17344A,0xFF071521,Shader.TileMode.CLAMP));canvas.drawRect(0,0,900,500,paint);paint.setShader(null);
-            paint.setShader(new LinearGradient(0,0,0,500,0xFF95643B,0xFF4C2B1C,Shader.TileMode.CLAMP));canvas.drawRoundRect(new RectF(14,18,886,482),23,23,paint);paint.setShader(null);
-            paint.setShader(new LinearGradient(0,42,0,458,0xFF13845F,0xFF03432F,Shader.TileMode.CLAMP));canvas.drawRoundRect(new RectF(38,42,862,458),15,15,paint);paint.setShader(null);
-            paint.setColor(0xFFD6B780);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);canvas.drawRoundRect(new RectF(31,34,869,466),14,14,paint);paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x75C7EBD0);paint.setStrokeWidth(2);paint.setStyle(Paint.Style.STROKE);canvas.drawLine(275,42,275,458,paint);canvas.drawArc(new RectF(219,194,331,306),90,180,false,paint);paint.setStyle(Paint.Style.FILL);
-            for(float[] pocket:SNOOKER_POCKETS){paint.setShader(new RadialGradient(pocket[0]-4,pocket[1]-4,18,new int[]{0xFF02070B,0xFF050D12,0xFFB28A5D},null,Shader.TileMode.CLAMP));canvas.drawCircle(pocket[0],pocket[1],19,paint);paint.setShader(null);}
-            for(Ball ball:balls)if(!ball.pocketed){paint.setShadowLayer(6,2,4,0xAA000000);paint.setShader(new RadialGradient(ball.x-ball.r*.36f,ball.y-ball.r*.4f,ball.r*1.3f,new int[]{Color.WHITE,ball.color,0xFF14202A},null,Shader.TileMode.CLAMP));canvas.drawCircle(ball.x,ball.y,ball.r,paint);paint.setShader(null);paint.clearShadowLayer();paint.setColor(0xBFFFFFFF);canvas.drawCircle(ball.x-ball.r*.35f,ball.y-ball.r*.35f,ball.r*.17f,paint);}
-            if(!moving&&!finished&&!balls.isEmpty()){
-                Ball cue=balls.get(0);
-                drawSnookerAimGuide(canvas,cue);
-                float dx=(float)Math.cos(aimAngle),dy=(float)Math.sin(aimAngle);
-                paint.setColor(0xFFD6B27C);paint.setStrokeWidth(7);canvas.drawLine(cue.x-dx*64,cue.y-dy*64,cue.x-dx*29,cue.y-dy*29,paint);
-                paint.setColor(0xFFEDE1C5);paint.setStrokeWidth(2);canvas.drawLine(cue.x-dx*64,cue.y-dy*64,cue.x-dx*54,cue.y-dy*54,paint);
+        private void drawSnooker(Canvas canvas) {
+            float sx = getWidth() / 900f;
+            float sy = getHeight() / 500f;
+            canvas.save();
+            canvas.scale(sx, sy);
+
+            // Cinematic arena surround and a soft overhead pool-hall light.
+            paint.setShader(new LinearGradient(0, 0, 0, 500,
+                    new int[]{0xFF1B3B50, 0xFF0B1D2B, 0xFF06111C}, null,
+                    Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, 900, 500, paint);
+            paint.setShader(new RadialGradient(450, 230, 520,
+                    new int[]{0x3A8FD2C0, 0x1486B9AA, 0x00000000},
+                    new float[]{0f, .58f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, 900, 500, paint);
+            paint.setShader(null);
+
+            // Layered walnut cabinet, brass inlay and deep emerald cushions.
+            paint.setShader(new RadialGradient(450, 255, 480,
+                    new int[]{0xAA000000, 0x00000000}, null, Shader.TileMode.CLAMP));
+            canvas.drawOval(new RectF(5, 28, 895, 492), paint);
+            paint.setShader(null);
+            paint.setShader(new LinearGradient(0, 15, 0, 485,
+                    new int[]{0xFFC58A51, 0xFF744326, 0xFF321D15}, null,
+                    Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(12, 15, 888, 485), 28, 28, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.4f);
+            paint.setColor(0xFFEBCB91);
+            canvas.drawRoundRect(new RectF(18, 21, 882, 479), 24, 24, paint);
+            paint.setStrokeWidth(1f);
+            paint.setColor(0x88FFF0C5);
+            canvas.drawRoundRect(new RectF(24, 27, 876, 473), 20, 20, paint);
+            paint.setStyle(Paint.Style.FILL);
+
+            // Cushions and tournament-grade cloth.
+            paint.setShader(new LinearGradient(0, 31, 0, 469,
+                    new int[]{0xFF174C3D, 0xFF06291F, 0xFF0D3C2E}, null,
+                    Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(29, 31, 871, 469), 17, 17, paint);
+            paint.setShader(null);
+            paint.setShader(new LinearGradient(0, 42, 0, 458,
+                    new int[]{0xFF1B986D, 0xFF08714D, 0xFF03432F}, null,
+                    Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(38, 42, 862, 458), 13, 13, paint);
+            paint.setShader(null);
+
+            // Fine felt grain: low-contrast strokes add surface depth without busy noise.
+            paint.setColor(0x1458E5B4);
+            paint.setStrokeWidth(.75f);
+            for (int i = 0; i < 43; i++) {
+                float x = 47 + i * 19f;
+                canvas.drawLine(x, 50, x - 7, 450, paint);
             }
-            paint.setColor(0xE5081A26);canvas.drawRoundRect(new RectF(50,6,350,31),8,8,paint);paint.setColor(0xFFF2D49A);paint.setTextSize(14);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);canvas.drawText("PRIME TRADE  ·  SNOOKER",61,23,paint);
-            paint.setColor(0xFFD4F5E6);canvas.drawText("FRAME "+level+" / 10  ·  POTTED "+potted,690,23,paint);
+            paint.setColor(0x1059E4B0);
+            for (int i = 0; i < 17; i++) {
+                float y = 64 + i * 23f;
+                canvas.drawLine(47, y, 853, y + 2, paint);
+            }
+
+            // Inner table lip, baulk line, D and the traditional table spots.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.2f);
+            paint.setColor(0xB9DCE7CB);
+            canvas.drawRoundRect(new RectF(37, 41, 863, 459), 13, 13, paint);
+            paint.setStrokeWidth(1.65f);
+            paint.setColor(0x8FE7F0D8);
+            canvas.drawLine(275, 50, 275, 450, paint);
+            canvas.drawArc(new RectF(215, 190, 335, 310), 90, 180, false, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xD6E8E8D2);
+            canvas.drawCircle(450, 250, 3.4f, paint);
+            canvas.drawCircle(275, 250, 3.0f, paint);
+            canvas.drawCircle(275, 190, 2.3f, paint);
+            canvas.drawCircle(275, 310, 2.3f, paint);
+
+            // Brass rail sights, with matching top/bottom alignment.
+            paint.setColor(0xFFE7C58C);
+            for (int i = 0; i < 5; i++) {
+                float x = 155 + i * 147.5f;
+                canvas.drawCircle(x, 26.5f, 2.5f, paint);
+                canvas.drawCircle(x, 473.5f, 2.5f, paint);
+            }
+            for (int i = 0; i < 2; i++) {
+                float y = 154 + i * 192f;
+                canvas.drawCircle(25.5f, y, 2.5f, paint);
+                canvas.drawCircle(874.5f, y, 2.5f, paint);
+            }
+
+            for (float[] pocket : SNOOKER_POCKETS) {
+                drawSnookerPocket(canvas, pocket[0], pocket[1]);
+            }
+            for (Ball ball : balls) {
+                if (!ball.pocketed) drawSnookerBall(canvas, ball);
+            }
+
+            if (!moving && !finished && !balls.isEmpty()) {
+                Ball cue = balls.get(0);
+                drawSnookerAimGuide(canvas, cue);
+                drawSnookerCue(canvas, cue);
+            }
+
+            // Readable premium HUD, kept within the table's upper rail.
+            paint.setColor(0xE9092030);
+            canvas.drawRoundRect(new RectF(49, 5, 353, 34), 9, 9, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.15f);
+            paint.setColor(0xA9E8C78C);
+            canvas.drawRoundRect(new RectF(49, 5, 353, 34), 9, 9, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFF2D49A);
+            paint.setTextSize(13.5f);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            canvas.drawText("PRIME TRADE  /  SNOOKER PRO", 62, 24, paint);
+
+            paint.setColor(0xE9092030);
+            canvas.drawRoundRect(new RectF(654, 5, 851, 34), 9, 9, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.05f);
+            paint.setColor(0x887FE3C2);
+            canvas.drawRoundRect(new RectF(654, 5, 851, 34), 9, 9, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFD4F5E6);
+            paint.setTextSize(12f);
+            canvas.drawText("FRAME " + level + "/10  ·  POTTED " + potted, 666, 24, paint);
             canvas.restore();
         }
+
+        private void drawSnookerPocket(Canvas canvas, float x, float y) {
+            paint.setShader(new RadialGradient(x - 5f, y - 6f, 27f,
+                    new int[]{0xFFFFDCA4, 0xFFC28C52, 0xFF5B321D},
+                    new float[]{0f, .68f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(x, y, 23.5f, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.7f);
+            paint.setColor(0xFFD7AD75);
+            canvas.drawCircle(x, y, 20.5f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(x - 3f, y - 4f, 20f,
+                    new int[]{0xFF000307, 0xFF02090C, 0xFF1A120E},
+                    new float[]{0f, .72f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(x, y, 18.2f, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(.9f);
+            paint.setColor(0x779B7956);
+            canvas.drawCircle(x, y, 16.5f, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        private void drawSnookerBall(Canvas canvas, Ball ball) {
+            float r = ball.r;
+            // Contact shadow is drawn as a soft oval so the board can stay GPU accelerated.
+            paint.setShader(new RadialGradient(ball.x, ball.y + r * .62f, r * 1.42f,
+                    new int[]{0x7900060A, 0x3D00060A, 0x0000060A},
+                    new float[]{0f, .58f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawOval(new RectF(ball.x - r * 1.28f, ball.y + r * .28f,
+                    ball.x + r * 1.28f, ball.y + r * 1.18f), paint);
+            paint.setShader(null);
+
+            int highlight = blendBallColor(ball.color, Color.WHITE, .68f);
+            int shade = darkenBallColor(ball.color, .34f);
+            paint.setShader(new RadialGradient(ball.x - r * .40f, ball.y - r * .46f,
+                    r * 1.62f,
+                    new int[]{0xFFFFFEF5, highlight, ball.color, shade},
+                    new float[]{0f, .22f, .62f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(ball.x, ball.y, r, paint);
+            paint.setShader(null);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(.75f);
+            paint.setColor(0xAFFFFFFF);
+            canvas.drawCircle(ball.x, ball.y, r - .35f, paint);
+            paint.setStyle(Paint.Style.FILL);
+
+            // Two small specular reflections make each solid-colour ball read as polished resin.
+            paint.setColor(0xDFFFFFFF);
+            canvas.drawCircle(ball.x - r * .34f, ball.y - r * .39f, r * .17f, paint);
+            paint.setColor(0x8EFFFFFF);
+            canvas.drawOval(new RectF(ball.x - r * .48f, ball.y - r * .66f,
+                    ball.x + r * .03f, ball.y - r * .52f), paint);
+            paint.setColor(0x26FFFFFF);
+            canvas.drawCircle(ball.x + r * .42f, ball.y + r * .34f, r * .12f, paint);
+        }
+
+        private int blendBallColor(int base, int overlay, float amount) {
+            float keep = 1f - amount;
+            return Color.rgb(
+                    Math.round(Color.red(base) * keep + Color.red(overlay) * amount),
+                    Math.round(Color.green(base) * keep + Color.green(overlay) * amount),
+                    Math.round(Color.blue(base) * keep + Color.blue(overlay) * amount));
+        }
+
+        private int darkenBallColor(int color, float factor) {
+            return Color.rgb(Math.round(Color.red(color) * factor),
+                    Math.round(Color.green(color) * factor),
+                    Math.round(Color.blue(color) * factor));
+        }
+
+        private void drawSnookerCue(Canvas canvas, Ball cue) {
+            float dx = (float) Math.cos(aimAngle);
+            float dy = (float) Math.sin(aimAngle);
+            float nx = -dy;
+            float ny = dx;
+            float backX = cue.x - dx * 158f;
+            float backY = cue.y - dy * 158f;
+            float tipX = cue.x - dx * 17f;
+            float tipY = cue.y - dy * 17f;
+
+            Path shaft = new Path();
+            shaft.moveTo(backX + nx * 4.7f, backY + ny * 4.7f);
+            shaft.lineTo(tipX + nx * 1.55f, tipY + ny * 1.55f);
+            shaft.lineTo(tipX - nx * 1.55f, tipY - ny * 1.55f);
+            shaft.lineTo(backX - nx * 4.7f, backY - ny * 4.7f);
+            shaft.close();
+            paint.setShader(new LinearGradient(backX, backY, tipX, tipY,
+                    new int[]{0xFF3D2114, 0xFFB9854C, 0xFFE6D0A4, 0xFF9D693C},
+                    new float[]{0f, .36f, .7f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawPath(shaft, paint);
+            paint.setShader(null);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(1f);
+            paint.setColor(0xAFFFF4D8);
+            canvas.drawLine(backX + nx * 2f, backY + ny * 2f,
+                    tipX + nx * .6f, tipY + ny * .6f, paint);
+            paint.setStrokeWidth(5.5f);
+            paint.setColor(0xFF442A1C);
+            canvas.drawLine(backX, backY, backX - dx * 9f, backY - dy * 9f, paint);
+            paint.setStrokeWidth(2.2f);
+            paint.setColor(0xFFC8A36B);
+            canvas.drawLine(cue.x - dx * 23f, cue.y - dy * 23f,
+                    cue.x - dx * 17f, cue.y - dy * 17f, paint);
+            paint.setStrokeCap(Paint.Cap.BUTT);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
         private void drawSnookerAimGuide(Canvas canvas, Ball cue) {
-            float dx = (float)Math.cos(aimAngle);
-            float dy = (float)Math.sin(aimAngle);
+            float dx = (float) Math.cos(aimAngle);
+            float dy = (float) Math.sin(aimAngle);
             int guideColor = 0xFF65F0C1;
+            paint.setStrokeCap(Paint.Cap.ROUND);
+
             if (assistedAim && aimSolution != null && selectedTargetBallIndex > 0
-                    && selectedTargetBallIndex < balls.size()) {
+                    && selectedTargetBallIndex < balls.size()
+                    && selectedPocketIndex >= 0 && selectedPocketIndex < SNOOKER_POCKETS.length) {
                 Ball target = balls.get(selectedTargetBallIndex);
                 boolean clear = aimSolution.approachForward && aimSolution.cuePathClear
                         && aimSolution.objectPathClear;
                 guideColor = clear ? 0xFF62F0B8 : 0xFFFF6D72;
+                float pocketX = SNOOKER_POCKETS[selectedPocketIndex][0];
+                float pocketY = SNOOKER_POCKETS[selectedPocketIndex][1];
 
+                // Soft luminous underlay plus a crisp dashed centre line for both shot segments.
+                paint.setColor(clear ? 0x405FFFC5 : 0x40FF6068);
+                paint.setStrokeWidth(8f);
+                canvas.drawLine(cue.x + dx * 14f, cue.y + dy * 14f,
+                        aimSolution.ghostX, aimSolution.ghostY, paint);
                 paint.setColor(guideColor);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(2.5f);
-                paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{9,6},0));
+                paint.setStrokeWidth(2.4f);
+                paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{8f, 5f}, 0));
                 canvas.drawLine(cue.x + dx * 14f, cue.y + dy * 14f,
                         aimSolution.ghostX, aimSolution.ghostY, paint);
                 paint.setColor(aimSolution.objectPathClear ? 0xFF72F0B6 : 0xFFFF7777);
-                canvas.drawLine(target.x, target.y,
-                        SNOOKER_POCKETS[selectedPocketIndex][0],
-                        SNOOKER_POCKETS[selectedPocketIndex][1], paint);
+                paint.setStrokeWidth(2.6f);
+                canvas.drawLine(target.x, target.y, pocketX, pocketY, paint);
                 paint.setPathEffect(null);
                 paint.setStyle(Paint.Style.FILL);
 
-                paint.setColor(0xAAE7FFF5);
+                // Ghost-ball contact circle, crosshair and target/pocket focus rings.
+                paint.setColor(0x2CEBFFF6);
+                canvas.drawCircle(aimSolution.ghostX, aimSolution.ghostY, target.r + 5f, paint);
+                paint.setColor(0xFFE9FFF8);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(2.5f);
-                canvas.drawCircle(aimSolution.ghostX, aimSolution.ghostY, target.r + 1.5f, paint);
+                paint.setStrokeWidth(2.2f);
+                canvas.drawCircle(aimSolution.ghostX, aimSolution.ghostY, target.r + 1.2f, paint);
+                canvas.drawLine(aimSolution.ghostX - 5f, aimSolution.ghostY,
+                        aimSolution.ghostX + 5f, aimSolution.ghostY, paint);
+                canvas.drawLine(aimSolution.ghostX, aimSolution.ghostY - 5f,
+                        aimSolution.ghostX, aimSolution.ghostY + 5f, paint);
                 paint.setColor(guideColor);
-                paint.setStrokeWidth(3f);
-                canvas.drawCircle(target.x, target.y, target.r + 6f, paint);
+                paint.setStrokeWidth(2.8f);
+                canvas.drawCircle(target.x, target.y, target.r + 6.2f, paint);
                 paint.setColor(0xFFFFE2A5);
                 paint.setStrokeWidth(3f);
-                canvas.drawCircle(SNOOKER_POCKETS[selectedPocketIndex][0],
-                        SNOOKER_POCKETS[selectedPocketIndex][1], 25f, paint);
+                canvas.drawCircle(pocketX, pocketY, 25f, paint);
                 paint.setStyle(Paint.Style.FILL);
 
+                float arrowAngle = (float) Math.atan2(pocketY - target.y, pocketX - target.x);
+                drawAimArrow(canvas, pocketX, pocketY, arrowAngle, 12f, 6f, 0xFFFFE2A5);
+
                 paint.setColor(0xFFF5F8F4);
-                paint.setTextSize(11f);
+                paint.setTextSize(10.5f);
                 paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                canvas.drawText("GHOST", aimSolution.ghostX + 10f, aimSolution.ghostY - 10f, paint);
-                canvas.drawText("POCKET " + (selectedPocketIndex + 1),
-                        SNOOKER_POCKETS[selectedPocketIndex][0] + 16f,
-                        SNOOKER_POCKETS[selectedPocketIndex][1] + 12f, paint);
+                canvas.drawText("GHOST CONTACT", aimSolution.ghostX + 13f,
+                        aimSolution.ghostY - 10f, paint);
+                canvas.drawText("POCKET " + (selectedPocketIndex + 1), pocketX + 15f,
+                        pocketY + 12f, paint);
             } else {
                 float distance = rayDistanceToFirstContact(cue, dx, dy);
+                float endX = cue.x + dx * distance;
+                float endY = cue.y + dy * distance;
+                paint.setColor(0x33F9EACD);
+                paint.setStrokeWidth(7f);
+                canvas.drawLine(cue.x + dx * 15f, cue.y + dy * 15f, endX, endY, paint);
                 paint.setColor(0xE8F9EACD);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(2f);
-                paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{7,7},0));
-                canvas.drawLine(cue.x + dx * 15f, cue.y + dy * 15f,
-                        cue.x + dx * distance, cue.y + dy * distance, paint);
+                paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{7f, 6f}, 0));
+                canvas.drawLine(cue.x + dx * 15f, cue.y + dy * 15f, endX, endY, paint);
                 paint.setPathEffect(null);
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xFFFFE0A2);
-                canvas.drawCircle(cue.x + dx * distance, cue.y + dy * distance, 4f, paint);
+                canvas.drawCircle(endX, endY, 4f, paint);
+                paint.setColor(0x88FFE0A2);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.7f);
+                canvas.drawCircle(endX, endY, 8f, paint);
+                paint.setStyle(Paint.Style.FILL);
                 if (selectedTargetBallIndex > 0 && selectedTargetBallIndex < balls.size()) {
                     Ball target = balls.get(selectedTargetBallIndex);
                     paint.setColor(0xFFFFE0A2);
                     paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(3f);
+                    paint.setStrokeWidth(2.8f);
                     canvas.drawCircle(target.x, target.y, target.r + 6f, paint);
                     paint.setStyle(Paint.Style.FILL);
                 }
             }
+            paint.setStrokeCap(Paint.Cap.BUTT);
+        }
+
+        private void drawAimArrow(Canvas canvas, float x, float y, float angle,
+                                  float length, float halfWidth, int color) {
+            float ux = (float) Math.cos(angle);
+            float uy = (float) Math.sin(angle);
+            float nx = -uy;
+            float ny = ux;
+            Path arrow = new Path();
+            arrow.moveTo(x, y);
+            arrow.lineTo(x - ux * length + nx * halfWidth,
+                    y - uy * length + ny * halfWidth);
+            arrow.lineTo(x - ux * length - nx * halfWidth,
+                    y - uy * length - ny * halfWidth);
+            arrow.close();
+            paint.setColor(color);
+            canvas.drawPath(arrow, paint);
         }
 
         private float rayDistanceToFirstContact(Ball cue, float dx, float dy) {
