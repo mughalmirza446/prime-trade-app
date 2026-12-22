@@ -85,6 +85,22 @@ public final class NativeWorkspaceNavigationSmokeTest {
                                 containsText(workspace, "This section could not be opened"));
                         assertFalse(section + " unexpectedly finished MainActivity",
                                 activity.isFinishing());
+                        if ("customers".equals(section)) {
+                            assertNotNull("Native Customers page must expose Customer Retention Radar",
+                                    findText(workspace, "CUSTOMER RETENTION RADAR"));
+                        }
+                        if ("products".equals(section)) {
+                            assertNotNull("Native Products page must expose Stock Aging & Dead-Stock Radar",
+                                    findText(workspace, "STOCK AGING & DEAD-STOCK RADAR"));
+                        }
+                        if ("customers".equals(section)) {
+                            assertNotNull("Native Customers page must expose Customer Retention Radar",
+                                    findText(workspace, "CUSTOMER RETENTION RADAR"));
+                        }
+                        if ("products".equals(section)) {
+                            assertNotNull("Native Products page must expose Stock Aging & Dead-Stock Radar",
+                                    findText(workspace, "STOCK AGING & DEAD-STOCK RADAR"));
+                        }
                     }
 
                     // Leave the real, attached workspace on its dashboard before closing.

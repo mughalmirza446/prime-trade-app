@@ -73,8 +73,9 @@ final class PrimeSportsGamesView extends LinearLayout {
             refreshChallengeMatch();
         }
     };
-    private SeekBar powerBar;
-    private TextView powerLabel, aimReadout;
+    private SeekBar powerBar, sideSpinBar, followSpinBar;
+    private TextView powerLabel, aimReadout, sideSpinLabel, followSpinLabel;
+    private float cueSideSpin = 0f, cueFollowSpin = 0f;
     private int selectedTargetBallIndex = -1;
     private int selectedPocketIndex = -1;
     private boolean assistedAim;
@@ -602,7 +603,53 @@ final class PrimeSportsGamesView extends LinearLayout {
                 @Override public void onStartTrackingTouch(SeekBar seekBar) {}
                 @Override public void onStopTrackingTouch(SeekBar seekBar) {}
             });
-            addView(powerBar, new LinearLayout.LayoutParams(-1, dp(38)));
+            addView(powerBar, new LinearLayout.LayoutParams(-1, dp(36)));
+
+            sideSpinLabel = PrimeGameUi.text(getContext(), "SIDE ENGLISH  ·  CENTRE", 8, 0xFF254E68, true);
+            LinearLayout.LayoutParams sideLabelLp = new LinearLayout.LayoutParams(-1, -2);
+            sideLabelLp.topMargin = dp(2);
+            addView(sideSpinLabel, sideLabelLp);
+            sideSpinBar = new SeekBar(getContext());
+            sideSpinBar.setMax(200);
+            sideSpinBar.setProgress(100);
+            sideSpinBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF2E9A8D));
+            sideSpinBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    cueSideSpin = (progress - 100) / 100f;
+                    int amount = Math.abs(Math.round(cueSideSpin * 100f));
+                    sideSpinLabel.setText(Math.abs(cueSideSpin) < .01f ? "SIDE ENGLISH  ·  CENTRE"
+                            : "SIDE ENGLISH  ·  " + (cueSideSpin < 0 ? "LEFT " : "RIGHT ") + amount + "%");
+                }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            });
+            addView(sideSpinBar, new LinearLayout.LayoutParams(-1, dp(34)));
+
+            followSpinLabel = PrimeGameUi.text(getContext(), "FOLLOW / DRAW  ·  CENTRE", 8, 0xFF254E68, true);
+            LinearLayout.LayoutParams followLabelLp = new LinearLayout.LayoutParams(-1, -2);
+            followLabelLp.topMargin = dp(1);
+            addView(followSpinLabel, followLabelLp);
+            followSpinBar = new SeekBar(getContext());
+            followSpinBar.setMax(200);
+            followSpinBar.setProgress(100);
+            followSpinBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFB58B4F));
+            followSpinBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    cueFollowSpin = (progress - 100) / 100f;
+                    int amount = Math.abs(Math.round(cueFollowSpin * 100f));
+                    followSpinLabel.setText(Math.abs(cueFollowSpin) < .01f ? "FOLLOW / DRAW  ·  CENTRE"
+                            : "FOLLOW / DRAW  ·  " + (cueFollowSpin > 0 ? "FOLLOW " : "DRAW ") + amount + "%");
+                }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            });
+            addView(followSpinBar, new LinearLayout.LayoutParams(-1, dp(34)));
+            TextView spinHint = PrimeGameUi.text(getContext(),
+                    "Side English adjusts the cushion response; Follow / Draw changes cue-ball carry after contact.",
+                    8, 0xFF607987, false);
+            spinHint.setGravity(android.view.Gravity.CENTER);
+            addView(spinHint, new LinearLayout.LayoutParams(-1, -2));
+
             addButtonRow(new String[]{"AIM −1°", "STRIKE", "AIM +1°", "RESET RACK"}, new Runnable[]{
                     () -> rotateAim((float)-Math.toRadians(1d)), this::strikeSnooker,
                     () -> rotateAim((float)Math.toRadians(1d)), () -> resetGame(false)
@@ -651,7 +698,11 @@ final class PrimeSportsGamesView extends LinearLayout {
             manualAimDistance = 0f;
             aimSolution = null;
             power = .68f;
+            cueSideSpin = 0f;
+            cueFollowSpin = 0f;
             if (powerBar != null) powerBar.setProgress(68);
+            if (sideSpinBar != null) sideSpinBar.setProgress(100);
+            if (followSpinBar != null) followSpinBar.setProgress(100);
             balls.clear();
             cueX = 210f; cueY = 250f;
             balls.add(new Ball(cueX, cueY, 11f, 0, 0xFFF9F5E8, true));
@@ -909,9 +960,13 @@ final class PrimeSportsGamesView extends LinearLayout {
         if (cue == null) return;
         cue.vx = (float)Math.cos(aimAngle) * (3.2f + power * 13.5f);
         cue.vy = (float)Math.sin(aimAngle) * (3.2f + power * 13.5f);
+        cue.spinSide = cueSideSpin;
+        cue.spinFollow = cueFollowSpin;
         shots++;
         moving = true;
-        setMessage("SHOT " + shots + " · Follow the cue ball and plan your next angle.");
+        setMessage("SHOT " + shots + " · " + (Math.abs(cueSideSpin) < .01f ? "CENTRE" : cueSideSpin < 0 ? "LEFT ENGLISH" : "RIGHT ENGLISH")
+                + " · " + (Math.abs(cueFollowSpin) < .01f ? "CENTRE HIT" : cueFollowSpin > 0 ? "FOLLOW" : "DRAW")
+                + " · Follow the cue ball and plan your next angle.");
         lastFrameAt = android.os.SystemClock.elapsedRealtime();
         handler.removeCallbacks(frame);
         handler.post(frame);
@@ -1050,7 +1105,7 @@ final class PrimeSportsGamesView extends LinearLayout {
     }
 
     static final class Ball {
-        float x,y,r,vx,vy,previousX,previousY;
+        float x,y,r,vx,vy,previousX,previousY,spinSide,spinFollow;
         int color;
         boolean cue,pocketed;
         Ball(float x,float y,float r,int unused,int color,boolean cue){

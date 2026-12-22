@@ -4063,8 +4063,405 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout r=(LinearLayout)root.getChildAt(row);
         r.getChildAt(col).setOnClickListener(v->click.run());
     }
+
+    /** Permission-scoped, live-only Customer Retention Radar. No messages or records are changed. */
+    private void addCustomerRetentionRadar() {
+        if (!allowed("customers") || !allowed("cash_memos") || remoteAction == null) return;
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(13), dp(13), dp(13), dp(12));
+        panel.setBackground(gradient(0xFF102F45, 0xFF145C59, 16, 0x88D6B477));
+        panel.setElevation(dp(4));
+
+        TextView kicker = new TextView(activity);
+        kicker.setText("PRIME TRADE  ·  RELATIONSHIP INTELLIGENCE");
+        kicker.setTextColor(0xFFFFD99A);
+        kicker.setTextSize(8);
+        kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        kicker.setLetterSpacing(.10f);
+        panel.addView(kicker);
+
+        TextView title = new TextView(activity);
+        title.setText("CUSTOMER RETENTION RADAR");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(16);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.topMargin = dp(4);
+        panel.addView(title, titleLp);
+
+        TextView subtitle = new TextView(activity);
+        subtitle.setText("Repeat buyers, customer recency and a value-ranked follow-up queue. Live, read-only and Owner-permission checked.");
+        subtitle.setTextColor(0xFFD6E8E4);
+        subtitle.setTextSize(9);
+        subtitle.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(-1, -2);
+        subtitleLp.topMargin = dp(4);
+        panel.addView(subtitle, subtitleLp);
+
+        TextView status = new TextView(activity);
+        status.setTextColor(0xFFFFE5B5);
+        status.setTextSize(8);
+        status.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        status.setPadding(dp(8), dp(7), dp(8), dp(7));
+        status.setBackground(PrimeGameUi.solid(activity, 0x22202F2D, 0x557FE0C7, 9));
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-1, -2);
+        statusLp.topMargin = dp(9);
+        panel.addView(status, statusLp);
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(VERTICAL);
+        LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(-1, -2);
+        contentLp.topMargin = dp(8);
+        panel.addView(content, contentLp);
+
+        Button refresh = smallButton("↻  REFRESH RETENTION RADAR");
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(-1, dp(40));
+        refreshLp.topMargin = dp(8);
+        panel.addView(refresh, refreshLp);
+        refresh.setOnClickListener(v -> loadCustomerRetentionRadar(panel, status, content, refresh));
+
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(-1, -2);
+        panelLp.bottomMargin = dp(12);
+        body.addView(panel, Math.min(1, body.getChildCount()), panelLp);
+        loadCustomerRetentionRadar(panel, status, content, refresh);
+    }
+
+    private void loadCustomerRetentionRadar(LinearLayout panel, TextView status,
+                                             LinearLayout content, Button refresh) {
+        if (!"customers".equals(section) || panel.getParent() == null) return;
+        if (!androidOnline()) {
+            status.setText("OFFLINE · Connect to load current customer segments. No sensitive customer snapshot is shown from cache.");
+            return;
+        }
+        if (remoteAction == null) {
+            status.setText("LIVE CUSTOMER INTELLIGENCE IS NOT AVAILABLE ON THIS CONNECTION.");
+            return;
+        }
+        refresh.setEnabled(false);
+        refresh.setText("ANALYZING APPROVED CUSTOMER DATA…");
+        status.setText("SECURE REQUEST · Server is checking Customers and Sales/Bills permissions.");
+        remoteAction.request("/api/customer-retention-intelligence", "GET", null,
+                (data, error) -> activity.runOnUiThread(() -> {
+                    if (!"customers".equals(section) || panel.getParent() == null) return;
+                    refresh.setEnabled(true);
+                    refresh.setText("↻  REFRESH RETENTION RADAR");
+                    content.removeAllViews();
+                    if (error != null && !error.trim().isEmpty()
+                            || data == null || !data.optBoolean("ok", false)) {
+                        String message = error == null || error.trim().isEmpty()
+                                ? data == null ? "Official returned no response."
+                                : data.optString("error", "Retention signals are unavailable.")
+                                : error;
+                        status.setText("ACCESS / LIVE DATA · " + message);
+                        addRadarLine(content, "No customer analytics loaded",
+                                "The server has not returned permission-approved retention data.", "PROTECTED");
+                        return;
+                    }
+                    JSONObject summary = data.optJSONObject("summary");
+                    if (summary == null) summary = new JSONObject();
+                    status.setText("LIVE · " + data.optString("scope", "approved branch")
+                            + " · " + data.optString("generated_at", ""));
+
+                    String repeatRate = summary.isNull("repeat_rate_90d_percent")
+                            ? "—" : number(summary.optDouble("repeat_rate_90d_percent")) + "%";
+                    int followCount = summary.optInt("at_risk_61_90d", 0)
+                            + summary.optInt("lapsed_over_90d", 0);
+                    addRadarMetricGrid(content, new String[][]{
+                            {"CUSTOMERS", String.valueOf(summary.optInt("customers", 0))},
+                            {"REPEAT BUYERS · 90D", String.valueOf(summary.optInt("repeat_buyers_90d", 0))},
+                            {"REPEAT RATE · 90D", repeatRate},
+                            {"FOLLOW-UP · 61D+", String.valueOf(followCount)},
+                            {"SALES · 90D", money(summary.optDouble("sales_90d", 0))},
+                            {"SALES · 365D", money(summary.optDouble("sales_365d", 0))}
+                    });
+
+                    cardTitleForRadar(content, "CUSTOMER RECENCY SEGMENTS");
+                    addRadarMetricGrid(content, new String[][]{
+                            {"ACTIVE · 0–30D", String.valueOf(summary.optInt("active_30d", 0))},
+                            {"COOLING · 31–60D", String.valueOf(summary.optInt("cooling_31_60d", 0))},
+                            {"AT RISK · 61–90D", String.valueOf(summary.optInt("at_risk_61_90d", 0))},
+                            {"LAPSED · 90D+", String.valueOf(summary.optInt("lapsed_over_90d", 0))},
+                            {"NEVER PURCHASED", String.valueOf(summary.optInt("never_purchased", 0))}
+                    });
+
+                    cardTitleForRadar(content, "VALUE-RANKED FOLLOW-UP QUEUE");
+                    JSONArray follow = data.optJSONArray("follow_up");
+                    int shown = 0;
+                    if (follow != null) for (int i = 0; i < follow.length() && shown < 8; i++) {
+                        JSONObject row = follow.optJSONObject(i);
+                        if (row == null) continue;
+                        int age = row.optInt("days_since_last_purchase", -1);
+                        String ageLabel = age < 0 ? "No purchase date"
+                                : age + " days since last purchase";
+                        String detail = ageLabel + "  ·  365-day sales "
+                                + money(row.optDouble("sales_365d", 0))
+                                + "  ·  " + row.optInt("invoices_365d", 0) + " invoice(s)";
+                        addRadarLine(content, row.optString("name", "Customer"), detail,
+                                row.optString("segment", "review").replace('_', ' ').toUpperCase(Locale.ROOT));
+                        shown++;
+                    }
+                    if (shown == 0) addRadarLine(content, "No overdue follow-up segment",
+                            "No customers currently meet the 61-day or older follow-up rule.", "CLEAR");
+
+                    cardTitleForRadar(content, "REPEAT-BUYER LEADERS");
+                    JSONArray leaders = data.optJSONArray("repeat_leaders");
+                    int leaderCount = 0;
+                    if (leaders != null) for (int i = 0; i < leaders.length() && leaderCount < 5; i++) {
+                        JSONObject row = leaders.optJSONObject(i);
+                        if (row == null) continue;
+                        addRadarLine(content, row.optString("name", "Customer"),
+                                row.optInt("invoices_365d", 0) + " invoices · "
+                                        + money(row.optDouble("sales_365d", 0)) + " recorded sales",
+                                "REPEAT BUYER");
+                        leaderCount++;
+                    }
+                    if (leaderCount == 0) addRadarLine(content, "Repeat purchase history is still growing",
+                            "Repeat-buyer leaders appear after a customer has more than one recorded invoice.", "BUILDING");
+
+                    TextView foot = new TextView(activity);
+                    foot.setText("READ ONLY · Last non-cancelled invoice date. No WhatsApp/email messages, discounts, bills, balances or customer records are changed. Segments are descriptive rules, not AI churn predictions.");
+                    foot.setTextColor(0xFFD4E3DF);
+                    foot.setTextSize(8);
+                    foot.setLineSpacing(dp(2), 1f);
+                    LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(-1, -2);
+                    footLp.topMargin = dp(8);
+                    content.addView(foot, footLp);
+                }));
+    }
+
+    /** Warehouse-only live Stock Aging Radar; no cached product data is exposed when access is revoked. */
+    private void addStockAgingRadar() {
+        if (!allowed("warehouse") || remoteAction == null) return;
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(13), dp(13), dp(13), dp(12));
+        panel.setBackground(gradient(0xFF122D45, 0xFF174F55, 16, 0x88D6B477));
+        panel.setElevation(dp(4));
+
+        TextView kicker = new TextView(activity);
+        kicker.setText("PRIME TRADE  ·  INVENTORY CAPITAL INTELLIGENCE");
+        kicker.setTextColor(0xFFFFD99A);
+        kicker.setTextSize(8);
+        kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        kicker.setLetterSpacing(.10f);
+        panel.addView(kicker);
+
+        TextView title = new TextView(activity);
+        title.setText("STOCK AGING & DEAD-STOCK RADAR");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(15);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.topMargin = dp(4);
+        panel.addView(title, titleLp);
+
+        TextView subtitle = new TextView(activity);
+        subtitle.setText("Inventory value at recorded purchase cost, last-sale ageing and slow-moving items. Live, read-only and Warehouse-permission checked.");
+        subtitle.setTextColor(0xFFD6E8E4);
+        subtitle.setTextSize(9);
+        subtitle.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(-1, -2);
+        subtitleLp.topMargin = dp(4);
+        panel.addView(subtitle, subtitleLp);
+
+        TextView status = new TextView(activity);
+        status.setTextColor(0xFFFFE5B5);
+        status.setTextSize(8);
+        status.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        status.setPadding(dp(8), dp(7), dp(8), dp(7));
+        status.setBackground(PrimeGameUi.solid(activity, 0x22202F2D, 0x557FE0C7, 9));
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-1, -2);
+        statusLp.topMargin = dp(9);
+        panel.addView(status, statusLp);
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(VERTICAL);
+        LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(-1, -2);
+        contentLp.topMargin = dp(8);
+        panel.addView(content, contentLp);
+
+        Button refresh = smallButton("↻  REFRESH STOCK AGING");
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(-1, dp(40));
+        refreshLp.topMargin = dp(8);
+        panel.addView(refresh, refreshLp);
+        refresh.setOnClickListener(v -> loadStockAgingRadar(panel, status, content, refresh));
+
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(-1, -2);
+        panelLp.bottomMargin = dp(12);
+        body.addView(panel, Math.min(1, body.getChildCount()), panelLp);
+        loadStockAgingRadar(panel, status, content, refresh);
+    }
+
+    private void loadStockAgingRadar(LinearLayout panel, TextView status,
+                                     LinearLayout content, Button refresh) {
+        if (!"products".equals(section) || panel.getParent() == null) return;
+        if (!androidOnline()) {
+            status.setText("OFFLINE · Connect to load live stock ageing. No stale stock or financial snapshot is shown.");
+            return;
+        }
+        if (remoteAction == null) {
+            status.setText("LIVE STOCK INTELLIGENCE IS NOT AVAILABLE ON THIS CONNECTION.");
+            return;
+        }
+        refresh.setEnabled(false);
+        refresh.setText("ANALYZING POSITIVE STOCK…");
+        status.setText("SECURE REQUEST · Server is checking Warehouse permission.");
+        remoteAction.request("/api/stock-aging-intelligence", "GET", null,
+                (data, error) -> activity.runOnUiThread(() -> {
+                    if (!"products".equals(section) || panel.getParent() == null) return;
+                    refresh.setEnabled(true);
+                    refresh.setText("↻  REFRESH STOCK AGING");
+                    content.removeAllViews();
+                    if (error != null && !error.trim().isEmpty()
+                            || data == null || !data.optBoolean("ok", false)) {
+                        String message = error == null || error.trim().isEmpty()
+                                ? data == null ? "Official returned no response."
+                                : data.optString("error", "Stock-age signals are unavailable.")
+                                : error;
+                        status.setText("ACCESS / LIVE DATA · " + message);
+                        addRadarLine(content, "No stock analytics loaded",
+                                "The server has not returned permission-approved stock data.", "PROTECTED");
+                        return;
+                    }
+                    JSONObject summary = data.optJSONObject("summary");
+                    if (summary == null) summary = new JSONObject();
+                    status.setText("LIVE · " + data.optString("scope", "approved branch")
+                            + " · " + data.optString("generated_at", ""));
+
+                    addRadarMetricGrid(content, new String[][]{
+                            {"POSITIVE-STOCK ITEMS", String.valueOf(summary.optInt("active_stock_items", 0))},
+                            {"STOCK AT PURCHASE COST", money(summary.optDouble("inventory_value", 0))},
+                            {"NEVER SOLD", summary.optInt("never_sold_items", 0)
+                                    + " · " + money(summary.optDouble("never_sold_value", 0))},
+                            {"DEAD STOCK · 90D+", summary.optInt("dead_stock_90plus_items", 0)
+                                    + " · " + money(summary.optDouble("dead_stock_90plus_value", 0))}
+                    });
+
+                    cardTitleForRadar(content, "STOCK INACTIVITY BANDS");
+                    addRadarMetricGrid(content, new String[][]{
+                            {"SLOW · 31–60D", summary.optInt("slow_31_60_items", 0)
+                                    + " · " + money(summary.optDouble("slow_31_60_value", 0))},
+                            {"AT RISK · 61–90D", summary.optInt("at_risk_61_90_items", 0)
+                                    + " · " + money(summary.optDouble("at_risk_61_90_value", 0))},
+                            {"DEAD STOCK · 90D+", summary.optInt("dead_stock_90plus_items", 0)
+                                    + " · " + money(summary.optDouble("dead_stock_90plus_value", 0))}
+                    });
+
+                    JSONArray rows = data.optJSONArray("items");
+                    int shown = 0;
+                    if (rows != null) for (int i = 0; i < rows.length() && shown < 15; i++) {
+                        JSONObject item = rows.optJSONObject(i);
+                        if (item == null) continue;
+                        String lastSale = item.isNull("last_sale_date")
+                                ? "Never sold" : item.optString("last_sale_date", "Date unavailable");
+                        String age = item.isNull("days_since_last_sale")
+                                ? "Age unknown" : item.optInt("days_since_last_sale", 0) + " days since sale";
+                        String detail = "On hand " + number(item.optDouble("stock_quantity"))
+                                + " " + item.optString("unit", "")
+                                + "  ·  " + age + "  ·  " + money(item.optDouble("inventory_value")) + " at cost";
+                        addRadarLine(content, item.optString("name", "Product"),
+                                "Last sale: " + lastSale + "  ·  " + detail,
+                                item.optString("segment", "review").replace('_', ' ').toUpperCase(Locale.ROOT));
+                        shown++;
+                    }
+                    if (shown == 0) addRadarLine(content, "No positive-stock products",
+                            "Add a product catalogue and record real supplier bills / stock-in movements to activate stock-age reporting.",
+                            "NO STOCK DATA");
+
+                    int missingHistory = summary.optInt("missing_stock_history_items", 0);
+                    TextView foot = new TextView(activity);
+                    foot.setText((missingHistory > 0
+                            ? missingHistory + " item(s) have no stock-movement history; their stock age cannot be inferred. "
+                            : "Stock movement history is available for the listed items. ")
+                            + "READ ONLY · Values use recorded purchase cost, not selling price or net profit. No reorder, repricing, write-off or stock change is performed.");
+                    foot.setTextColor(0xFFD4E3DF);
+                    foot.setTextSize(8);
+                    foot.setLineSpacing(dp(2), 1f);
+                    LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(-1, -2);
+                    footLp.topMargin = dp(8);
+                    content.addView(foot, footLp);
+                }));
+    }
+
+    private void addRadarMetricGrid(LinearLayout parent, String[][] entries) {
+        for (int i = 0; i < entries.length; i += 2) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int j = i; j < Math.min(i + 2, entries.length); j++) {
+                LinearLayout card = new LinearLayout(activity);
+                card.setOrientation(VERTICAL);
+                card.setPadding(dp(10), dp(9), dp(9), dp(10));
+                card.setBackground(outlined(Color.WHITE, 11, 0xFFD4E5DF));
+                card.setElevation(dp(2));
+                TextView label = new TextView(activity);
+                label.setText(entries[j][0]);
+                label.setTextColor(0xFF6C817B);
+                label.setTextSize(7.5f);
+                label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                label.setMaxLines(2);
+                card.addView(label);
+                TextView value = new TextView(activity);
+                value.setText(entries[j][1]);
+                value.setTextColor(NAVY);
+                value.setTextSize(16);
+                value.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                value.setMaxLines(2);
+                LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(-1, -2);
+                valueLp.topMargin = dp(4);
+                card.addView(value, valueLp);
+                LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, -2, 1f);
+                cardLp.setMargins(dp(2), dp(3), dp(2), dp(3));
+                row.addView(card, cardLp);
+            }
+            if (entries.length % 2 == 1 && i + 1 >= entries.length) {
+                View spacer = new View(activity);
+                row.addView(spacer, new LinearLayout.LayoutParams(0, dp(4), 1f));
+            }
+            parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
+    private void cardTitleForRadar(LinearLayout parent, String label) {
+        TextView title = new TextView(activity);
+        title.setText(label);
+        title.setTextColor(0xFFFFD99A);
+        title.setTextSize(8);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setLetterSpacing(.08f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        lp.bottomMargin = dp(4);
+        parent.addView(title, lp);
+    }
+
+    private void addRadarLine(LinearLayout parent, String title, String detail, String tag) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(9), dp(8), dp(9), dp(8));
+        card.setBackground(outlined(0xFFF9FCFA, 9, 0xFFD6E4DE));
+        TextView name = new TextView(activity);
+        name.setText(title == null ? "Record" : title);
+        name.setTextColor(NAVY);
+        name.setTextSize(10);
+        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        card.addView(name);
+        TextView detailText = new TextView(activity);
+        detailText.setText((detail == null ? "" : detail) + "  ·  " + (tag == null ? "REVIEW" : tag));
+        detailText.setTextColor(MUTED);
+        detailText.setTextSize(8);
+        detailText.setLineSpacing(dp(1), 1f);
+        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+        detailLp.topMargin = dp(3);
+        card.addView(detailText, detailLp);
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.bottomMargin = dp(5);
+        parent.addView(card, cardLp);
+    }
+
     private void renderCustomers() {
         heading("Customer book","Search customer contacts, open a customer profile and view the full account ledger when your role permits it.");
+        addCustomerRetentionRadar();
         if(allowed("customers")&&!isBusinessRecordReadOnly()){
             Button add=primaryButton("＋  Add customer");
             add.setOnClickListener(v->addCustomer());
@@ -4200,6 +4597,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
     private void renderProducts() {
         heading("Menu Editor","Manage the approved item catalogue, SKUs and barcodes.");
+        addStockAgingRadar();
         if(!isBusinessRecordReadOnly()){
             Button add=primaryButton("＋  Add product");add.setOnClickListener(v->addProduct());body.addView(add);
         }

@@ -48,6 +48,8 @@ final class PrimeSnookerPhysicsEngine {
             ball.previousY = ball.y;
             ball.vx = 0f;
             ball.vy = 0f;
+            ball.spinSide = 0f;
+            ball.spinFollow = 0f;
         }
     }
 
@@ -108,6 +110,21 @@ final class PrimeSnookerPhysicsEngine {
             ball.previousX = ball.x;
             ball.previousY = ball.y;
 
+            // Cue English is applied per fixed simulation step, independent of display FPS.
+            float speedBeforeSpin = (float) Math.hypot(ball.vx, ball.vy);
+            if (speedBeforeSpin > .05f) {
+                float baseVx = ball.vx;
+                float baseVy = ball.vy;
+                float sideCurve = ball.spinSide * .004f * timeScale;
+                float followCarry = ball.spinFollow * .006f * timeScale;
+                ball.vx += (-baseVy / speedBeforeSpin) * sideCurve
+                        + (baseVx / speedBeforeSpin) * followCarry;
+                ball.vy += (baseVx / speedBeforeSpin) * sideCurve
+                        + (baseVy / speedBeforeSpin) * followCarry;
+            }
+            ball.spinSide *= (float) Math.pow(.992, timeScale);
+            ball.spinFollow *= (float) Math.pow(.986, timeScale);
+
             ball.x += ball.vx * timeScale;
             ball.y += ball.vy * timeScale;
             ball.vx *= damping;
@@ -140,17 +157,21 @@ final class PrimeSnookerPhysicsEngine {
             float maxY = bottom - ball.r;
             if (ball.x < minX) {
                 ball.x = minX;
-                if (ball.vx < 0f) ball.vx = -ball.vx * CUSHION_RESTITUTION;
+                if (ball.vx < 0f) ball.vx = -ball.vx * Math.max(.72f, Math.min(.96f,
+                        CUSHION_RESTITUTION + ball.spinSide * .035f));
             } else if (ball.x > maxX) {
                 ball.x = maxX;
-                if (ball.vx > 0f) ball.vx = -ball.vx * CUSHION_RESTITUTION;
+                if (ball.vx > 0f) ball.vx = -ball.vx * Math.max(.72f, Math.min(.96f,
+                        CUSHION_RESTITUTION + ball.spinSide * .035f));
             }
             if (ball.y < minY) {
                 ball.y = minY;
-                if (ball.vy < 0f) ball.vy = -ball.vy * CUSHION_RESTITUTION;
+                if (ball.vy < 0f) ball.vy = -ball.vy * Math.max(.72f, Math.min(.96f,
+                        CUSHION_RESTITUTION - ball.spinSide * .035f));
             } else if (ball.y > maxY) {
                 ball.y = maxY;
-                if (ball.vy > 0f) ball.vy = -ball.vy * CUSHION_RESTITUTION;
+                if (ball.vy > 0f) ball.vy = -ball.vy * Math.max(.72f, Math.min(.96f,
+                        CUSHION_RESTITUTION - ball.spinSide * .035f));
             }
         }
 
