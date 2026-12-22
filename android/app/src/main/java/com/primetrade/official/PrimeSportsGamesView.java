@@ -708,11 +708,15 @@ final class PrimeSportsGamesView extends LinearLayout {
             balls.add(new Ball(cueX, cueY, 11f, 0, 0xFFF9F5E8, true));
             int count = Math.min(10, 4 + level);
             int made = 0;
-            int[] colours = {0xFFCE374B,0xFFF1C74B,0xFF399967,0xFF68B7DF,0xFFB679D1,0xFFE99D59};
+            // Pool-inspired numbered resin palette; rack size and progression stay unchanged.
+            int[] colours = {
+                    0xFFF1C83C,0xFF286FC7,0xFFCF3040,0xFF7548A5,0xFFE9892D,
+                    0xFF248B53,0xFF762D36,0xFF171B22,0xFFF1C83C,0xFF286FC7
+            };
             for (int row=0; made<count; row++) {
                 for (int col=0; col<=row && made<count; col++) {
                     balls.add(new Ball(565f + row*23f, 250f + (col-row/2f)*24f,
-                            11f, 0, colours[made % colours.length], false));
+                            11f, made + 1, colours[made % colours.length], false));
                     made++;
                 }
             }
@@ -980,6 +984,13 @@ final class PrimeSportsGamesView extends LinearLayout {
                 balls, elapsedSeconds, 54f, 846f, 58f, 442f,
                 SNOOKER_POCKETS, cueX, cueY);
         snookerRenderAlpha = result.interpolationAlpha;
+        float visualDelta = Math.min(.05f, elapsedSeconds);
+        for (Ball ball : balls) {
+            if (!ball.pocketed) {
+                float speed = (float)Math.hypot(ball.vx, ball.vy);
+                ball.rollAngle += speed * visualDelta * .085f;
+            }
+        }
         if (result.pottedCount > 0) {
             potted += result.pottedCount;
             score += result.pottedCount * 80;
@@ -1105,11 +1116,11 @@ final class PrimeSportsGamesView extends LinearLayout {
     }
 
     static final class Ball {
-        float x,y,r,vx,vy,previousX,previousY,spinSide,spinFollow;
-        int color;
+        float x,y,r,vx,vy,previousX,previousY,spinSide,spinFollow,rollAngle;
+        int color,number;
         boolean cue,pocketed;
-        Ball(float x,float y,float r,int unused,int color,boolean cue){
-            this.x=x;this.y=y;this.r=r;this.color=color;this.cue=cue;
+        Ball(float x,float y,float r,int number,int color,boolean cue){
+            this.x=x;this.y=y;this.r=r;this.number=number;this.color=color;this.cue=cue;
             this.previousX=x;this.previousY=y;
         }
     }
@@ -1121,7 +1132,21 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final class ArenaCanvas extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private float downX,downY;
-        ArenaCanvas(Context context){super(context);setLayerType("snooker".equals(gameCode)?View.LAYER_TYPE_HARDWARE:View.LAYER_TYPE_SOFTWARE,null);paint.setDither(true);paint.setFilterBitmap(true);paint.setSubpixelText(true);}
+        private android.animation.ValueAnimator ambientAnimator;
+        ArenaCanvas(Context context){
+            super(context);
+            setLayerType("snooker".equals(gameCode)?View.LAYER_TYPE_HARDWARE:View.LAYER_TYPE_SOFTWARE,null);
+            paint.setDither(true);paint.setFilterBitmap(true);paint.setSubpixelText(true);
+            if("snooker".equals(gameCode))ambientAnimator=PrimeArcadeCanvas.startAmbient(this);
+        }
+        @Override protected void onAttachedToWindow(){
+            super.onAttachedToWindow();
+            if("snooker".equals(gameCode)&&ambientAnimator==null)ambientAnimator=PrimeArcadeCanvas.startAmbient(this);
+        }
+        @Override protected void onDetachedFromWindow(){
+            if(ambientAnimator!=null){ambientAnimator.cancel();ambientAnimator=null;}
+            super.onDetachedFromWindow();
+        }
         @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
             int width=MeasureSpec.getSize(widthMeasureSpec);
             if(width<=0)width=dp(320);
@@ -1150,6 +1175,14 @@ final class PrimeSportsGamesView extends LinearLayout {
                     new int[]{0x3A8FD2C0, 0x1486B9AA, 0x00000000},
                     new float[]{0f, .58f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, 900, 500, paint);
+            paint.setShader(null);
+            // Slow moving overhead reflection keeps the cloth alive between shots.
+            float lightPhase=PrimeArcadeCanvas.phase();
+            float lightX=390f+(float)Math.sin(lightPhase*Math.PI*2f)*155f;
+            paint.setShader(new RadialGradient(lightX,128f,360f,
+                    new int[]{0x287DF3D0,0x1456D9B9,0x00000000},
+                    new float[]{0f,.54f,1f},Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(38,42,862,458),13,13,paint);
             paint.setShader(null);
 
             // Layered walnut cabinet, brass inlay and deep emerald cushions.
@@ -1316,46 +1349,83 @@ final class PrimeSportsGamesView extends LinearLayout {
         }
 
         private void drawSnookerBall(Canvas canvas, Ball ball) {
-            float r = ball.r;
+            // Fuller visual shell only; the original collision radius remains untouched.
+            float r = ball.r * 1.12f;
             float x = ball.previousX + (ball.x - ball.previousX) * snookerRenderAlpha;
             float y = ball.previousY + (ball.y - ball.previousY) * snookerRenderAlpha;
-            // Contact shadow is drawn as a soft oval so the board can stay GPU accelerated.
-            paint.setShader(new RadialGradient(x, y + r * .62f, r * 1.42f,
-                    new int[]{0x7900060A, 0x3D00060A, 0x0000060A},
+            float spin=ball.rollAngle;
+            paint.setShader(new RadialGradient(x, y + r * .62f, r * 1.48f,
+                    new int[]{0x8200060A, 0x4600060A, 0x0000060A},
                     new float[]{0f, .58f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawOval(new RectF(x - r * 1.28f, y + r * .28f,
-                    x + r * 1.28f, y + r * 1.18f), paint);
+            canvas.drawOval(new RectF(x - r * 1.32f, y + r * .25f,
+                    x + r * 1.32f, y + r * 1.20f), paint);
             paint.setShader(null);
 
-            int highlight = blendBallColor(ball.color, Color.WHITE, .68f);
-            int shade = darkenBallColor(ball.color, .34f);
-            paint.setShader(new RadialGradient(x - r * .40f, y - r * .46f,
-                    r * 1.62f,
-                    new int[]{0xFFFFFEF5, highlight, ball.color, shade},
-                    new float[]{0f, .22f, .62f, 1f}, Shader.TileMode.CLAMP));
+            int highlight = blendBallColor(ball.color, Color.WHITE, .72f);
+            int shade = darkenBallColor(ball.color, .30f);
+            paint.setShader(new RadialGradient(x - r * (.40f-(float)Math.cos(spin)*.04f),
+                    y - r * (.46f-(float)Math.sin(spin)*.04f), r * 1.7f,
+                    new int[]{0xFFFFFFFF, highlight, ball.color, shade},
+                    new float[]{0f, .20f, .61f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawCircle(x, y, r, paint);
             paint.setShader(null);
 
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(.75f);
-            paint.setColor(0xAFFFFFFF);
-            canvas.drawCircle(x, y, r - .35f, paint);
-            paint.setStyle(Paint.Style.FILL);
+            canvas.save();
+            Path ballClip=new Path();
+            ballClip.addCircle(x,y,r,Path.Direction.CW);
+            canvas.clipPath(ballClip);
+            if(ball.number>=9){
+                canvas.save();
+                canvas.rotate((float)Math.toDegrees(spin*.48f),x,y);
+                paint.setShader(new LinearGradient(x-r,y-r*.4f,x+r,y+r*.4f,
+                        new int[]{0xFFFCFCF8,0xFFEEECE4,0xFFFFFFFF},
+                        null,Shader.TileMode.CLAMP));
+                canvas.drawRect(x-r*1.3f,y-r*.38f,x+r*1.3f,y+r*.38f,paint);
+                paint.setShader(null);
+                paint.setColor(0x5A252B31);
+                paint.setStrokeWidth(Math.max(.45f,r*.035f));
+                canvas.drawLine(x-r,y-r*.38f,x+r,y-r*.38f,paint);
+                canvas.drawLine(x-r,y+r*.38f,x+r,y+r*.38f,paint);
+                canvas.restore();
+            }
+            if(!ball.cue && ball.number>0){
+                paint.setShader(new RadialGradient(x-r*.18f,y-r*.22f,r*.65f,
+                        new int[]{0xFFFFFFFF,0xFFF3F0E6,0xFFD2D0C7},
+                        null,Shader.TileMode.CLAMP));
+                canvas.drawCircle(x,y,r*.43f,paint);
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(.55f,r*.035f));
+                paint.setColor(0xA94A5055);
+                canvas.drawCircle(x,y,r*.43f,paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF18222C);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
+                paint.setTextSize(r*.82f);
+                Paint.FontMetrics fm=paint.getFontMetrics();
+                canvas.drawText(String.valueOf(ball.number),x,y-(fm.ascent+fm.descent)*.5f,paint);
+                paint.setTextAlign(Paint.Align.LEFT);
+            }
+            canvas.restore();
 
-            // Two small specular reflections make each solid-colour ball read as polished resin.
-            paint.setColor(0xDFFFFFFF);
-            canvas.drawCircle(x - r * .34f, y - r * .39f, r * .17f, paint);
-            paint.setColor(0x8EFFFFFF);
-            canvas.drawOval(new RectF(x - r * .48f, y - r * .66f,
-                    x + r * .03f, y - r * .52f), paint);
-            paint.setColor(0x26FFFFFF);
-            canvas.drawCircle(x + r * .42f, y + r * .34f, r * .12f, paint);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(.55f,r*.045f));
-            paint.setColor(0x66FFFFFF);
-            canvas.drawArc(new RectF(x-r*.76f,y-r*.76f,x+r*.76f,y+r*.76f),
-                    204f+(float)Math.atan2(ball.vy,ball.vx)*18f,58f,false,paint);
+            paint.setStrokeWidth(Math.max(.65f,r*.055f));
+            paint.setColor(0xBFFFFFFF);
+            canvas.drawCircle(x,y,r-.35f,paint);
+            paint.setStrokeWidth(Math.max(.5f,r*.025f));
+            paint.setColor(0x6AFFFFFF);
+            canvas.drawArc(new RectF(x-r*.78f,y-r*.78f,x+r*.78f,y+r*.78f),
+                    196f+(float)Math.atan2(ball.vy,ball.vx)*18f+(float)Math.toDegrees(spin*.16f),
+                    64f,false,paint);
             paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xEFFFFFFF);
+            canvas.drawCircle(x-r*(.34f-(float)Math.cos(spin)*.05f),
+                    y-r*(.39f-(float)Math.sin(spin)*.05f),r*.16f,paint);
+            paint.setColor(0x70FFFFFF);
+            canvas.drawOval(new RectF(x-r*.49f,y-r*.66f,x+r*.02f,y-r*.51f),paint);
+            paint.setColor(0x2AFFFFFF);
+            canvas.drawCircle(x+r*.40f,y+r*.33f,r*.11f,paint);
         }
 
         private int blendBallColor(int base, int overlay, float amount) {
@@ -1745,14 +1815,22 @@ final class PrimeSportsGamesView extends LinearLayout {
             canvas.drawOval(new RectF(-48,-40,48,47),paint);paint.setShader(null);
             paint.setColor(0xAA020A12);canvas.drawOval(new RectF(-41,17,41,48),paint);
 
-            // Four wide low-profile tyres with metal hub details.
+            // Four wide tyres with animated tread and machined metal hubs.
+            float wheelSpin=(distance*7.5f)%360f;
             for(int side:new int[]{-1,1})for(int axle:new int[]{-1,1}){
                 float tx=side*32,ty=axle*17;
+                canvas.save();canvas.rotate(wheelSpin*(side<0?-1:1),tx,ty);
                 paint.setColor(0xFF050A10);canvas.drawRoundRect(new RectF(tx-7,ty-11,tx+7,ty+11),4,4,paint);
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(0xFF697B88);
                 canvas.drawRoundRect(new RectF(tx-5.2f,ty-8.5f,tx+5.2f,ty+8.5f),3,3,paint);
                 paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFB9CBD1);canvas.drawCircle(tx,ty,3.4f,paint);
+                paint.setColor(0xFF44535D);paint.setStrokeWidth(.8f);
+                for(int spoke=0;spoke<6;spoke++){
+                    double a=spoke*Math.PI/3d;
+                    canvas.drawLine(tx,ty,tx+(float)Math.cos(a)*2.9f,ty+(float)Math.sin(a)*2.9f,paint);
+                }
                 paint.setColor(0xFF44535D);canvas.drawCircle(tx,ty,1.35f,paint);
+                canvas.restore();
             }
 
             // Sculpted aerodynamic body shell with a pronounced nose and rear deck.
@@ -1802,6 +1880,23 @@ final class PrimeSportsGamesView extends LinearLayout {
                 paint.setTextAlign(Paint.Align.CENTER);canvas.drawText("PRIME GT",0,8,paint);paint.setTextAlign(Paint.Align.LEFT);
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.6f);paint.setColor(0xAAE4FAFF);
                 canvas.drawRoundRect(new RectF(-33,-52,33,46),12,12,paint);paint.setStyle(Paint.Style.FILL);
+                paint.setShader(new RadialGradient(0,-49,43,
+                        new int[]{0x50D9F8FF,0x1B7ED7F4,0x00000000},
+                        new float[]{0f,.48f,1f},Shader.TileMode.CLAMP));
+                canvas.drawOval(new RectF(-35,-89,35,-37),paint);paint.setShader(null);
+                if(moving && boost<99.5f && boost>0f && !finished){
+                    float pulse=.78f+.22f*(float)Math.sin(PrimeArcadeCanvas.phase()*Math.PI*8f);
+                    paint.setShader(new RadialGradient(0,48,31,
+                            new int[]{0xBB72E8FF,0x6663CFF4,0x00000000},
+                            new float[]{0f,.42f,1f},Shader.TileMode.CLAMP));
+                    canvas.drawOval(new RectF(-17,37,17,65*pulse),paint);paint.setShader(null);
+                    Path flame=new Path();flame.moveTo(-9,39);flame.quadTo(-2,47*pulse,0,65*pulse);
+                    flame.quadTo(3,48*pulse,9,39);flame.close();
+                    paint.setShader(new LinearGradient(0,39,0,65,
+                            new int[]{0xFFE7FFFF,0xFF5EE5FF,0x002A85CF},
+                            null,Shader.TileMode.CLAMP));
+                    canvas.drawPath(flame,paint);paint.setShader(null);
+                }
             }
             canvas.restore();
         }
