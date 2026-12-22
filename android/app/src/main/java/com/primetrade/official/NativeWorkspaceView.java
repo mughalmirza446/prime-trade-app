@@ -2867,6 +2867,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
         addGameConnectivityBanner();
+        addPrimeCoreRuntimeUnit("GAME ZONE");
 
         cardTitle("PUZZLE & THINKING LABS");
         addGameCard("BLOCK PUZZLE", "20 missions · Crystal blocks · Combo clears", "PUZZLE 01", "game_block", 0xFF4AC7F4);
@@ -5398,9 +5399,99 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(card,lp);
     }
 
-    private void renderSettings() {
+    
+    /** PRIME CORE device resource and memory unit. Read-only metrics; no device settings are changed. */
+    private String primeCoreFormatGb(long megabytes) {
+        return String.format(Locale.ROOT, "%.1f GB", Math.max(0L,megabytes) / 1024d);
+    }
+
+    private String primeCoreMetricText(PrimeCoreRuntimeUnit.Snapshot snapshot) {
+        return "CPU LOGICAL CORES     " + snapshot.cpuCores
+                + "\nTOTAL DEVICE RAM       " + primeCoreFormatGb(snapshot.totalRamMb)
+                + "\nAVAILABLE SYSTEM RAM   " + primeCoreFormatGb(snapshot.availableRamMb)
+                + "\nPRIME TRADE APP MEMORY " + snapshot.appPssMb + " MB"
+                + "\nRECOMMENDED TIER       " + snapshot.recommendedTier
+                + (snapshot.lowMemory ? "\nANDROID LOW-MEMORY SIGNAL IS ACTIVE" : "");
+    }
+
+    private void addPrimeCoreRuntimeUnit(String area) {
+        PrimeCoreRuntimeUnit.Snapshot initial = PrimeCoreRuntimeUnit.inspect(activity);
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(15),dp(14),dp(15),dp(14));
+        panel.setBackground(gradient(0xFF071D31,0xFF14524F,17,0x99D8B675));
+        panel.setElevation(dp(3));
+
+        TextView kicker = new TextView(activity);
+        kicker.setText("PRIME CORE  ·  " + area + " RESOURCE UNIT");
+        kicker.setTextColor(0xFF8FE1D1);
+        kicker.setTextSize(8);
+        kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        kicker.setLetterSpacing(.12f);
+        panel.addView(kicker);
+
+        TextView title = new TextView(activity);
+        title.setText("Runtime Pulse & Device Memory");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(17);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1,-2);
+        titleLp.topMargin=dp(5);
+        panel.addView(title,titleLp);
+
+        TextView metrics = new TextView(activity);
+        metrics.setText(primeCoreMetricText(initial));
+        metrics.setTextColor(0xFFE1EDF0);
+        metrics.setTextSize(10);
+        metrics.setLineSpacing(dp(5),1f);
+        metrics.setTypeface(Typeface.MONOSPACE,Typeface.NORMAL);
+        LinearLayout.LayoutParams metricsLp = new LinearLayout.LayoutParams(-1,-2);
+        metricsLp.topMargin=dp(11);
+        panel.addView(metrics,metricsLp);
+
+        TextView memoryNote = new TextView(activity);
+        memoryNote.setText("CORE MEMORY VAULT  ·  " + initial.scanCount
+                + " device-local diagnostic snapshots saved. Only resource metrics and the recommended tier are remembered.");
+        memoryNote.setTextColor(0xFFB8D0D3);
+        memoryNote.setTextSize(9);
+        memoryNote.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1,-2);
+        noteLp.topMargin=dp(9);
+        panel.addView(memoryNote,noteLp);
+
+        Button refresh = actionButton("↻  REFRESH CPU & MEMORY");
+        LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(-1,dp(43));
+        buttonLp.topMargin=dp(10);
+        panel.addView(refresh,buttonLp);
+        refresh.setOnClickListener(v -> {
+            refresh.setEnabled(false);
+            refresh.setText("CHECKING DEVICE RESOURCES…");
+            PrimeCoreRuntimeUnit.Snapshot updated = PrimeCoreRuntimeUnit.inspect(activity);
+            metrics.setText(primeCoreMetricText(updated));
+            memoryNote.setText("CORE MEMORY VAULT  ·  " + updated.scanCount
+                    + " device-local diagnostic snapshots saved. No customer, invoice, payment or employee records are read.");
+            refresh.setText("↻  REFRESH CPU & MEMORY");
+            refresh.setEnabled(true);
+        });
+
+        TextView foot = new TextView(activity);
+        foot.setText("Device-only measurements · no server CPU claim · no root access · no business-data collection.");
+        foot.setTextColor(0xFF91ADB5);
+        foot.setTextSize(8);
+        LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(-1,-2);
+        footLp.topMargin=dp(8);
+        panel.addView(foot,footLp);
+
+        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(-1,-2);
+        panelLp.topMargin=dp(11);
+        panelLp.bottomMargin=dp(12);
+        body.addView(panel,panelLp);
+    }
+
+private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
         addNativeSecurityCommandPanel();
+        addPrimeCoreRuntimeUnit("SETTINGS");
         cardTitle("Ultra Pro appearance & interaction");
         addPremiumToggle("Compact workspace","Tighter spacing and denser cards across the native app. Display only; records and calculations are unchanged.","compact_ui",false);
         addPremiumToggle("Reduced motion","Use calmer screen transitions and remove decorative entrance movement.","reduced_motion",false);
