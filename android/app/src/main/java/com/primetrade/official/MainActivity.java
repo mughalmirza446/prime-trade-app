@@ -773,7 +773,30 @@ public class MainActivity extends FragmentActivity {
             if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED){
                 PrimeTradeUpdateNotifications.ensureChannel(this);
                 checkForAppUpdate(true);
+            }else{
+                new AlertDialog.Builder(this)
+                        .setTitle("Update alerts are turned off")
+                        .setMessage("To receive a notification when a new PRIME TRADE APK is released, allow notifications for this app. You can enable them now in Android settings or continue and change this later.")
+                        .setPositiveButton("Open notification settings",(dialog,which)->openAppNotificationSettings())
+                        .setNegativeButton("Later",null)
+                        .show();
             }
+        }
+    }
+
+    private void openAppNotificationSettings(){
+        try{
+            Intent intent;
+            if(Build.VERSION.SDK_INT>=26){
+                intent=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName());
+            }else{
+                intent=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:"+getPackageName()));
+            }
+            startActivity(intent);
+        }catch(Exception error){
+            Toast.makeText(this,"Open Android Settings > Apps > PRIME TRADE > Notifications to enable update alerts.",Toast.LENGTH_LONG).show();
         }
     }
 
@@ -2224,7 +2247,7 @@ public class MainActivity extends FragmentActivity {
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build();
         PeriodicWorkRequest request=new PeriodicWorkRequest.Builder(
-                AppUpdateCheckWorker.class,6,TimeUnit.HOURS)
+                AppUpdateCheckWorker.class,1,TimeUnit.HOURS,15,TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .build();
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(

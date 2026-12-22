@@ -32,10 +32,16 @@ public final class AppUpdateCheckWorker extends Worker {
             return Result.retry();
         }
         AppUpdateManager.UpdateInfo update = info.get();
-        if (update != null && update.available) {
+        if (error.get() != null || update == null) {
+            // Ask WorkManager to retry transient GitHub/network failures instead of
+            // silently waiting for the next periodic window.
+            return Result.retry();
+        }
+        if (update.available) {
+            // A denied notification permission is not a network failure. Keep the
+            // periodic check alive so the next run can notify after permission is enabled.
             PrimeTradeUpdateNotifications.show(getApplicationContext(), update);
         }
-        // A periodic check should continue even when GitHub is briefly unavailable.
         return Result.success();
     }
 }

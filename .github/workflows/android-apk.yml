@@ -309,7 +309,7 @@ jobs:
           test -s "$RELEASE_APK"
           APK_SHA256=$(sha256sum "$RELEASE_APK" | awk '{print $1}')
           TAG="v$VERSION_NAME"
-          NOTES=$(printf 'PRIME TRADE Official Android update %s.\n\nPT_PACKAGE=com.primetrade.official\nPT_VERSION_CODE=%s\nPT_MIN_SUPPORTED_VERSION_CODE=%s\nPT_VERSION_NAME=%s\nPT_RELEASE_NOTES=Mandatory signed update policy; app-update notification for every account including Game Zone-only users; six-hour background release checks; self-service update checks in every profile; secure employee attendance and location audit improvements.\nPT_APK_SHA256=%s' "$VERSION_NAME" "$VERSION_CODE" "$VERSION_CODE" "$VERSION_NAME" "$APK_SHA256")
+          NOTES=$(printf 'PRIME TRADE Official Android update %s.\n\nPT_PACKAGE=com.primetrade.official\nPT_VERSION_CODE=%s\nPT_MIN_SUPPORTED_VERSION_CODE=%s\nPT_VERSION_NAME=%s\nPT_RELEASE_NOTES=Mandatory signed update policy; update-notification permission requested for every signed-in profile including Game Zone-only users; hourly background release checks with automatic retry when offline; notification settings recovery after denial; secure employee attendance and location audit improvements.\nPT_APK_SHA256=%s' "$VERSION_NAME" "$VERSION_CODE" "$VERSION_CODE" "$VERSION_NAME" "$APK_SHA256")
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::warning::Release $TAG already exists; increase versionCode/versionName before publishing another APK."
             exit 0
