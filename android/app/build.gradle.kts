@@ -1,7 +1,6 @@
 import java.awt.Color as AwtColor
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
-import java.net.URL
 import java.security.MessageDigest
 import javax.imageio.ImageIO
 
@@ -27,8 +26,8 @@ android {
         targetSdk = 36
         // Updates open the verified official release page; Android retains final install confirmation.
         // Native Online Arena board layout heights are converted to px after dp-based sizing.
-        versionCode = 126
-        versionName = "1.13.22"
+        versionCode = 127
+        versionName = "1.13.23"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
@@ -122,9 +121,11 @@ dependencyLocking {
 // Both the in-app brand bar and every launcher density use the verified original PRIME TRADE logo.
 // Only uniform resizing and Android safe-zone placement are applied: no redraw or recolouring.
 val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
+    val sourceLogoFile = layout.projectDirectory.file("src/main/assets/prime_trade_original_logo.jpg").asFile
     val logoFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/prime_trade_original_logo.jpg").asFile
     val foregroundFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/ic_launcher_foreground.png").asFile
     val densitySizes = mapOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
+    inputs.file(sourceLogoFile)
     outputs.files(logoFile, foregroundFile)
     densitySizes.keys.forEach { density ->
         outputs.file(layout.projectDirectory.file("src/main/res/mipmap-$density/ic_launcher.png"))
@@ -133,12 +134,11 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
     outputs.upToDateWhen { false }
 
     doLast {
-        val url = "https://prime-trade-v14.hatchable.site/prime-trade-original.jpg"
+        check(sourceLogoFile.isFile) {
+            "The committed original PRIME TRADE logo asset is missing; refusing to generate replacement branding."
+        }
         val expectedSha256 = "ca2dd2a34665e3004bd83273fdf7e00b9ab73279b6d63350fb5d64f16402ea32"
-        val bytes = URL(url).openConnection().apply {
-            connectTimeout = 15000
-            readTimeout = 20000
-        }.getInputStream().use { it.readBytes() }
+        val bytes = sourceLogoFile.readBytes()
         val actualSha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         check(actualSha256 == expectedSha256) {

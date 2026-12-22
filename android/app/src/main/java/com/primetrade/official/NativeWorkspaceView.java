@@ -455,7 +455,7 @@ public class NativeWorkspaceView extends LinearLayout {
         retryLp.leftMargin=dp(5);
         statusCard.addView(retry,retryLp);
         statusCard.setContentDescription("Connection and sync status. Open notifications and sync details.");
-        statusCard.setOnClickListener(v->render("notifications"));
+        statusCard.setOnClickListener(v->render("sync_center"));
         addView(statusCard,statusCardLp);
 
         ScrollView scroll=new ScrollView(activity);
@@ -635,6 +635,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "profile": renderProfile(); break;
                 case "settings": renderSettings(); break;
                 case "notifications": renderNotifications(); break;
+                case "sync_center": renderSyncCenter(); break;
                 case "game": renderGameZone(); break;
                 case "game_coach": renderGameZone(); PrimeNativeGameCoach.open(activity,remoteAction); break;
                 case "game_notifications": renderGameNotifications(); break;
@@ -859,6 +860,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 p.optString("department",""));
     }
     private boolean canOpenSection(String page){
+        if("sync_center".equals(page))return isOwner();
         JSONObject p=currentStaffProfile();
         return PrimeAccessPolicy.canOpenSection(p.optString("role",""),
                 p.optBoolean("permissions_owner_confirmed",false),currentPermissionSet(),page,
@@ -1230,6 +1232,7 @@ public class NativeWorkspaceView extends LinearLayout {
             if(count>0)body.addView(actions);
         }
 
+        addNativeDailyActionCard(products,invoices,businessDay);
         addNativeBusinessIntelligenceCard();
 
         if(allowed("game")){
@@ -1392,6 +1395,71 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams noteLp=new LinearLayout.LayoutParams(-1,-2);
             noteLp.topMargin=dp(8);
             body.addView(queueNote,noteLp);
+        }
+    }
+
+    /** Read-only daily priorities derived from the already-authorized local snapshot. */
+    private void addNativeDailyActionCard(JSONArray products,JSONArray invoices,String businessDay) {
+        JSONObject profile=currentStaffProfile();
+        if(!hasConfirmedBusinessAccess(profile)||PrimeAccessPolicy.isGameOnly(profile.optString("role","")))return;
+        boolean inventoryAccess=allowed("products")||allowed("warehouse");
+        boolean receivableAccess=allowed("payments");
+        if(!inventoryAccess&&!receivableAccess)return;
+
+        int lowStock=0,emptyStock=0,overdueInvoices=0;
+        double overdueBalance=0d;
+        List<String> lowNames=new ArrayList<>();
+        for(int i=0;i<products.length();i++){
+            JSONObject product=products.optJSONObject(i);
+            if(product==null)continue;
+            double threshold=product.optDouble("reorder_level");
+            if(threshold<=0)continue;
+            double available=availableStock(product);
+            if(available<=threshold){
+                lowStock++;
+                if(available<=0)emptyStock++;
+                if(lowNames.size()<3)lowNames.add(product.optString("name","Product"));
+            }
+        }
+        if(receivableAccess){
+            for(int i=0;i<invoices.length();i++){
+                JSONObject invoice=invoices.optJSONObject(i);
+                if(invoice==null)continue;
+                String status=invoice.optString("status","").toLowerCase(Locale.ROOT);
+                if(status.contains("cancel")||status.contains("void"))continue;
+                double balance=Math.max(0,invoice.optDouble("total")-invoice.optDouble("paid_amount"));
+                String due=invoice.optString("due_date","");
+                if(balance>0&&!due.isEmpty()&&due.compareTo(businessDay)<0){
+                    overdueInvoices++;
+                    overdueBalance+=balance;
+                }
+            }
+        }
+        cardTitle("SMART DAILY BRIEF");
+        if(inventoryAccess){
+            if(lowStock>0){
+                String examples=lowNames.isEmpty()?"":(" · "+android.text.TextUtils.join(", ",lowNames));
+                addListRow("Stock needs review",lowStock+" product(s) at or below reorder level"+examples,
+                        emptyStock>0?emptyStock+" out of stock":"REORDER CHECK");
+            }else{
+                addListRow("Inventory watch","No low-stock alerts in the locally loaded product snapshot.",
+                        products.length()+" products loaded");
+            }
+        }
+        if(receivableAccess){
+            addListRow(overdueInvoices>0?"Overdue collections":"Customer collections",
+                    overdueInvoices>0?(overdueInvoices+" overdue invoice(s) · "+money(overdueBalance)+" outstanding. Verify the original bills before follow-up.")
+                            :"No overdue invoices found in the locally loaded payment snapshot.",
+                    overdueInvoices>0?"FOLLOW-UP REVIEW":"CLEAR");
+        }
+        addListRow("Data freshness",store.latestSyncLabel(),
+                androidOnline()?"Online connection validated":"Offline snapshot · reconnect to refresh");
+        if(isOwner()){
+            Button openSync=actionButton("Open Sync Center");
+            openSync.setOnClickListener(v->render("sync_center"));
+            LinearLayout.LayoutParams openLp=new LinearLayout.LayoutParams(-1,dp(42));
+            openLp.bottomMargin=dp(10);
+            body.addView(openSync,openLp);
         }
     }
 
@@ -3307,6 +3375,50 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(retry, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private void renderSyncCenter(){
+        heading("Sync Center","Owner-only view of encrypted offline records, connection state and local data health.");
+        int total=store.pendingCount();
+        int failed=store.failedCount();
+        int pending=(total>=0&&failed>=0)?Math.max(0,total-failed):-1;
+        addListRow("Connection",
+                androidOnline()?"Internet connection is validated. Each queued record still requires Official server confirmation."
+                        :"Offline mode is active. Saved records remain on this device until a secure connection is available.",
+                androidOnline()?"ONLINE":"OFFLINE");
+        if(total<0||failed<0){
+            addListRow("Local queue","The queue status could not be verified. Do not clear app storage or uninstall the app.","PROTECT LOCAL DATA");
+        }else{
+            addListRow("Pending sync",pending+" encrypted record(s) waiting for server confirmation.",
+                    pending>0?"WAITING":"CLEAR");
+            addListRow("Failed / quarantined",failed+" record(s) need review. Corrupt records remain quarantined and are not automatically retried.",
+                    failed>0?"REVIEW REQUIRED":"CLEAR");
+            addListRow("Total local queue",String.valueOf(total),"DEVICE ONLY");
+        }
+        addListRow("Last successful refresh",store.latestSyncLabel(),"");
+        String error=store.lastError();
+        if(error!=null&&!error.isEmpty())addListRow("Latest sync issue",error,"SYNC ERROR");
+        String integrity=store.integrityWarning();
+        if(integrity!=null&&!integrity.isEmpty())addListRow("Local data integrity",integrity,
+                "DO NOT CLEAR APP DATA");
+        else addListRow("Local data integrity","No local integrity warning is currently recorded.",
+                store.verifyDatabaseIntegrity()?"CHECK PASSED":"CHECK NEEDS REVIEW");
+
+        Button sync=primaryButton("↻  Sync now");
+        sync.setOnClickListener(v->{sync.setEnabled(false);syncAction.run();});
+        body.addView(sync);
+        Button retry=actionButton("Retry retryable failures");
+        retry.setOnClickListener(v->{retry.setEnabled(false);retryAction.run();});
+        body.addView(retry);
+        Button home=actionButton("Back to Dashboard");
+        home.setOnClickListener(v->render("dashboard"));
+        body.addView(home);
+        TextView note=new TextView(activity);
+        note.setText("Security rule: pending entries stay encrypted on this phone until Official accepts them. Quarantined records are retained for recovery; this screen never deletes or repairs financial data automatically.");
+        note.setTextColor(MUTED);
+        note.setTextSize(10);
+        note.setPadding(dp(4),dp(8),dp(4),dp(4));
+        body.addView(note);
+    }
+
     private void renderNotifications(){
         heading("Notifications & activity","Business alerts are limited to modules approved by the Owner.");
         if(isOwner()){
@@ -3731,7 +3843,8 @@ public class NativeWorkspaceView extends LinearLayout {
                 {"Supplier Management","suppliers","warehouse","supplier","Purchases & supplier accounts","WAREHOUSE"},
                 {"My Profile","profile","","profile","Personal details & profile photo","YOUR WORKSPACE"},
                 {"App Settings","settings","","settings","Security and app preferences","YOUR WORKSPACE"},
-                {"Notifications & Sync","notifications","","bell","Offline queue and sync status","YOUR WORKSPACE"},
+                {"Notifications & Sync","notifications","","bell","Recent alerts and activity","YOUR WORKSPACE"},
+                {"Sync Center","sync_center","","sync","Encrypted offline queue and data health","YOUR WORKSPACE"},
                 {"Prime Snake","game","","game","A quick offline mobile game","YOUR WORKSPACE"}
         };
         List<String[]> visible=new ArrayList<>();
