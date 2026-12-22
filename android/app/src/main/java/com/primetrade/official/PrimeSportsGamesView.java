@@ -94,18 +94,24 @@ final class PrimeSportsGamesView extends LinearLayout {
     private float distance, boost = 100f, roadOffset, spawnTimer, hitCooldown;
     private float cueX = 210f, cueY = 250f;
     private final ArrayList<Ball> balls = new ArrayList<>();
+    private final ArrayList<SnookerPocketAnimation> pocketAnimations = new ArrayList<>();
     private final ArrayList<RoadObject> roadObjects = new ArrayList<>();
+    private String assignedGroup = null;
     private long lastFrameAt;
     private final PrimeSnookerPhysicsEngine snookerPhysics = new PrimeSnookerPhysicsEngine();
     private float snookerRenderAlpha = 1f;
 
     private final Runnable frame = new Runnable() {
         @Override public void run() {
-            if (destroyed || finished || paused || !moving && "snooker".equals(gameCode)) return;
-            if ("snooker".equals(gameCode)) updateSnooker();
-            else updateRace();
+            if (destroyed || paused || (finished && pocketAnimations.isEmpty())
+                    || (!moving && "snooker".equals(gameCode) && pocketAnimations.isEmpty())) return;
+            if ("snooker".equals(gameCode)) {
+                if (!finished && moving) updateSnooker();
+            } else if (!finished) updateRace();
             arena.invalidate();
-            if (!finished && (moving || "racing".equals(gameCode))) handler.postDelayed(this, 16L);
+            if (!pocketAnimations.isEmpty() || (!finished && (moving || "racing".equals(gameCode)))) {
+                handler.postDelayed(this, 16L);
+            }
         }
     };
 
@@ -704,26 +710,32 @@ final class PrimeSportsGamesView extends LinearLayout {
             if (sideSpinBar != null) sideSpinBar.setProgress(100);
             if (followSpinBar != null) followSpinBar.setProgress(100);
             balls.clear();
+            pocketAnimations.clear();
+            assignedGroup = null;
             cueX = 210f; cueY = 250f;
             balls.add(new Ball(cueX, cueY, 11f, 0, 0xFFF9F5E8, true));
-            int count = Math.min(10, 4 + level);
-            int made = 0;
-            // Pool-inspired numbered resin palette; rack size and progression stay unchanged.
-            int[] colours = {
-                    0xFFF1C83C,0xFF286FC7,0xFFCF3040,0xFF7548A5,0xFFE9892D,
-                    0xFF248B53,0xFF762D36,0xFF171B22,0xFFF1C83C,0xFF286FC7
+            // Complete 15-ball 8-Ball rack. The black 8 is centred; opposite rack corners
+            // contain one solid and one stripe as on a regulation pool table.
+            int[] rack = {1,9,2,3,8,10,11,4,12,5,6,14,7,15,13};
+            int[] colorsByNumber = {
+                    0xFFF9F5E8, 0xFFF1C83C,0xFF286FC7,0xFFCF3040,0xFF7548A5,
+                    0xFFE9892D,0xFF248B53,0xFF762D36,0xFF171B22,0xFFF1C83C,
+                    0xFF286FC7,0xFFCF3040,0xFF7548A5,0xFFE9892D,0xFF248B53,
+                    0xFF762D36
             };
-            for (int row=0; made<count; row++) {
-                for (int col=0; col<=row && made<count; col++) {
-                    balls.add(new Ball(565f + row*23f, 250f + (col-row/2f)*24f,
-                            11f, made + 1, colours[made % colours.length], false));
-                    made++;
+            int made = 0;
+            for (int row=0; row<5; row++) {
+                for (int col=0; col<=row; col++) {
+                    int number=rack[made++];
+                    balls.add(new Ball(565f + row*19.25f,
+                            250f + (col-row/2f)*22.2f,
+                            11f, number, colorsByNumber[number], false));
                 }
             }
             snookerPhysics.reset(balls);
             snookerRenderAlpha = 1f;
             aimAngle = 0f;
-            setMessage("Precision pot assist: tap a coloured ball, then tap a pocket. Adjust power and strike.");
+            setMessage("8-BALL POOL · Choose a ball and pocket for precision ghost-ball guidance. Clear your group, then pocket the black 8.");
         } else {
             lane=1;distance=0f;coins=0;lives=3;boost=100f;roadOffset=0f;
             spawnTimer=0f;hitCooldown=0f;roadObjects.clear();
@@ -861,6 +873,7 @@ final class PrimeSportsGamesView extends LinearLayout {
         for (int i = 1; i < balls.size(); i++) {
             Ball target = balls.get(i);
             if (target.pocketed) continue;
+            if (target.number == 8 && (assignedGroup == null || groupRemaining() > 0)) continue;
             AimSolution candidate = calculateAimGeometry(cue.x, cue.y, target.x, target.y,
                     pocket[0], pocket[1], target.r);
             if (candidate == null) continue;
@@ -884,6 +897,10 @@ final class PrimeSportsGamesView extends LinearLayout {
         Ball cue = balls.get(0);
         Ball target = balls.get(ballIndex);
         if (cue.pocketed || target.pocketed) return;
+        if (target.number == 8 && (assignedGroup == null || groupRemaining() > 0)) {
+            setMessage("CLEAR YOUR SOLIDS / STRIPES FIRST · The black 8-ball is locked until your group is cleared.");
+            return;
+        }
         float[] pocket = SNOOKER_POCKETS[pocketIndex];
         AimSolution geometry = calculateAimGeometry(cue.x, cue.y, target.x, target.y,
                 pocket[0], pocket[1], target.r);
@@ -923,7 +940,7 @@ final class PrimeSportsGamesView extends LinearLayout {
                     && aimSolution.objectPathClear ? "CLEAR LINE" : "CHECK LINE";
             String text = String.format(Locale.US,
                     "TARGET %s → POCKET %d  ·  CUE %.0f units  ·  POT %.0f units\nCUT %.1f°  ·  AIM %.1f°  ·  POWER %d%%  ·  %s",
-                    ballColourName(target.color), selectedPocketIndex + 1,
+                    ballColourName(target), selectedPocketIndex + 1,
                     aimSolution.cueDistance, aimSolution.objectDistance,
                     aimSolution.cutAngleDegrees, normalisedAimDegrees(aimAngle),
                     Math.round(power * 100f), status);
@@ -932,7 +949,7 @@ final class PrimeSportsGamesView extends LinearLayout {
                     + "%  ·  RECOMMENDED");
         } else if (selectedTargetBallIndex > 0 && selectedTargetBallIndex < balls.size()) {
             Ball target = balls.get(selectedTargetBallIndex);
-            aimReadout.setText("TARGET " + ballColourName(target.color)
+            aimReadout.setText("TARGET " + ballColourName(target)
                     + " SELECTED  ·  Tap one of the six pockets to calculate the contact point.");
             if (powerLabel != null) powerLabel.setText("CUE POWER  ·  " + Math.round(power * 100f) + "%");
         } else {
@@ -948,14 +965,40 @@ final class PrimeSportsGamesView extends LinearLayout {
         return degrees < 0f ? degrees + 360f : degrees;
     }
 
-    private static String ballColourName(int color) {
-        if (color == 0xFFCE374B) return "RED";
-        if (color == 0xFFF1C74B) return "YELLOW";
-        if (color == 0xFF399967) return "GREEN";
-        if (color == 0xFF68B7DF) return "BLUE";
-        if (color == 0xFFB679D1) return "PURPLE";
-        if (color == 0xFFE99D59) return "ORANGE";
-        return "BALL";
+    private static String ballColourName(Ball ball) {
+        if (ball == null) return "BALL";
+        if (ball.number == 8) return "BLACK 8";
+        if (ball.number >= 9) return "STRIPE " + ball.number;
+        return "SOLID " + ball.number;
+    }
+
+    private int groupRemaining() {
+        if (assignedGroup == null) return 7;
+        int remaining=0;
+        for (int i=1;i<balls.size();i++) {
+            Ball ball=balls.get(i);
+            if (ball.pocketed || ball.number==8) continue;
+            boolean own="SOLIDS".equals(assignedGroup)
+                    ? ball.number>=1 && ball.number<=7
+                    : ball.number>=9 && ball.number<=15;
+            if (own) remaining++;
+        }
+        return remaining;
+    }
+
+    private boolean isLegalEightBall() {
+        return assignedGroup != null && groupRemaining() == 0;
+    }
+
+    private static int nearestPoolPocket(float x,float y) {
+        int best=0;
+        float bestDistance=Float.MAX_VALUE;
+        for(int i=0;i<SNOOKER_POCKETS.length;i++){
+            float dx=x-SNOOKER_POCKETS[i][0],dy=y-SNOOKER_POCKETS[i][1];
+            float d=dx*dx+dy*dy;
+            if(d<bestDistance){bestDistance=d;best=i;}
+        }
+        return best;
     }
 
     private void strikeSnooker() {
@@ -980,6 +1023,12 @@ final class PrimeSportsGamesView extends LinearLayout {
         long now = android.os.SystemClock.elapsedRealtime();
         float elapsedSeconds = Math.max(0f, (now - lastFrameAt) / 1000f);
         lastFrameAt = now;
+
+        boolean hadGroupBeforeShot=assignedGroup!=null;
+        int ownBallsBeforeShot=hadGroupBeforeShot?groupRemaining():-1;
+        boolean[] wasPocketed=new boolean[balls.size()];
+        for(int i=0;i<balls.size();i++)wasPocketed[i]=balls.get(i).pocketed;
+
         PrimeSnookerPhysicsEngine.FrameResult result = snookerPhysics.advance(
                 balls, elapsedSeconds, 54f, 846f, 58f, 442f,
                 SNOOKER_POCKETS, cueX, cueY);
@@ -991,23 +1040,51 @@ final class PrimeSportsGamesView extends LinearLayout {
                 ball.rollAngle += speed * visualDelta * .085f;
             }
         }
-        if (result.pottedCount > 0) {
-            potted += result.pottedCount;
-            score += result.pottedCount * 80;
+
+        boolean eightPotted=false;
+        ArrayList<Ball> newlyPotted=new ArrayList<>();
+        for(int i=1;i<balls.size();i++){
+            Ball ball=balls.get(i);
+            if(!wasPocketed[i] && ball.pocketed){
+                newlyPotted.add(ball);
+                Ball visual=new Ball(ball.x,ball.y,ball.r,ball.number,ball.color,false);
+                visual.rollAngle=ball.rollAngle;
+                int pocket=nearestPoolPocket(ball.x,ball.y);
+                pocketAnimations.add(new SnookerPocketAnimation(visual,ball.x,ball.y,
+                        SNOOKER_POCKETS[pocket][0],SNOOKER_POCKETS[pocket][1],now));
+                if(ball.number==8)eightPotted=true;
+                else if(assignedGroup==null){
+                    assignedGroup=ball.number<=7?"SOLIDS":"STRIPES";
+                }
+            }
+        }
+
+        if(result.pottedCount>0){
+            potted+=result.pottedCount;
+            score+=result.pottedCount*80;
             updateHud();
         }
-        if (result.cueScratched) {
+        if(result.cueScratched){
             fouls++;
-            score = Math.max(0, score - 50);
-            setMessage("FOUL · Cue ball scratched. Try a softer angle and strike.");
+            score=Math.max(0,score-50);
+            setMessage("FOUL · Cue ball scratched · Ball in hand. Reposition and continue.");
         }
-        moving = result.moving;
-        int target = balls.size() - 1;
-        if (potted >= target) {
-            finish(true);
+
+        moving=result.moving;
+        if(eightPotted){
+            // An 8-ball pocketed on the same shot as the last group ball is a loss;
+            // the group must already have been clear before the black ball is played.
+            finish(hadGroupBeforeShot && ownBallsBeforeShot==0);
             return;
         }
-        if (!moving) setMessage("Balls settled · Adjust your angle and strike again.");
+        if(assignedGroup!=null && groupRemaining()==0 && !newlyPotted.isEmpty()){
+            setMessage("GROUP CLEARED · "+assignedGroup+" complete · The black 8-ball is now open.");
+        }else if(!newlyPotted.isEmpty() && assignedGroup!=null){
+            setMessage("GOOD POT · "+assignedGroup+" · "+groupRemaining()+" remaining · Keep control of the cue ball.");
+        }
+        if(!moving && pocketAnimations.isEmpty()){
+            setMessage("Balls settled · "+(isLegalEightBall()?"BLACK 8-BALL OPEN · Line up the final pot.":"Adjust your angle and strike again."));
+        }
     }
 
     private boolean nearPocket(float x,float y,float radius) {
@@ -1124,6 +1201,15 @@ final class PrimeSportsGamesView extends LinearLayout {
             this.previousX=x;this.previousY=y;
         }
     }
+    private static final class SnookerPocketAnimation {
+        final Ball ball;
+        final float startX,startY,pocketX,pocketY;
+        final long startedAtMs;
+        SnookerPocketAnimation(Ball ball,float startX,float startY,float pocketX,float pocketY,long startedAtMs){
+            this.ball=ball;this.startX=startX;this.startY=startY;
+            this.pocketX=pocketX;this.pocketY=pocketY;this.startedAtMs=startedAtMs;
+        }
+    }
     private static final class RoadObject {
         int lane;float y;boolean coin,hit;int color;
         RoadObject(int lane,float y,boolean coin,int color){this.lane=lane;this.y=y;this.coin=coin;this.color=color;}
@@ -1135,7 +1221,8 @@ final class PrimeSportsGamesView extends LinearLayout {
         private android.animation.ValueAnimator ambientAnimator;
         ArenaCanvas(Context context){
             super(context);
-            setLayerType("snooker".equals(gameCode)?View.LAYER_TYPE_HARDWARE:View.LAYER_TYPE_SOFTWARE,null);
+            // Both arenas are continuously animated; use the accelerated Canvas path for both.
+            setLayerType(View.LAYER_TYPE_HARDWARE,null);
             paint.setDither(true);paint.setFilterBitmap(true);paint.setSubpixelText(true);
             if("snooker".equals(gameCode))ambientAnimator=PrimeArcadeCanvas.startAmbient(this);
         }
@@ -1282,6 +1369,7 @@ final class PrimeSportsGamesView extends LinearLayout {
             for (Ball ball : balls) {
                 if (!ball.pocketed) drawSnookerBall(canvas, ball);
             }
+            drawPocketAnimations(canvas);
 
             if (!moving && !finished && !balls.isEmpty()) {
                 Ball cue = balls.get(0);
@@ -1300,7 +1388,7 @@ final class PrimeSportsGamesView extends LinearLayout {
             paint.setColor(0xFFF2D49A);
             paint.setTextSize(13.5f);
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            canvas.drawText("PRIME TRADE  /  SNOOKER PRO", 62, 24, paint);
+            canvas.drawText("PRIME TRADE  /  8-BALL POOL PRO", 62, 24, paint);
 
             paint.setColor(0xE9092030);
             canvas.drawRoundRect(new RectF(654, 5, 851, 34), 9, 9, paint);
@@ -1426,6 +1514,26 @@ final class PrimeSportsGamesView extends LinearLayout {
             canvas.drawOval(new RectF(x-r*.49f,y-r*.66f,x+r*.02f,y-r*.51f),paint);
             paint.setColor(0x2AFFFFFF);
             canvas.drawCircle(x+r*.40f,y+r*.33f,r*.11f,paint);
+        }
+
+        private void drawPocketAnimations(Canvas canvas) {
+            long now=android.os.SystemClock.uptimeMillis();
+            for(int i=pocketAnimations.size()-1;i>=0;i--){
+                SnookerPocketAnimation fx=pocketAnimations.get(i);
+                float t=Math.max(0f,Math.min(1f,(now-fx.startedAtMs)/380f));
+                if(t>=1f){pocketAnimations.remove(i);continue;}
+                float eased=t*t*(3f-2f*t);
+                fx.ball.x=fx.startX+(fx.pocketX-fx.startX)*eased;
+                fx.ball.y=fx.startY+(fx.pocketY-fx.startY)*eased;
+                fx.ball.previousX=fx.ball.x;fx.ball.previousY=fx.ball.y;
+                fx.ball.r=11f*(1f-.84f*eased);
+                drawSnookerBall(canvas,fx.ball);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.1f*(1f-t));
+                paint.setColor(fx.ball.number==8?0xBFF2D28D:0x7F8CF3CB);
+                canvas.drawCircle(fx.pocketX,fx.pocketY,22f+9f*eased,paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
         }
 
         private int blendBallColor(int base, int overlay, float amount) {
@@ -1924,12 +2032,18 @@ final class PrimeSportsGamesView extends LinearLayout {
 
                     int targetIndex=nearestObjectBallIndex(x,y);
                     if(targetIndex>0){
+                        Ball tapped=balls.get(targetIndex);
+                        if(tapped.number==8 && !isLegalEightBall()){
+                            setMessage("BLACK 8-BALL LOCKED · Clear your assigned group before aiming at the black.");
+                            invalidate();
+                            return true;
+                        }
                         selectedTargetBallIndex=targetIndex;
                         selectedPocketIndex=-1;
                         assistedAim=false;
                         aimSolution=null;
                         updateAimReadout();
-                        setMessage("TARGET "+ballColourName(balls.get(targetIndex).color)
+                        setMessage("TARGET "+ballColourName(balls.get(targetIndex))
                                 +" SELECTED · Now tap one of the six pockets.");
                         invalidate();
                         return true;
