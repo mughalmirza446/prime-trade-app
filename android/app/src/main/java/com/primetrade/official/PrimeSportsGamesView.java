@@ -95,6 +95,8 @@ final class PrimeSportsGamesView extends LinearLayout {
     private final ArrayList<Ball> balls = new ArrayList<>();
     private final ArrayList<RoadObject> roadObjects = new ArrayList<>();
     private long lastFrameAt;
+    private final PrimeSnookerPhysicsEngine snookerPhysics = new PrimeSnookerPhysicsEngine();
+    private float snookerRenderAlpha = 1f;
 
     private final Runnable frame = new Runnable() {
         @Override public void run() {
@@ -663,6 +665,8 @@ final class PrimeSportsGamesView extends LinearLayout {
                     made++;
                 }
             }
+            snookerPhysics.reset(balls);
+            snookerRenderAlpha = 1f;
             aimAngle = 0f;
             setMessage("Precision pot assist: tap a coloured ball, then tap a pocket. Adjust power and strike.");
         } else {
@@ -914,50 +918,30 @@ final class PrimeSportsGamesView extends LinearLayout {
     }
 
     private void updateSnooker() {
-        float dt = Math.min(.04f, Math.max(.008f,
-                (android.os.SystemClock.elapsedRealtime() - lastFrameAt) / 1000f));
-        lastFrameAt = android.os.SystemClock.elapsedRealtime();
-        boolean any = false;
-        for (Ball ball : balls) {
-            if (ball.pocketed) continue;
-            ball.x += ball.vx * (dt * 60f);
-            ball.y += ball.vy * (dt * 60f);
-            ball.vx *= .987f;
-            ball.vy *= .987f;
-            if (Math.abs(ball.vx) + Math.abs(ball.vy) < .15f) {
-                ball.vx = 0; ball.vy = 0;
-            } else any = true;
-            if (ball.x < 54 + ball.r) { ball.x = 54 + ball.r; ball.vx = Math.abs(ball.vx) * .82f; }
-            if (ball.x > 846 - ball.r) { ball.x = 846 - ball.r; ball.vx = -Math.abs(ball.vx) * .82f; }
-            if (ball.y < 58 + ball.r) { ball.y = 58 + ball.r; ball.vy = Math.abs(ball.vy) * .82f; }
-            if (ball.y > 442 - ball.r) { ball.y = 442 - ball.r; ball.vy = -Math.abs(ball.vy) * .82f; }
-            if (!ball.cue && !ball.pocketed && nearPocket(ball.x, ball.y, 23f)) {
-                ball.pocketed = true; ball.vx = 0; ball.vy = 0;
-                potted++; score += 80;
-                updateHud();
-            }
-            if (ball.cue && nearPocket(ball.x, ball.y, 21f)) {
-                fouls++; score = Math.max(0, score - 50);
-                ball.x=cueX;ball.y=cueY;ball.vx=0;ball.vy=0;
-                setMessage("FOUL · Cue ball scratched. Try a softer angle and strike.");
-            }
+        long now = android.os.SystemClock.elapsedRealtime();
+        float elapsedSeconds = Math.max(0f, (now - lastFrameAt) / 1000f);
+        lastFrameAt = now;
+        PrimeSnookerPhysicsEngine.FrameResult result = snookerPhysics.advance(
+                balls, elapsedSeconds, 54f, 846f, 58f, 442f,
+                SNOOKER_POCKETS, cueX, cueY);
+        snookerRenderAlpha = result.interpolationAlpha;
+        if (result.pottedCount > 0) {
+            potted += result.pottedCount;
+            score += result.pottedCount * 80;
+            updateHud();
         }
-        for (int i=0;i<balls.size();i++) for(int j=i+1;j<balls.size();j++) {
-            Ball a=balls.get(i),b=balls.get(j);
-            if(a.pocketed||b.pocketed)continue;
-            float dx=b.x-a.x,dy=b.y-a.y,d=(float)Math.hypot(dx,dy),min=a.r+b.r;
-            if(d>0f&&d<min){
-                float nx=dx/d,ny=dy/d,overlap=min-d;
-                a.x-=nx*overlap*.5f;a.y-=ny*overlap*.5f;
-                b.x+=nx*overlap*.5f;b.y+=ny*overlap*.5f;
-                float relative=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
-                if(relative<0){float impulse=-relative*.94f;a.vx-=impulse*nx;a.vy-=impulse*ny;b.vx+=impulse*nx;b.vy+=impulse*ny;any=true;}
-            }
+        if (result.cueScratched) {
+            fouls++;
+            score = Math.max(0, score - 50);
+            setMessage("FOUL · Cue ball scratched. Try a softer angle and strike.");
         }
-        moving=any;
-        int target=balls.size()-1;
-        if(potted>=target){finish(true);return;}
-        if(!moving)setMessage("Balls settled · Adjust your angle and strike again.");
+        moving = result.moving;
+        int target = balls.size() - 1;
+        if (potted >= target) {
+            finish(true);
+            return;
+        }
+        if (!moving) setMessage("Balls settled · Adjust your angle and strike again.");
     }
 
     private boolean nearPocket(float x,float y,float radius) {
@@ -1065,9 +1049,14 @@ final class PrimeSportsGamesView extends LinearLayout {
         destroyed=true;handler.removeCallbacks(frame);handler.removeCallbacks(challengePoll);super.onDetachedFromWindow();
     }
 
-    private static final class Ball {
-        float x,y,r,vx,vy;int color;boolean cue,pocketed;
-        Ball(float x,float y,float r,int unused,int color,boolean cue){this.x=x;this.y=y;this.r=r;this.color=color;this.cue=cue;}
+    static final class Ball {
+        float x,y,r,vx,vy,previousX,previousY;
+        int color;
+        boolean cue,pocketed;
+        Ball(float x,float y,float r,int unused,int color,boolean cue){
+            this.x=x;this.y=y;this.r=r;this.color=color;this.cue=cue;
+            this.previousX=x;this.previousY=y;
+        }
     }
     private static final class RoadObject {
         int lane;float y;boolean coin,hit;int color;
@@ -1245,37 +1234,39 @@ final class PrimeSportsGamesView extends LinearLayout {
 
         private void drawSnookerBall(Canvas canvas, Ball ball) {
             float r = ball.r;
+            float x = ball.previousX + (ball.x - ball.previousX) * snookerRenderAlpha;
+            float y = ball.previousY + (ball.y - ball.previousY) * snookerRenderAlpha;
             // Contact shadow is drawn as a soft oval so the board can stay GPU accelerated.
-            paint.setShader(new RadialGradient(ball.x, ball.y + r * .62f, r * 1.42f,
+            paint.setShader(new RadialGradient(x, y + r * .62f, r * 1.42f,
                     new int[]{0x7900060A, 0x3D00060A, 0x0000060A},
                     new float[]{0f, .58f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawOval(new RectF(ball.x - r * 1.28f, ball.y + r * .28f,
-                    ball.x + r * 1.28f, ball.y + r * 1.18f), paint);
+            canvas.drawOval(new RectF(x - r * 1.28f, y + r * .28f,
+                    x + r * 1.28f, y + r * 1.18f), paint);
             paint.setShader(null);
 
             int highlight = blendBallColor(ball.color, Color.WHITE, .68f);
             int shade = darkenBallColor(ball.color, .34f);
-            paint.setShader(new RadialGradient(ball.x - r * .40f, ball.y - r * .46f,
+            paint.setShader(new RadialGradient(x - r * .40f, y - r * .46f,
                     r * 1.62f,
                     new int[]{0xFFFFFEF5, highlight, ball.color, shade},
                     new float[]{0f, .22f, .62f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawCircle(ball.x, ball.y, r, paint);
+            canvas.drawCircle(x, y, r, paint);
             paint.setShader(null);
 
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(.75f);
             paint.setColor(0xAFFFFFFF);
-            canvas.drawCircle(ball.x, ball.y, r - .35f, paint);
+            canvas.drawCircle(x, y, r - .35f, paint);
             paint.setStyle(Paint.Style.FILL);
 
             // Two small specular reflections make each solid-colour ball read as polished resin.
             paint.setColor(0xDFFFFFFF);
-            canvas.drawCircle(ball.x - r * .34f, ball.y - r * .39f, r * .17f, paint);
+            canvas.drawCircle(x - r * .34f, y - r * .39f, r * .17f, paint);
             paint.setColor(0x8EFFFFFF);
-            canvas.drawOval(new RectF(ball.x - r * .48f, ball.y - r * .66f,
-                    ball.x + r * .03f, ball.y - r * .52f), paint);
+            canvas.drawOval(new RectF(x - r * .48f, y - r * .66f,
+                    x + r * .03f, y - r * .52f), paint);
             paint.setColor(0x26FFFFFF);
-            canvas.drawCircle(ball.x + r * .42f, ball.y + r * .34f, r * .12f, paint);
+            canvas.drawCircle(x + r * .42f, y + r * .34f, r * .12f, paint);
         }
 
         private int blendBallColor(int base, int overlay, float amount) {
