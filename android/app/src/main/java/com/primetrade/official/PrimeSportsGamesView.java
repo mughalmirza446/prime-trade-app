@@ -1026,8 +1026,8 @@ final class PrimeSportsGamesView extends LinearLayout {
 
         boolean hadGroupBeforeShot=assignedGroup!=null;
         int ownBallsBeforeShot=hadGroupBeforeShot?groupRemaining():-1;
-        boolean[] wasPocketed=new boolean[balls.size()];
-        for(int i=0;i<balls.size();i++)wasPocketed[i]=balls.get(i).pocketed;
+        int wasPocketedMask=0;
+        for(int i=0;i<balls.size();i++)if(balls.get(i).pocketed)wasPocketedMask|=(1<<i);
 
         PrimeSnookerPhysicsEngine.FrameResult result = snookerPhysics.advance(
                 balls, elapsedSeconds, 54f, 846f, 58f, 442f,
@@ -1042,11 +1042,11 @@ final class PrimeSportsGamesView extends LinearLayout {
         }
 
         boolean eightPotted=false;
-        ArrayList<Ball> newlyPotted=new ArrayList<>();
+        boolean gotNewPot=false;
         for(int i=1;i<balls.size();i++){
             Ball ball=balls.get(i);
-            if(!wasPocketed[i] && ball.pocketed){
-                newlyPotted.add(ball);
+            if((wasPocketedMask&(1<<i))==0 && ball.pocketed){
+                gotNewPot=true;
                 Ball visual=new Ball(ball.x,ball.y,ball.r,ball.number,ball.color,false);
                 visual.rollAngle=ball.rollAngle;
                 int pocket=nearestPoolPocket(ball.x,ball.y);
@@ -1077,9 +1077,9 @@ final class PrimeSportsGamesView extends LinearLayout {
             finish(hadGroupBeforeShot && ownBallsBeforeShot==0);
             return;
         }
-        if(assignedGroup!=null && groupRemaining()==0 && !newlyPotted.isEmpty()){
+        if(assignedGroup!=null && groupRemaining()==0 && gotNewPot){
             setMessage("GROUP CLEARED · "+assignedGroup+" complete · The black 8-ball is now open.");
-        }else if(!newlyPotted.isEmpty() && assignedGroup!=null){
+        }else if(gotNewPot && assignedGroup!=null){
             setMessage("GOOD POT · "+assignedGroup+" · "+groupRemaining()+" remaining · Keep control of the cue ball.");
         }
         if(!moving && pocketAnimations.isEmpty()){
@@ -1155,8 +1155,14 @@ final class PrimeSportsGamesView extends LinearLayout {
         submitChallengeScoreIfReady();
         primaryAction.setText(won?(level<maxLevel()?"NEXT STAGE  →":"REPLAY FINAL STAGE"):"RETRY STAGE");
         primaryAction.setVisibility(VISIBLE);
-        setMessage(won?(level<maxLevel()?"STAGE CLEARED · Stage "+next+" unlocked.":"CAMPAIGN COMPLETE · All stages cleared.")
-                :"RACE / FRAME ENDED · Your saved best score is safe. Retry to improve it.");
+        if ("snooker".equals(gameCode)) {
+            setMessage(won
+                    ? (level<maxLevel()?"8-BALL POOL WON · Frame "+next+" unlocked.":"8-BALL CAMPAIGN COMPLETE · All frames cleared.")
+                    : "8-BALL FOUL · The black ball was pocketed before your group was clear. Retry this frame.");
+        } else {
+            setMessage(won?(level<maxLevel()?"STAGE CLEARED · Stage "+next+" unlocked.":"CAMPAIGN COMPLETE · All stages cleared.")
+                    :"RACE ENDED · Your saved best score is safe. Retry to improve it.");
+        }
         updateHud();arena.invalidate();
     }
 
@@ -1181,7 +1187,8 @@ final class PrimeSportsGamesView extends LinearLayout {
             handler.removeCallbacks(challengePoll);
             handler.post(challengePoll);
         }
-        if (!finished && !paused && ("racing".equals(gameCode) || moving)) {
+        if ((!finished && !paused && ("racing".equals(gameCode) || moving))
+                || !pocketAnimations.isEmpty()) {
             lastFrameAt=android.os.SystemClock.elapsedRealtime();
             handler.removeCallbacks(frame);
             handler.post(frame);
