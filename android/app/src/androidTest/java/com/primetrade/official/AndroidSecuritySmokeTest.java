@@ -245,7 +245,6 @@ public final class AndroidSecuritySmokeTest {
                 android.Manifest.permission.WRITE_CONTACTS,
                 android.Manifest.permission.READ_SMS,
                 android.Manifest.permission.SEND_SMS,
-                android.Manifest.permission.RECORD_AUDIO,
                 android.Manifest.permission.CALL_PHONE,
                 android.Manifest.permission.READ_PHONE_STATE,
                 android.Manifest.permission.SYSTEM_ALERT_WINDOW
@@ -257,6 +256,8 @@ public final class AndroidSecuritySmokeTest {
         }
         assertTrue("Internet permission is required",
                 contains(requested, android.Manifest.permission.INTERNET));
+        assertTrue("Native Messenger voice notes need user-initiated foreground microphone access",
+                contains(requested, android.Manifest.permission.RECORD_AUDIO));
         boolean sideloadDistribution = BuildConfig.FLAVOR.startsWith("sideload");
         if (sideloadDistribution) {
             assertFalse("GitHub sideload APK must not declare sensitive location permission",

@@ -241,7 +241,7 @@ jobs:
             PERMISSIONS_FILE="/tmp/pt-permissions-$APK_LABEL.txt"
             BADGING_FILE="/tmp/pt-badging-$APK_LABEL.txt"
             $ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt dump permissions "$APK" | tee "$PERMISSIONS_FILE"
-            if grep -E "ACCESS_BACKGROUND_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|RECORD_AUDIO|CALL_PHONE|READ_PHONE_STATE|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" "$PERMISSIONS_FILE"; then
+            if grep -E "ACCESS_BACKGROUND_LOCATION|CAMERA|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|SEND_SMS|RECEIVE_SMS|CALL_PHONE|READ_PHONE_STATE|SYSTEM_ALERT_WINDOW|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" "$PERMISSIONS_FILE"; then
               echo "::error::Unexpected sensitive permission in $APK_LABEL."
               exit 1
             fi
@@ -256,6 +256,7 @@ jobs:
                 ;;
             esac
             grep -q "android.permission.INTERNET" "$PERMISSIONS_FILE"
+            grep -q "android.permission.RECORD_AUDIO" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must include user-initiated Messenger voice-note permission."; exit 1; }
             ! grep -q "android.permission.ACCESS_FINE_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request precise location."; exit 1; }
             ! grep -q "android.permission.ACCESS_BACKGROUND_LOCATION" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request background location."; exit 1; }
             ! grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$PERMISSIONS_FILE" || { echo "::error::$APK_LABEL must not request package installation privilege."; exit 1; }

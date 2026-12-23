@@ -533,6 +533,17 @@ public final class PrimeNativeChatView extends LinearLayout {
                 loadMessages(true,()->loadConversations());
             }));
         });
+        Button voice=button("🎙",false);voice.setContentDescription("Record and send voice message");
+        LinearLayout.LayoutParams voiceLp=lp(42,48);voiceLp.rightMargin=dp(4);compose.addView(voice,voiceLp);
+        voice.setOnClickListener(v->{
+            voice.setEnabled(false);
+            PrimeNativeChatVoice.request(context,currentConversationId,(message,error)->post(()->{
+                voice.setEnabled(true);
+                if(error!=null){if(!"Voice recording cancelled.".equals(error))say(error);return;}
+                say("Voice note sent securely.");
+                loadMessages(true,()->loadConversations());
+            }));
+        });
         composer=new EditText(context);composer.setHint("Type your message…");composer.setTextSize(12);
         composer.setTextColor(NAVY);composer.setHintTextColor(MUTED);
         composer.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);

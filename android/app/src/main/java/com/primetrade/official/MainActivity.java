@@ -761,7 +761,9 @@ public class MainActivity extends FragmentActivity {
 
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
-        if(requestCode==LOCATION_PERMISSION_REQUEST){
+        if(requestCode==PrimeNativeChatVoice.REQUEST_PERMISSION){
+            PrimeNativeChatVoice.handlePermissionResult(grantResults);
+        }else if(requestCode==LOCATION_PERMISSION_REQUEST){
             finishPendingLocationPermission(hasLocationPermission());
         }else if(requestCode==ACTION_LOCATION_PERMISSION_REQUEST){
             ActionLocationCallback callback=pendingActionLocationPermissionCallback;
@@ -2149,6 +2151,7 @@ public class MainActivity extends FragmentActivity {
     // Authentication system UI is excluded so biometric / device-PIN prompts
     // do not cause a re-lock loop.
     @Override protected void onPause(){
+        PrimeNativeChatVoice.onHostPause(this);
         stopAuthorizationProfileHeartbeat();
         // A Google interstitial temporarily pauses this activity; keep the game gate only for that ad.
         // All ordinary app/background pauses immediately disable ads.

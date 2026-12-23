@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.13.47` (versionCode 151; Android API 36; JDK 17)
+- Current source version: `1.13.48` (versionCode 152; Android API 36; JDK 17)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -60,14 +60,16 @@ Role-based navigation signed-in employee کی saved permissions کے مطابق 
 
 Supplier account snapshots offline view ہو سکتے ہیں، مگر online-only supplier operations کو offline success ظاہر نہیں کیا جاتا۔
 
-## 3A. Native employee Messenger · version 1.13.46
+## 3A. Native employee Messenger · version 1.13.48
 
 Native Android Messages now supports:
 - Private employee chats and team groups using the signed-in Official session.
 - Secure Android Documents / Photos picker for image, PDF, Office, text, archive, audio and video attachments up to 10 MB.
 - Private same-origin attachment streaming. The app downloads a selected attachment to its app-scoped cache and opens it through Android FileProvider; no public storage permission is requested.
 - Reply to a message, emoji reactions, edit your own text message within the server-enforced 15-minute window, and delete your own message. Group administrators can use server-approved moderation.
-- Voice-note messages can be opened through the Android audio handler. Native in-app recording still requires a separate microphone-recording implementation and explicit microphone permission.
+- Voice notes can be recorded in the foreground using the Messenger microphone button. Android explains the use first and requests `RECORD_AUDIO` only after the employee taps to record.
+- Recording is limited to 120 seconds / 8 MB, uses AAC in an MP4/M4A container, uploads to Official's shared `send_voice` API, and is cancelled without sending if the app leaves the foreground.
+- Voice notes received from Web or Android use the same private audio stream; image, PDF, Office and other attachment uploads continue to use the secure document/photo picker.
 
 Every upload is sent with the encrypted native sign-in session. The Official server remains authoritative for conversation membership, attachment byte validation, edit window and delete/moderation permissions. Messenger attachments are not added to the financial offline queue.
 
@@ -87,7 +89,7 @@ Every upload is sent with the encrypted native sign-in session. The Official ser
 - App lock Android biometric/device credential verification استعمال کر سکتا ہے۔
 - Official API HTTPS-only ہے؛ exact approved host اور redirect protections لاگو ہیں۔
 - Android backup disabled ہے تاکہ private outbox/cache consumer backup میں نہ جائے۔
-- GPS/location، contacts، SMS، microphone، phone، overlay یا broad file-storage permission declare نہیں کی جاتی۔
+- Camera، GPS/location، contacts، SMS، phone، overlay یا broad file-storage permission declare نہیں کی جاتی۔ Messenger کے لیے RECORD_AUDIO صرف voice button پر runtime prompt کے بعد استعمال ہوتی ہے؛ background microphone service یا background recording permission موجود نہیں۔
 - Safe diagnostics صرف app/device version، connection، last-sync اور local queue health share کرتی ہے۔ اس میں customer data، invoices، passwords یا session tokens شامل نہیں ہوتے۔
 - Invoice/CSV export کے لیے private app-scoped FileProvider استعمال ہوتا ہے۔
 
