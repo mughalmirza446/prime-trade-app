@@ -6,6 +6,10 @@ import java.util.Set;
 public final class PrimeAccessPolicy {
  private PrimeAccessPolicy(){}
 
+ private static boolean employeeMessagingRole(String role){
+  return setOf("owner","owner_assistant","admin","deputy_admin",
+   "senior_operations_executive","department_supervisor","staff","warehouse").contains(normalizedRole(role));
+ }
  private static String normalizedRole(String role){
   return role==null?"":role.trim().toLowerCase(java.util.Locale.ROOT);
  }
@@ -175,6 +179,7 @@ public final class PrimeAccessPolicy {
   if(module==null||module.trim().isEmpty())return false;
   String r=normalizedRole(role);
   if("owner".equals(r))return true;
+  if("messages".equals(module))return employeeMessagingRole(r);
   if(isGameOnly(r))return "game".equals(module);
   if("game".equals(module))return inRoleCeiling(r,module,department);
   if("settings".equals(module))return "admin".equals(r);
@@ -233,6 +238,7 @@ public final class PrimeAccessPolicy {
   if(section==null)return false;
   String r=normalizedRole(role);
   if("owner".equals(r))return true;
+  if("chat".equals(section))return employeeMessagingRole(r);
   if(isGameOnly(r))return isGameSection(section);
   if("applicant".equals(r))return isPlayableGameSection(section);
   // Game Zone is available immediately to every employee rank, independent of
@@ -270,6 +276,7 @@ public final class PrimeAccessPolicy {
    case "expenses":return "expenses";
    case "warehouse":case "suppliers":return "warehouse";
    case "reports":return "reports";
+   case "chat":return "messages";
    case "game":case "game_snake":case "game_block":case "game_sort":case "game_word":case "game_chess":case "game_reflex":return "game";
    default:return null;
   }

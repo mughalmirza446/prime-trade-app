@@ -480,6 +480,7 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.addView(navItem("⌂","Home","dashboard"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("🔔","Notifications","notifications"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("⚙","Settings","settings"),new LinearLayout.LayoutParams(0,dp(54),1));
+        bottomNav.addView(navItem("✉","Messages","chat"),new LinearLayout.LayoutParams(0,dp(54),1));
         addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(66)));
         render("dashboard");
     }
@@ -570,6 +571,7 @@ public class NativeWorkspaceView extends LinearLayout {
             if("notifications".equals(requestedSection))requestedSection="game_notifications";
             else if("settings".equals(requestedSection))requestedSection="game_settings";
             else if("files".equals(requestedSection))requestedSection="game_files";
+            else if("chat".equals(requestedSection)&&canOpenSection("chat"))requestedSection="chat";
             else requestedSection="game";
         }
         // A trusted, checksum-verified release can lock every account, including Game Zone-only.
@@ -631,6 +633,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "expenses": renderList("expenses","Expenses","title","amount",()->addExpense()); break;
                 case "warehouse": renderWarehouse(); break;
                 case "reports": renderReports(); break;
+                case "chat": renderChat(); break;
                 case "rank-requests": renderRankRequests(); break;
                 case "profile": renderProfile(); break;
                 case "settings": renderSettings(); break;
@@ -785,6 +788,7 @@ public class NativeWorkspaceView extends LinearLayout {
             case "warehouse": return "warehouse";
             case "suppliers": return "warehouse";
             case "reports": return "reports";
+            case "chat": return "messages";
             default: return null;
         }
     }
@@ -3421,6 +3425,19 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(note);
     }
 
+    private void renderChat(){
+        heading("PRIME TRADE Messages",
+                "Private one-to-one employee conversations and team groups. Only current conversation members can read messages.");
+        if(remoteAction==null||!androidOnline()){
+            empty("Connect to PRIME TRADE to load private messages. Chats are not copied into the offline business-record queue.");
+            return;
+        }
+        PrimeNativeChatView chat=new PrimeNativeChatView(activity,remoteAction);
+        LinearLayout.LayoutParams chatLp=new LinearLayout.LayoutParams(-1,-2);
+        chatLp.topMargin=dp(5);
+        body.addView(chat,chatLp);
+    }
+
     private void renderNotifications(){
         heading("Notifications & activity","Business alerts are limited to modules approved by the Owner.");
         if(isOwner()){
@@ -3446,7 +3463,7 @@ public class NativeWorkspaceView extends LinearLayout {
         item.setGravity(Gravity.CENTER);
         item.setPadding(dp(3),dp(4),dp(3),dp(3));
         item.setTag(page);
-        String iconName="dashboard".equals(page)?"home":"notifications".equals(page)?"bell":"settings";
+        String iconName="dashboard".equals(page)?"home":"notifications".equals(page)?"bell":"settings".equals(page)?"settings":"message-circle";
         SmartIconView icon=new SmartIconView(activity,iconName,0xFFC2D2DC,0x18FFFFFF);
         TextView title=new TextView(activity);
         title.setText(label);title.setTextSize(8.5f);
@@ -3468,7 +3485,7 @@ public class NativeWorkspaceView extends LinearLayout {
             boolean permitted=canOpenSection(page);child.setVisibility(permitted?View.VISIBLE:View.GONE);
             if(permitted)visible++;
             boolean selected=page.equals(section)
-                    ||("dashboard".equals(page)&&!"notifications".equals(section)&&!"settings".equals(section));
+                    ||("dashboard".equals(page)&&!"notifications".equals(section)&&!"settings".equals(section)&&!"chat".equals(section));
             int color=selected?0xFFFFDFA1:0xFFC5D5DE;
             child.setBackground(selected?gradient(0xFF245362,0xFF176861,13,0x66E4BF79):round(0x12FFFFFF,13));
             if(child instanceof LinearLayout){
