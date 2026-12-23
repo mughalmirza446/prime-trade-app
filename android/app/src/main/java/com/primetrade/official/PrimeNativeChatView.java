@@ -191,7 +191,7 @@ public final class PrimeNativeChatView extends LinearLayout {
     }
 
     private void showList(){
-        showConversation=false;currentConversationId="";
+        showConversation=false;currentConversationId="";composer=null;
         hasMoreMessages=false;loadingOlderMessages=false;preserveScrollOnRender=false;
         removeAllViews();
         LinearLayout head=column();
@@ -353,7 +353,7 @@ public final class PrimeNativeChatView extends LinearLayout {
         if(TextUtils.isEmpty(currentConversationId))return;
         String path="/api/chat?action=messages&conversation_id="+currentConversationId;
         call(path,"GET",null,(data,error)->{
-            if(error!=null||data==null){say(error==null?"Could not load messages.":error);return;}
+            if(error!=null||data==null){preserveScrollOnRender=false;say(error==null?"Could not load messages.":error);return;}
             JSONObject conversation=data.optJSONObject("conversation");
             currentType=conversation==null?"direct":conversation.optString("type","direct");
             currentTitle=conversation==null?"PRIME TRADE conversation":
@@ -408,6 +408,9 @@ public final class PrimeNativeChatView extends LinearLayout {
     }
 
     private void renderConversation(){
+        String draft=composer==null?"":composer.getText().toString();
+        boolean restoreComposerFocus=composer!=null&&composer.hasFocus();
+        int draftCursor=composer==null?0:composer.getSelectionStart();
         showConversation=true;removeAllViews();
         LinearLayout header=row();header.setPadding(dp(7),dp(8),dp(7),dp(8));header.setBackground(surface(0xFFF8FBFA,BORDER));
         Button back=button("‹ Chats",false);header.addView(back,lp(78,42));
@@ -476,7 +479,13 @@ public final class PrimeNativeChatView extends LinearLayout {
         composer.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setMinLines(1);composer.setMaxLines(4);
         composer.setBackground(surface(Color.WHITE,BORDER));composer.setPadding(dp(12),dp(8),dp(12),dp(8));
+        composer.setText(draft);
         compose.addView(composer,new LinearLayout.LayoutParams(0,dp(50),1));
+        if(restoreComposerFocus){
+            composer.requestFocus();
+            int safeCursor=Math.max(0,Math.min(draftCursor,composer.length()));
+            composer.setSelection(safeCursor);
+        }
         Button send=button("➤",true);LinearLayout.LayoutParams sendLp=lp(54,48);sendLp.leftMargin=dp(7);compose.addView(send,sendLp);
         send.setOnClickListener(v->sendMessage());
         addView(compose,lp(-1,-2));
