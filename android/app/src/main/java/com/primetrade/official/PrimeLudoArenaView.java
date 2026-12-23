@@ -472,11 +472,12 @@ final class PrimeLudoArenaView extends LinearLayout {
             playerCardLp.topMargin=dp(4);
             players.addView(playerCard,playerCardLp);
         }
-        Button refresh=button("REFRESH ROOM",false);
+        Button refresh=button(offlineMatch?"LOCAL MATCH · NO SERVER SYNC":"REFRESH ROOM",false);
         LayoutParams refreshLp=new LayoutParams(-1,dp(39));
         refreshLp.topMargin=dp(7);
         root.addView(refresh,refreshLp);
-        refresh.setOnClickListener(v->loadCurrentRoom(false));
+        refresh.setEnabled(!offlineMatch);
+        if(!offlineMatch)refresh.setOnClickListener(v->loadCurrentRoom(false));
 
         addView(root,new LayoutParams(-1,-2));
         if(refreshButton!=null)refreshButton.setVisibility(offlineMatch?GONE:VISIBLE);
@@ -513,6 +514,7 @@ final class PrimeLudoArenaView extends LinearLayout {
             room.put("my_seat",0);room.put("my_turn",true);room.put("current_turn_seat",0);room.put("current_turn_color","RED");
             room.put("pending_die",JSONObject.NULL);room.put("legal_pawns",new JSONArray());room.put("move_log",new JSONArray());room.put("version",1);
         }catch(JSONException error){setStatus("The offline Ludo match could not start.",true);offlineMatch=false;return;}
+        roomHost.removeAllViews();roomHost.setVisibility(GONE);
         root=null;currentRoom=null;matchId="";
         openRoom(room,false);
         setStatus("OFFLINE MATCH READY · No internet required. Moves are processed on this phone.",false);
@@ -730,7 +732,7 @@ final class PrimeLudoArenaView extends LinearLayout {
     private int colorFor(String name){
         if("RED".equalsIgnoreCase(name))return COLORS[0];
         if("GREEN".equalsIgnoreCase(name))return COLORS[1];
-        if("YELLOW".equalsIgnoreCase(name))return 0xFF9B7427;
+        if("YELLOW".equalsIgnoreCase(name))return 0xFFD49A2D;
         return COLORS[3];
     }
 
