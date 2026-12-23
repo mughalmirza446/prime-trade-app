@@ -483,6 +483,11 @@ public class NativeWorkspaceView extends LinearLayout {
         bottomNav.addView(navItem("⚙","Settings","settings"),new LinearLayout.LayoutParams(0,dp(54),1));
         bottomNav.addView(navItem("✉","Messages","chat"),new LinearLayout.LayoutParams(0,dp(54),1));
         addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(66)));
+
+        // Keep the fixed navigation chrome on the same smooth native depth system as every section.
+        PrimeGameUi.applyArcadeDepth(appBar);
+        PrimeGameUi.applyArcadeDepth(statusCard);
+        PrimeGameUi.applyArcadeDepth(bottomNav);
         render("dashboard");
     }
 
