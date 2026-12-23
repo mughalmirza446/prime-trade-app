@@ -161,4 +161,49 @@ public class PrimeSnookerPhysicsEngineTest {
                 Math.hypot(follow.vx,follow.vy)>Math.hypot(plain.vx,plain.vy));
         assertTrue("Follow spin must remain physically bounded.",follow.vx<10f);
     }
+    @Test
+    public void fastBallCrossingTheMiddlePocketMouthIsCaptured() {
+        PrimeSportsGamesView.Ball object=ball(420f,58f,0f,0f,false);
+        ArrayList<PrimeSportsGamesView.Ball> balls=new ArrayList<>();
+        balls.add(object);
+        PrimeSnookerPhysicsEngine engine=new PrimeSnookerPhysicsEngine();
+        engine.reset(balls);
+        object.vx=120f;
+        PrimeSnookerPhysicsEngine.FrameResult result=engine.advance(
+                balls,PrimeSnookerPhysicsEngine.FIXED_STEP_SECONDS,
+                54f,846f,58f,442f,POCKETS,210f,250f);
+        assertTrue("A ball crossing the pocket opening must be counted.",result.pottedCount==1);
+        assertTrue("The ball must leave the playable table.",object.pocketed);
+    }
+
+    @Test
+    public void fastBallCrossingTheSidePocketMouthIsCaptured() {
+        PrimeSportsGamesView.Ball object=ball(450f,410f,0f,0f,false);
+        ArrayList<PrimeSportsGamesView.Ball> balls=new ArrayList<>();
+        balls.add(object);
+        PrimeSnookerPhysicsEngine engine=new PrimeSnookerPhysicsEngine();
+        engine.reset(balls);
+        object.vy=120f;
+        PrimeSnookerPhysicsEngine.FrameResult result=engine.advance(
+                balls,PrimeSnookerPhysicsEngine.FIXED_STEP_SECONDS,
+                54f,846f,58f,442f,POCKETS,210f,250f);
+        assertTrue("A ball crossing the side pocket mouth must be counted.",result.pottedCount==1);
+        assertTrue(object.pocketed);
+    }
+
+    @Test
+    public void aBallNearButOutsideThePocketMouthIsNotCaptured() {
+        PrimeSportsGamesView.Ball object=ball(420f,95f,0f,0f,false);
+        ArrayList<PrimeSportsGamesView.Ball> balls=new ArrayList<>();
+        balls.add(object);
+        PrimeSnookerPhysicsEngine engine=new PrimeSnookerPhysicsEngine();
+        engine.reset(balls);
+        object.vx=120f;
+        PrimeSnookerPhysicsEngine.FrameResult result=engine.advance(
+                balls,PrimeSnookerPhysicsEngine.FIXED_STEP_SECONDS,
+                54f,846f,58f,442f,POCKETS,210f,250f);
+        assertEquals(0,result.pottedCount);
+        assertFalse(object.pocketed);
+    }
+
 }

@@ -18,7 +18,7 @@ final class PrimeSnookerPhysicsEngine {
     static final float BALL_RESTITUTION = .965f;
     static final float CUSHION_RESTITUTION = .86f;
     static final float STOP_SPEED = .15f;
-    private static final float POCKET_CAPTURE_RADIUS = 22.5f;
+    private static final float POCKET_CAPTURE_RADIUS = 27.5f;
 
     private float accumulator;
 
@@ -135,7 +135,10 @@ final class PrimeSnookerPhysicsEngine {
                 ball.vy = 0f;
             }
 
-            if (isNearPocket(ball.x, ball.y, pockets, POCKET_CAPTURE_RADIUS)) {
+            // Inspect the full path for this fixed physics step. Fast balls can cross
+            // a pocket mouth without ending the frame near the pocket centre.
+            if (crossesPocketMouth(ball.previousX, ball.previousY, ball.x, ball.y,
+                    pockets, POCKET_CAPTURE_RADIUS)) {
                 ball.vx = 0f;
                 ball.vy = 0f;
                 if (ball.cue) {
@@ -226,11 +229,23 @@ final class PrimeSnookerPhysicsEngine {
         return false;
     }
 
-    private static boolean isNearPocket(float x, float y, float[][] pockets, float radius) {
+    private static boolean crossesPocketMouth(float fromX, float fromY,
+                                                float toX, float toY,
+                                                float[][] pockets, float radius) {
         if (pockets == null) return false;
+        float dx = toX - fromX;
+        float dy = toY - fromY;
+        float lengthSquared = dx * dx + dy * dy;
         for (float[] pocket : pockets) {
             if (pocket == null || pocket.length < 2) continue;
-            if (Math.hypot(x - pocket[0], y - pocket[1]) < radius) return true;
+            float t = 0f;
+            if (lengthSquared > 0.000001f) {
+                t = ((pocket[0] - fromX) * dx + (pocket[1] - fromY) * dy) / lengthSquared;
+                t = Math.max(0f, Math.min(1f, t));
+            }
+            float closestX = fromX + dx * t;
+            float closestY = fromY + dy * t;
+            if (Math.hypot(closestX - pocket[0], closestY - pocket[1]) <= radius) return true;
         }
         return false;
     }

@@ -643,6 +643,8 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_coach": renderGameZone(); PrimeNativeGameCoach.open(activity,remoteAction); break;
                 case "game_notifications": renderGameNotifications(); break;
                 case "game_online": renderGameOnline(); break;
+                case "game_friends": renderGameFriendsChat(); break;
+                case "game_ludo": renderLudoArena(); break;
                 case "game_store": renderGameStore(); break;
                 case "game_tournaments": renderNativeTournamentCenter(); break;
                 case "game_analytics": renderNativeGameAnalytics(); break;
@@ -2855,7 +2857,7 @@ public class NativeWorkspaceView extends LinearLayout {
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("17 GAMES   ·   4 LIVE MULTIPLAYER TITLES   ·   SPORTS CHALLENGES   ·   PERSONAL BESTS");
+        intro.setText("18 GAMES   ·   3–4 PLAYER LUDO   ·   LIVE MULTIPLAYER ARENA   ·   PERSONAL BESTS");
         intro.setTextColor(0xFFEBD6A8);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -2871,6 +2873,9 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameUtilityCard("LIVE MULTIPLAYER ARENA",
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
+        addGameUtilityCard("GAMING FRIENDS CHAT",
+                "Private player-tag friendships, accepted friend requests and one-to-one social messages. Separate from Employee Messages.",
+                "game_friends", "message-circle");
         addGameConnectivityBanner();
         addPrimeCoreRuntimeUnit("GAME ZONE");
 
@@ -2887,6 +2892,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("TETRIS PRO", "100 arcade stages · Faster falling speed · Combo clears", "BLOCK ARENA 09", "game_tetris", 0xFF6EA8FF);
         addGameCard("CONNECT FOUR", "100 AI campaign levels · Challenge mode or two players", "STRATEGY 10", "game_connect", 0xFFFF8E9A);
         addGameCard("CHECKERS PRO", "100 strategy levels · Mandatory captures · Kings & multi-jumps", "TACTICS LAB 11", "game_checkers", 0xFF43D4A5);
+        addGameCard("LUDO PRO · 3–4 PLAYERS", "Private room codes · Server dice · Captures · Online arena & tournament tables", "BOARD ARENA 12", "game_ludo", 0xFFFFC76C);
         cardTitle("REACTION & LOGIC CHALLENGES");
         addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 12", "game_reflex", 0xFF42D9B7);
         addGameCard("TIC-TAC-TOE ARENA", "20 levels · Smart AI · Local two-player mode", "TACTICAL ARENA 13", "game_tictactoe", 0xFF64D9E8);
@@ -3436,6 +3442,32 @@ public class NativeWorkspaceView extends LinearLayout {
         LinearLayout.LayoutParams chatLp=new LinearLayout.LayoutParams(-1,-2);
         chatLp.topMargin=dp(5);
         body.addView(chat,chatLp);
+    }
+
+    private void renderGameFriendsChat() {
+        heading("GAME ZONE · FRIENDS CHAT",
+                "A separate player-to-player social space. Friends are found only by a Gaming Player Tag; employee directories and business messages are not included.");
+        if(remoteAction==null||!androidOnline()){
+            empty("Connect to PRIME TRADE Official to use private Gaming Friends Chat. Your business Employee Messenger remains a separate feature.");
+            return;
+        }
+        PrimeNativeGameFriendsChatView friends=new PrimeNativeGameFriendsChatView(activity,remoteAction);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(5);
+        body.addView(friends,lp);
+    }
+
+    private void renderLudoArena() {
+        heading("LUDO PRO · MULTIPLAYER ARENA",
+                "Play with three or four PRIME TRADE Game Zone players. Room membership, dice, turns, captures and wins are verified by the Official server.");
+        if(remoteAction==null||!androidOnline()){
+            empty("Connect to PRIME TRADE Official to create or join a live Ludo table. No offline move will be presented as a verified multiplayer result.");
+            return;
+        }
+        PrimeLudoArenaView ludo=new PrimeLudoArenaView(activity,remoteAction);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(5);
+        body.addView(ludo,lp);
     }
 
     private void renderNotifications(){
