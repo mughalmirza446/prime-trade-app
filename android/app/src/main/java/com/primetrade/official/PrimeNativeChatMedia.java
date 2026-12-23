@@ -1,12 +1,32 @@
 package com.primetrade.official;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.pdf.PdfRenderer;
+import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
-import android.webkit.MimeTypeMap;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -15,21 +35,58 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import java.util.UUID;
 
-/** Secure native Messenger file picker, multipart uploader and private attachment viewer. */
+/**
+ * Native Messenger media handling.
+ *
+ * Incoming attachments are fetched only into the app-private cache. Audio is
+ * played in the chat UI. Images, PDFs and text are previewed in-app. Formats
+ * that require another Android viewer are handed off temporarily and deleted
+ * when the user returns to PRIME TRADE.
+ */
 final class PrimeNativeChatMedia {
     static final int REQUEST_PICK = 4310;
     interface Callback { void complete(JSONObject message, String error); }
+    private interface CacheCallback { void complete(File file, String mime, String error); }
+
+    private static final int NAVY=0xFF0C2937;
+    private static final int TEAL=0xFF18776F;
+    private static final int MUTED=0xFF6B8088;
+    private static final int BORDER=0xFFDCE7E5;
+    private static final int MAX_ATTACHMENT_BYTES=10*1024*1024;
+    private static final Handler MAIN=new Handler(Looper.getMainLooper());
+
     private static Activity pendingActivity;
     private static String pendingConversation;
     private static Callback pendingCallback;
+
+    private static final List<File> externalPreviewFiles=new ArrayList<>();
+    private static AudioSession activeAudio;
+
+    private static final Runnable audioTicker=new Runnable() {
+        @Override public void run() {
+            AudioSession session=activeAudio;
+            if(session==null||!session.playing||session.player==null)return;
+            try {
+                int position=session.player.getCurrentPosition();
+                updateAudioControls(session,position);
+                MAIN.postDelayed(this,250L);
+            } catch(Exception error) {
+                finishAudio(session,"Playback stopped.");
+            }
+        }
+    };
 
     private PrimeNativeChatMedia() {}
 
@@ -82,7 +139,7 @@ final class PrimeNativeChatMedia {
         }
         final Uri uri=data.getData();
         try { activity.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-        catch (Exception ignored) { /* A transient picker grant is sufficient for this immediate upload. */ }
+        catch (Exception ignored) { /* A transient picker grant is enough for the immediate upload. */ }
         Toast.makeText(activity,"Uploading Messenger attachment…",Toast.LENGTH_SHORT).show();
         new Thread(() -> upload(activity,conversationId,uri,callback)).start();
         return true;
@@ -99,8 +156,7 @@ final class PrimeNativeChatMedia {
         try {
             JSONObject credentials=AuthVault.read(activity);
             if (credentials == null) throw new IllegalStateException("Please sign in again before sending a file.");
-            String fileName=queryFileName(activity,uri);
-            fileName=safeFileName(fileName);
+            String fileName=safeFileName(queryFileName(activity,uri));
             byte[] bytes;
             try (InputStream input=activity.getContentResolver().openInputStream(uri);
                  ByteArrayOutputStream output=new ByteArrayOutputStream()) {
@@ -108,7 +164,7 @@ final class PrimeNativeChatMedia {
                 byte[] buffer=new byte[8192];
                 int count;
                 while ((count=input.read(buffer))!=-1) {
-                    if (output.size()+count>10L*1024L*1024L)
+                    if (output.size()+count>MAX_ATTACHMENT_BYTES)
                         throw new IllegalArgumentException("Messenger files must be 10 MB or smaller.");
                     output.write(buffer,0,count);
                 }
@@ -116,11 +172,7 @@ final class PrimeNativeChatMedia {
             }
             if (bytes.length==0) throw new IllegalArgumentException("The selected file is empty.");
             String mime=activity.getContentResolver().getType(uri);
-            if (mime==null || !mime.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+")) {
-                String ext=fileExtension(fileName);
-                String guessed=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
-                mime=guessed==null?"application/octet-stream":guessed;
-            }
+            if (mime==null || !mime.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+")) mime="application/octet-stream";
             String boundary="----PrimeTradeChat"+UUID.randomUUID().toString().replace("-","");
             String clientId=UUID.randomUUID().toString().replace("-","");
             ByteArrayOutputStream multipart=new ByteArrayOutputStream();
@@ -132,7 +184,7 @@ final class PrimeNativeChatMedia {
             multipart.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
             byte[] requestBytes=multipart.toByteArray();
 
-            connection=OfficialHttp.open(new URL("https://prime-trade-v14.hatchable.site/api/chat?action=send_file").toString());
+            connection=OfficialHttp.open("https://prime-trade-v14.hatchable.site/api/chat?action=send_file");
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(45000);
@@ -151,9 +203,8 @@ final class PrimeNativeChatMedia {
             if(!response.optBoolean("ok",false))throw new IllegalStateException(response.optString("error","Official did not confirm the attachment."));
             JSONObject message=response.optJSONObject("message");
             if(message==null) {
-                long messageId=response.optLong("message_id",0);
                 message=new JSONObject();
-                message.put("id",messageId);
+                message.put("id",response.optLong("message_id",0));
                 message.put("attachment_type","file");
                 message.put("file_name",fileName);
             }
@@ -189,33 +240,339 @@ final class PrimeNativeChatMedia {
         return name.length()>120?name.substring(0,120):name;
     }
 
-    private static String fileExtension(String name) {
-        int dot=name.lastIndexOf('.');
+    private static String extension(String name) {
+        int dot=name==null?-1:name.lastIndexOf('.');
         return dot>=0&&dot<name.length()-1?name.substring(dot+1).toLowerCase(java.util.Locale.ROOT):"";
     }
 
-    static void openAttachment(Context context,String conversationId,long messageId,String fileName,String mime) {
-        openPrivateStream(context,"/api/chat?action=file_stream&conversation_id="+Uri.encode(conversationId)+"&message_id="+messageId,
-                fileName,mime,"attachment");
+    private static String extensionForMime(String mime,String fallbackName) {
+        String existing=extension(fallbackName);
+        if(!existing.isEmpty())return "."+existing;
+        String value=mime==null?"":mime.toLowerCase(java.util.Locale.ROOT);
+        if(value.contains("webm"))return ".webm";
+        if(value.contains("ogg"))return ".ogg";
+        if(value.contains("mpeg")||value.contains("mp3"))return ".mp3";
+        if(value.contains("wav"))return ".wav";
+        if(value.contains("mp4")||value.contains("m4a"))return ".m4a";
+        if(value.contains("pdf"))return ".pdf";
+        if(value.contains("png"))return ".png";
+        if(value.contains("jpeg")||value.contains("jpg"))return ".jpg";
+        return ".bin";
     }
 
-    static void openVoice(Context context,String conversationId,long messageId) {
-        openPrivateStream(context,"/api/chat?action=audio_stream&conversation_id="+Uri.encode(conversationId)+"&message_id="+messageId,
-                "prime-trade-voice-note.webm","audio/webm","voice");
+    static View createVoicePlayerView(Context context,String conversationId,long messageId,int durationSeconds) {
+        LinearLayout card=new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(context,10),dp(context,8),dp(context,10),dp(context,8));
+        GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFFF1F8F5,0xFFE6F2EE});
+        background.setCornerRadius(dp(context,13));
+        background.setStroke(dp(context,1),0xFFD4E5DD);
+        card.setBackground(background);
+
+        LinearLayout top=new LinearLayout(context);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=new TextView(context);
+        title.setText("VOICE MESSAGE");
+        title.setTextColor(NAVY);
+        title.setTextSize(9);
+        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        top.addView(title,new LinearLayout.LayoutParams(0,dp(context,26),1));
+
+        Button speed=new Button(context);
+        speed.setText("1×");
+        speed.setAllCaps(false);
+        speed.setTextSize(10);
+        speed.setMinWidth(dp(context,48));
+        speed.setMinHeight(dp(context,34));
+        speed.setPadding(dp(context,5),0,dp(context,5),0);
+        top.addView(speed);
+        card.addView(top);
+
+        SeekBar seek=new SeekBar(context);
+        seek.setMax(Math.max(1000,Math.max(1,durationSeconds)*1000));
+        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(TEAL));
+        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(TEAL));
+        card.addView(seek,new LinearLayout.LayoutParams(-1,dp(context,30)));
+
+        LinearLayout bottom=new LinearLayout(context);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        Button play=new Button(context);
+        play.setText("▶ Play");
+        play.setAllCaps(false);
+        play.setTextSize(11);
+        play.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        play.setTextColor(Color.WHITE);
+        play.setBackground(roundDrawable(TEAL,dp(context,10)));
+        play.setMinHeight(dp(context,40));
+        bottom.addView(play,new LinearLayout.LayoutParams(dp(context,104),dp(context,40)));
+
+        TextView elapsed=new TextView(context);
+        elapsed.setText("00:00 / "+formatMillis(Math.max(1,durationSeconds)*1000));
+        elapsed.setTextColor(MUTED);
+        elapsed.setTextSize(9);
+        elapsed.setGravity(Gravity.CENTER);
+        bottom.addView(elapsed,new LinearLayout.LayoutParams(0,dp(context,38),1));
+
+        Button remove=new Button(context);
+        remove.setText("Remove copy");
+        remove.setAllCaps(false);
+        remove.setTextSize(9);
+        remove.setTextColor(NAVY);
+        remove.setBackground(roundDrawable(Color.WHITE,dp(context,9)));
+        remove.setMinHeight(dp(context,36));
+        remove.setPadding(dp(context,7),0,dp(context,7),0);
+        bottom.addView(remove);
+        card.addView(bottom);
+
+        TextView state=new TextView(context);
+        state.setText("Plays privately in this chat · temporary copy only");
+        state.setTextColor(MUTED);
+        state.setTextSize(8);
+        state.setPadding(0,dp(context,3),0,0);
+        card.addView(state);
+
+        AudioControls controls=new AudioControls(play,remove,speed,seek,elapsed,state);
+        String key=conversationId+":"+messageId;
+        if(activeAudio!=null&&!activeAudio.key.equals(key))stopAudioPlayback();
+        AudioSession session=activeAudio;
+        if(session!=null&&session.key.equals(key)) {
+            session.controls=controls;
+            updateAudioControls(session,session.player==null?0:safePosition(session.player));
+        } else {
+            play.setText("▶ Play");
+            remove.setEnabled(false);
+        }
+
+        play.setOnClickListener(v->toggleVoice(context,conversationId,messageId,durationSeconds,controls));
+        remove.setOnClickListener(v->removeAudioCopy(key));
+        speed.setOnClickListener(v->cyclePlaybackSpeed(key));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar,int progress,boolean fromUser) {
+                if(fromUser)elapsed.setText(formatMillis(progress)+" / "+formatMillis(Math.max(1,durationSeconds)*1000));
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                AudioSession current=activeAudio;
+                if(current!=null&&current.key.equals(key)&&current.prepared&&current.player!=null) {
+                    try { current.player.seekTo(bar.getProgress()); } catch(Exception ignored) {}
+                }
+            }
+        });
+        return card;
     }
 
-    private static void openPrivateStream(Context context,String path,String suggestedName,String fallbackMime,String kind) {
-        if(!AuthVault.hasCredentials(context)) {
-            Toast.makeText(context,"Please sign in again to open this private attachment.",Toast.LENGTH_LONG).show();
+    private static void toggleVoice(Context context,String conversationId,long messageId,int duration,AudioControls controls) {
+        String key=conversationId+":"+messageId;
+        AudioSession session=activeAudio;
+        if(session==null||!session.key.equals(key)) {
+            stopAudioPlayback();
+            session=new AudioSession(key,conversationId,messageId,duration);
+            session.controls=controls;
+            activeAudio=session;
+        } else session.controls=controls;
+
+        if(session.loading)return;
+        if(session.prepared&&session.player!=null) {
+            try {
+                if(session.player.isPlaying()) {
+                    session.player.pause();
+                    session.playing=false;
+                    MAIN.removeCallbacks(audioTicker);
+                    session.status="Paused · temporary audio stays in app cache";
+                    updateAudioControls(session,safePosition(session.player));
+                } else {
+                    session.player.start();
+                    session.playing=true;
+                    session.status="Playing in chat";
+                    MAIN.removeCallbacks(audioTicker);
+                    MAIN.post(audioTicker);
+                    updateAudioControls(session,safePosition(session.player));
+                }
+            } catch(Exception error) {
+                finishAudio(session,"Audio playback stopped.");
+            }
             return;
         }
-        Toast.makeText(context,"Downloading private "+kind+"…",Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
+        if(session.file!=null&&session.file.isFile()) {
+            prepareAudioPlayer(session);
+            return;
+        }
+        session.loading=true;
+        session.status="Loading private voice note…";
+        updateAudioControls(session,0);
+        String path="/api/chat?action=audio_stream&conversation_id="+Uri.encode(conversationId)+"&message_id="+messageId;
+        downloadPrivateToCache(context,path,"voice-note.webm","audio/webm",(file,mime,error)->{
+            if(activeAudio!=session) {
+                if(file!=null)file.delete();
+                return;
+            }
+            session.loading=false;
+            if(error!=null) {
+                session.status=error;
+                updateAudioControls(session,0);
+                return;
+            }
+            session.file=file;
+            session.mime=mime;
+            session.status="Preparing audio…";
+            updateAudioControls(session,0);
+            prepareAudioPlayer(session);
+        });
+    }
+
+    private static void prepareAudioPlayer(AudioSession session) {
+        if(session.file==null||!session.file.isFile()) {
+            session.status="Temporary audio copy is missing. Tap Play to fetch it again.";
+            updateAudioControls(session,0);
+            return;
+        }
+        try {
+            MediaPlayer player=new MediaPlayer();
+            session.player=player;
+            player.setOnPreparedListener(prepared->{
+                if(activeAudio!=session) {
+                    try { prepared.release(); } catch(Exception ignored) {}
+                    return;
+                }
+                session.prepared=true;
+                session.totalMs=prepared.getDuration()>0?prepared.getDuration():Math.max(1,session.durationSeconds)*1000;
+                session.playing=true;
+                session.status="Playing in chat";
+                try { prepared.start(); }
+                catch(Exception error) { finishAudio(session,"This audio could not be played on this device.");return; }
+                updateAudioControls(session,0);
+                MAIN.removeCallbacks(audioTicker);
+                MAIN.post(audioTicker);
+            });
+            player.setOnCompletionListener(done->{
+                if(activeAudio==session)finishAudio(session,"✓ Listened · temporary audio removed");
+                else try { done.release(); } catch(Exception ignored) {}
+            });
+            player.setOnErrorListener((failed,what,extra)->{
+                if(activeAudio==session)finishAudio(session,"This audio format is not supported by this Android device.");
+                return true;
+            });
+            player.setDataSource(session.file.getAbsolutePath());
+            player.prepareAsync();
+        } catch(Exception error) {
+            finishAudio(session,"Voice note could not be played. Try again or update Android.");
+        }
+    }
+
+    private static void cyclePlaybackSpeed(String key) {
+        AudioSession session=activeAudio;
+        if(session==null||!session.key.equals(key))return;
+        session.speed=session.speed==1f?1.5f:session.speed==1.5f?2f:1f;
+        if(session.controls!=null)session.controls.speed.setText(session.speed+"×");
+        if(session.prepared&&session.player!=null) {
+            try { session.player.setPlaybackParams(session.player.getPlaybackParams().setSpeed(session.speed)); }
+            catch(Exception ignored) {}
+        }
+    }
+
+    private static void removeAudioCopy(String key) {
+        AudioSession session=activeAudio;
+        if(session==null||!session.key.equals(key))return;
+        releaseAudioPlayer(session);
+        deleteFile(session.file);
+        session.file=null;
+        session.prepared=false;
+        session.loading=false;
+        session.playing=false;
+        session.status="Temporary copy removed · tap Play to listen again";
+        updateAudioControls(session,0);
+    }
+
+    private static void finishAudio(AudioSession session,String message) {
+        if(session==null)return;
+        MAIN.removeCallbacks(audioTicker);
+        releaseAudioPlayer(session);
+        deleteFile(session.file);
+        session.file=null;
+        session.prepared=false;
+        session.loading=false;
+        session.playing=false;
+        session.status=message;
+        updateAudioControls(session,0);
+    }
+
+    private static void releaseAudioPlayer(AudioSession session) {
+        MediaPlayer player=session.player;
+        session.player=null;
+        if(player!=null) {
+            try { if(player.isPlaying())player.stop(); } catch(Exception ignored) {}
+            try { player.reset(); } catch(Exception ignored) {}
+            try { player.release(); } catch(Exception ignored) {}
+        }
+    }
+
+    static void stopAudioPlayback() {
+        AudioSession session=activeAudio;
+        activeAudio=null;
+        if(session==null)return;
+        MAIN.removeCallbacks(audioTicker);
+        releaseAudioPlayer(session);
+        deleteFile(session.file);
+        session.file=null;
+        session.playing=false;
+        session.loading=false;
+    }
+
+    private static int safePosition(MediaPlayer player) {
+        try { return player.getCurrentPosition(); } catch(Exception ignored) { return 0; }
+    }
+
+    private static void updateAudioControls(AudioSession session,int position) {
+        AudioControls controls=session.controls;
+        if(controls==null)return;
+        int max=session.totalMs>0?session.totalMs:Math.max(1,session.durationSeconds)*1000;
+        controls.seek.setMax(Math.max(1000,max));
+        controls.seek.setProgress(Math.min(Math.max(0,position),Math.max(1000,max)));
+        controls.elapsed.setText(formatMillis(position)+" / "+formatMillis(max));
+        controls.play.setText(session.loading?"Loading…":session.playing?"Ⅱ Pause":"▶ Play");
+        controls.play.setEnabled(!session.loading);
+        controls.remove.setEnabled(session.file!=null||session.player!=null);
+        controls.state.setText(session.status==null?"":session.status);
+        controls.speed.setText(session.speed+"×");
+    }
+
+    private static String formatMillis(int millis) {
+        int seconds=Math.max(0,millis)/1000;
+        return String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60);
+    }
+
+    static void openAttachment(Context context,String conversationId,long messageId,String fileName,String mime) {
+        if(!(context instanceof Activity))return;
+        String path="/api/chat?action=file_stream&conversation_id="+Uri.encode(conversationId)+"&message_id="+messageId;
+        Toast.makeText(context,"Opening private preview…",Toast.LENGTH_SHORT).show();
+        downloadPrivateToCache(context,path,fileName,mime,(file,actualMime,error)->{
+            if(error!=null) {
+                Toast.makeText(context,error,Toast.LENGTH_LONG).show();
+                return;
+            }
+            showAttachmentPreview((Activity)context,file,safeFileName(fileName),actualMime);
+        });
+    }
+
+    private static void downloadPrivateToCache(Context context,String path,String suggestedName,String fallbackMime,CacheCallback callback) {
+        if(!AuthVault.hasCredentials(context)) {
+            callback.complete(null,null,"Please sign in again to open this private attachment.");
+            return;
+        }
+        new Thread(()->{
             HttpURLConnection connection=null;
+            File target=null;
             try {
                 JSONObject credentials=AuthVault.read(context);
-                connection=OfficialHttp.open(new URL("https://prime-trade-v14.hatchable.site"+path).toString());
+                if(credentials==null)throw new IllegalStateException("Please sign in again to open this private attachment.");
+                connection=OfficialHttp.open("https://prime-trade-v14.hatchable.site"+path);
                 connection.setRequestMethod("GET");
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(45000);
+                connection.setUseCaches(false);
                 connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
                 connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
                 connection.setRequestProperty("Accept","*/*");
@@ -224,49 +581,293 @@ final class PrimeNativeChatMedia {
                     String body=OfficialHttp.readBody(connection,1024*1024);
                     throw new IllegalStateException(OfficialHttp.safeErrorMessage(body,code));
                 }
-                File folder=new File(context.getCacheDir(),"reports/chat");
-                if(!folder.exists()&&!folder.mkdirs())throw new IllegalStateException("Could not create the secure attachment cache.");
-                String safe=safeFileName(suggestedName);
-                File target=new File(folder,"pt-"+System.currentTimeMillis()+"-"+safe);
+                String mime=connection.getContentType();
+                if(mime==null||mime.trim().isEmpty())mime=fallbackMime;
+                int semicolon=mime.indexOf(';');
+                if(semicolon>=0)mime=mime.substring(0,semicolon).trim();
+                if(mime==null||mime.isEmpty())mime="application/octet-stream";
+
+                File folder=new File(context.getCacheDir(),"chat-preview");
+                if(!folder.exists()&&!folder.mkdirs())throw new IllegalStateException("Could not create private Messenger preview cache.");
+                target=File.createTempFile("pt-chat-",extensionForMime(mime,suggestedName),folder);
                 long total=0;
                 try(InputStream input=connection.getInputStream();FileOutputStream output=new FileOutputStream(target)) {
                     byte[] buffer=new byte[8192];
                     int count;
                     while((count=input.read(buffer))!=-1) {
                         total+=count;
-                        if(total>10L*1024L*1024L)throw new IllegalStateException("Attachment exceeds the 10 MB Messenger limit.");
+                        if(total>MAX_ATTACHMENT_BYTES)throw new IllegalStateException("Messenger attachments must be 10 MB or smaller.");
                         output.write(buffer,0,count);
                     }
                 }
-                String mime=connection.getContentType();
-                if(mime==null||mime.trim().isEmpty())mime=fallbackMime;
-                int semicolon=mime.indexOf(';');
-                if(semicolon>=0)mime=mime.substring(0,semicolon).trim();
-                Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".fileprovider",target);
-                Intent view=new Intent(Intent.ACTION_VIEW);
-                view.setDataAndType(uri,mime);
-                view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try {
-                    context.startActivity(Intent.createChooser(view,"Open PRIME TRADE attachment"));
-                } catch(Exception noViewer) {
-                    Intent share=new Intent(Intent.ACTION_SEND);
-                    share.setType(mime);
-                    share.putExtra(Intent.EXTRA_STREAM,uri);
-                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    context.startActivity(Intent.createChooser(share,"Share PRIME TRADE attachment"));
-                }
+                if(target.length()==0)throw new IllegalStateException("The private attachment is empty.");
+                File completed=target;
+                String completedMime=resolveMime(mime,suggestedName);
+                MAIN.post(()->callback.complete(completed,completedMime,null));
             } catch(Exception error) {
+                deleteFile(target);
                 String message=safeMessage(error);
-                android.os.Handler handler=new android.os.Handler(context.getMainLooper());
-                handler.post(() -> Toast.makeText(context,message,Toast.LENGTH_LONG).show());
+                MAIN.post(()->callback.complete(null,null,message));
             } finally {
                 if(connection!=null)connection.disconnect();
             }
         }).start();
     }
 
+    private static String resolveMime(String mime,String fileName) {
+        if(mime!=null&&!mime.equalsIgnoreCase("application/octet-stream"))return mime;
+        String ext=extension(fileName);
+        if("pdf".equals(ext))return "application/pdf";
+        if("doc".equals(ext))return "application/msword";
+        if("docx".equals(ext))return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if("xls".equals(ext))return "application/vnd.ms-excel";
+        if("xlsx".equals(ext))return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        if("ppt".equals(ext))return "application/vnd.ms-powerpoint";
+        if("pptx".equals(ext))return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+        if("txt".equals(ext)||"csv".equals(ext)||"log".equals(ext))return "text/plain";
+        if("jpg".equals(ext)||"jpeg".equals(ext))return "image/jpeg";
+        if("png".equals(ext))return "image/png";
+        if("gif".equals(ext))return "image/gif";
+        if("webp".equals(ext))return "image/webp";
+        return mime==null?"application/octet-stream":mime;
+    }
+
+    private static void showAttachmentPreview(Activity activity,File file,String fileName,String mime) {
+        if(activity.isFinishing()||activity.isDestroyed()){deleteFile(file);return;}
+        String type=resolveMime(mime,fileName);
+        try {
+            if(type.startsWith("image/")) {
+                showImagePreview(activity,file,fileName);
+            } else if("application/pdf".equals(type)||fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+                showPdfPreview(activity,file,fileName);
+            } else if(type.startsWith("text/")||type.contains("csv")||type.contains("json")||type.contains("xml")) {
+                showTextPreview(activity,file,fileName);
+            } else {
+                openWithExternalViewer(activity,file,fileName,type);
+            }
+        } catch(Exception error) {
+            deleteFile(file);
+            Toast.makeText(activity,"Preview could not be opened: "+safeMessage(error),Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static void showImagePreview(Activity activity,File file,String fileName) {
+        BitmapFactory.Options bounds=new BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(),bounds);
+        if(bounds.outWidth<=0||bounds.outHeight<=0)throw new IllegalStateException("This image file is damaged or unsupported.");
+        int maxWidth=activity.getResources().getDisplayMetrics().widthPixels*2;
+        int maxHeight=activity.getResources().getDisplayMetrics().heightPixels*2;
+        int sample=1;
+        while(bounds.outWidth/sample>maxWidth||bounds.outHeight/sample>maxHeight)sample*=2;
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inSampleSize=sample;
+        Bitmap bitmap=BitmapFactory.decodeFile(file.getAbsolutePath(),options);
+        if(bitmap==null)throw new IllegalStateException("Android could not decode this image.");
+        LinearLayout root=new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(activity,8),dp(activity,8),dp(activity,8),dp(activity,8));
+        ImageView image=new ImageView(activity);
+        image.setImageBitmap(bitmap);
+        image.setAdjustViewBounds(true);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        root.addView(image,new LinearLayout.LayoutParams(-1,0,1));
+        TextView note=new TextView(activity);
+        note.setText("Private in-app preview · temporary copy is removed when closed");
+        note.setTextColor(MUTED);
+        note.setTextSize(9);
+        note.setGravity(Gravity.CENTER);
+        root.addView(note,new LinearLayout.LayoutParams(-1,dp(activity,30)));
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(fileName).setView(root).setNegativeButton("Close",null).create();
+        dialog.setOnDismissListener(d->{if(!bitmap.isRecycled())bitmap.recycle();deleteFile(file);});
+        dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private static void showTextPreview(Activity activity,File file,String fileName) throws Exception {
+        byte[] bytes;
+        try(InputStream input=new FileInputStream(file);ByteArrayOutputStream output=new ByteArrayOutputStream()) {
+            byte[] buffer=new byte[4096];int count;
+            while((count=input.read(buffer))!=-1) {
+                if(output.size()+count>512*1024)break;
+                output.write(buffer,0,count);
+            }
+            bytes=output.toByteArray();
+        }
+        String content=new String(bytes,StandardCharsets.UTF_8);
+        ScrollView scroll=new ScrollView(activity);
+        TextView text=new TextView(activity);
+        text.setText(content);
+        text.setTextColor(NAVY);
+        text.setTextSize(12);
+        text.setPadding(dp(activity,14),dp(activity,12),dp(activity,14),dp(activity,12));
+        scroll.addView(text);
+        LinearLayout root=new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView note=new TextView(activity);
+        note.setText("Private in-app text preview · temporary copy is removed when closed");
+        note.setTextColor(MUTED);
+        note.setTextSize(9);
+        note.setGravity(Gravity.CENTER);
+        root.addView(note,new LinearLayout.LayoutParams(-1,dp(activity,30)));
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(fileName).setView(root).setNegativeButton("Close",null).create();
+        dialog.setOnDismissListener(d->deleteFile(file));
+        dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private static void showPdfPreview(Activity activity,File file,String fileName) throws Exception {
+        ParcelFileDescriptor descriptor=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
+        PdfRenderer renderer;
+        try { renderer=new PdfRenderer(descriptor); }
+        catch(Exception error) { descriptor.close();throw error; }
+        if(renderer.getPageCount()<=0) {
+            renderer.close();descriptor.close();throw new IllegalStateException("This PDF has no readable pages.");
+        }
+
+        LinearLayout root=new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(activity,8),dp(activity,8),dp(activity,8),dp(activity,8));
+        ImageView image=new ImageView(activity);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setBackgroundColor(0xFFE7ECEA);
+        root.addView(image,new LinearLayout.LayoutParams(-1,0,1));
+
+        LinearLayout controls=new LinearLayout(activity);
+        controls.setGravity(Gravity.CENTER);
+        Button previous=new Button(activity);previous.setText("‹ Previous");previous.setAllCaps(false);
+        TextView pageLabel=new TextView(activity);pageLabel.setTextColor(NAVY);pageLabel.setTextSize(10);pageLabel.setGravity(Gravity.CENTER);
+        Button next=new Button(activity);next.setText("Next ›");next.setAllCaps(false);
+        controls.addView(previous,new LinearLayout.LayoutParams(0,dp(activity,44),1));
+        controls.addView(pageLabel,new LinearLayout.LayoutParams(dp(activity,76),dp(activity,44)));
+        controls.addView(next,new LinearLayout.LayoutParams(0,dp(activity,44),1));
+        root.addView(controls);
+        TextView note=new TextView(activity);
+        note.setText("Private PDF preview · temporary copy is removed when closed");
+        note.setTextColor(MUTED);note.setTextSize(8);note.setGravity(Gravity.CENTER);
+        root.addView(note,new LinearLayout.LayoutParams(-1,dp(activity,26)));
+
+        PdfPreviewState state=new PdfPreviewState(renderer,descriptor,image,pageLabel);
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(fileName).setView(root).setNegativeButton("Close",null).create();
+        previous.setOnClickListener(v->{if(state.pageIndex>0){state.pageIndex--;renderPdfPage(activity,state);}});
+        next.setOnClickListener(v->{if(state.pageIndex<renderer.getPageCount()-1){state.pageIndex++;renderPdfPage(activity,state);}});
+        dialog.setOnDismissListener(d->{
+            if(state.bitmap!=null&&!state.bitmap.isRecycled())state.bitmap.recycle();
+            try { state.renderer.close(); } catch(Exception ignored) {}
+            try { state.descriptor.close(); } catch(Exception ignored) {}
+            deleteFile(file);
+        });
+        dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);
+        renderPdfPage(activity,state);
+    }
+
+    private static void renderPdfPage(Activity activity,PdfPreviewState state) {
+        try(PdfRenderer.Page page=state.renderer.openPage(state.pageIndex)) {
+            int availableWidth=Math.max(320,activity.getResources().getDisplayMetrics().widthPixels-dp(activity,38));
+            int availableHeight=Math.max(480,activity.getResources().getDisplayMetrics().heightPixels-dp(activity,190));
+            float scale=Math.min((float)availableWidth/page.getWidth(),(float)availableHeight/page.getHeight());
+            int width=Math.max(1,Math.round(page.getWidth()*scale));
+            int height=Math.max(1,Math.round(page.getHeight()*scale));
+            Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+            bitmap.eraseColor(Color.WHITE);
+            page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            if(state.bitmap!=null&&!state.bitmap.isRecycled())state.bitmap.recycle();
+            state.bitmap=bitmap;
+            state.image.setImageBitmap(bitmap);
+            state.pageLabel.setText((state.pageIndex+1)+" / "+state.renderer.getPageCount());
+        } catch(Exception error) {
+            Toast.makeText(activity,"Could not render this PDF page.",Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void openWithExternalViewer(Activity activity,File file,String fileName,String mime) {
+        try {
+            Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".fileprovider",file);
+            Intent view=new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(uri,mime==null||mime.isEmpty()?"application/octet-stream":mime);
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            view.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY);
+            externalPreviewFiles.add(file);
+            activity.startActivity(Intent.createChooser(view,"Open "+fileName+" · temporary preview"));
+            Toast.makeText(activity,"Opened in your document app. The temporary copy is cleared when you return.",Toast.LENGTH_LONG).show();
+        } catch(Exception error) {
+            externalPreviewFiles.remove(file);
+            deleteFile(file);
+            Toast.makeText(activity,"Install a compatible document viewer to open this file. No permanent download was saved.",Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Called when MainActivity returns from an external document viewer. */
+    static void onHostResume(Context context) {
+        Iterator<File> iterator=externalPreviewFiles.iterator();
+        while(iterator.hasNext()) {
+            File file=iterator.next();
+            deleteFile(file);
+            iterator.remove();
+        }
+        File folder=new File(context.getCacheDir(),"chat-preview");
+        File[] cached=folder.listFiles();
+        if(cached!=null) {
+            long cutoff=System.currentTimeMillis()-12L*60L*60L*1000L;
+            for(File file:cached)if(file.isFile()&&file.lastModified()<cutoff)deleteFile(file);
+        }
+    }
+
+    private static GradientDrawable roundDrawable(int color,int radius) {
+        GradientDrawable drawable=new GradientDrawable();
+        drawable.setColor(color);drawable.setCornerRadius(radius);return drawable;
+    }
+
+    private static int dp(Context context,float value) {
+        return (int)(value*context.getResources().getDisplayMetrics().density+0.5f);
+    }
+
+    private static void deleteFile(File file) {
+        if(file!=null&&file.exists())try { file.delete(); } catch(Exception ignored) {}
+    }
+
     private static String safeMessage(Exception error) {
         String value=error.getMessage();
         return value==null||value.trim().isEmpty()?"Messenger attachment could not be completed.":value;
+    }
+
+    private static final class AudioSession {
+        final String key,conversationId;
+        final long messageId;
+        final int durationSeconds;
+        AudioControls controls;
+        MediaPlayer player;
+        File file;
+        String mime,status="Ready to play";
+        int totalMs;
+        float speed=1f;
+        boolean loading,prepared,playing;
+        AudioSession(String key,String conversationId,long messageId,int duration) {
+            this.key=key;this.conversationId=conversationId;this.messageId=messageId;this.durationSeconds=Math.max(1,duration);
+            this.totalMs=this.durationSeconds*1000;
+        }
+    }
+
+    private static final class AudioControls {
+        final Button play,remove,speed;
+        final SeekBar seek;
+        final TextView elapsed,state;
+        AudioControls(Button play,Button remove,Button speed,SeekBar seek,TextView elapsed,TextView state) {
+            this.play=play;this.remove=remove;this.speed=speed;this.seek=seek;this.elapsed=elapsed;this.state=state;
+        }
+    }
+
+    private static final class PdfPreviewState {
+        final PdfRenderer renderer;
+        final ParcelFileDescriptor descriptor;
+        final ImageView image;
+        final TextView pageLabel;
+        int pageIndex=0;
+        Bitmap bitmap;
+        PdfPreviewState(PdfRenderer renderer,ParcelFileDescriptor descriptor,ImageView image,TextView pageLabel) {
+            this.renderer=renderer;this.descriptor=descriptor;this.image=image;this.pageLabel=pageLabel;
+        }
     }
 }
