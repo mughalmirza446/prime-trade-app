@@ -481,14 +481,17 @@ public final class PrimeNativeChatView extends LinearLayout {
         composer.setBackground(surface(Color.WHITE,BORDER));composer.setPadding(dp(12),dp(8),dp(12),dp(8));
         composer.setText(draft);
         compose.addView(composer,new LinearLayout.LayoutParams(0,dp(50),1));
-        if(restoreComposerFocus){
-            composer.requestFocus();
-            int safeCursor=Math.max(0,Math.min(draftCursor,composer.length()));
-            composer.setSelection(safeCursor);
-        }
         Button send=button("➤",true);LinearLayout.LayoutParams sendLp=lp(54,48);sendLp.leftMargin=dp(7);compose.addView(send,sendLp);
         send.setOnClickListener(v->sendMessage());
         addView(compose,lp(-1,-2));
+        TextView privacy=label("Private to current chat members · HTTPS · Not end-to-end encrypted",8,MUTED,false);
+        privacy.setPadding(dp(6),dp(4),dp(6),dp(2));
+        addView(privacy,lp(-1,-2));
+        if(restoreComposerFocus){
+            final EditText restoreField=composer;
+            final int safeCursor=Math.max(0,Math.min(draftCursor,restoreField.length()));
+            restoreField.post(()->{restoreField.requestFocus();restoreField.setSelection(safeCursor);});
+        }
         back.setOnClickListener(v->{currentConversationId="";showList();loadConversations();});
     }
 
