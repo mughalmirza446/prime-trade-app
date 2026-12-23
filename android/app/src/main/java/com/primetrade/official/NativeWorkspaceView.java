@@ -107,6 +107,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private final Runnable signOutAction;
     private final LedgerAction ledgerAction;
     private final RemoteAction remoteAction;
+    private final java.util.Map<String,JSONObject> sectionAnalyticsCache=new java.util.HashMap<>();
     private final DocumentUploadAction documentUploadAction;
     private final ProfilePhotoAction profilePhotoAction;
     private final SectionChangeAction sectionChangeAction;
@@ -670,12 +671,255 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_racing": renderSportsGame("racing"); break;
                 default: renderDashboard();
             }
+            if(!gameMode)appendNativeSectionAnalytics(requestedSection);
             // Apply native depth feedback to authorised business controls as well as arcade cards.
             PrimeGameUi.applyArcadeDepth(body);
             PrimeTradeVisuals.applyWorkspaceFinish(body, gameMode);
             animateWorkspaceTransition();
         } catch(RuntimeException error) {
             showRenderFailure(requestedSection,error);
+        }
+    }
+
+    private String nativeAnalyticsSection(String value){
+        if("chat".equals(value))return "messages";
+        if("smart_inventory".equals(value))return "warehouse";
+        if("update_required".equals(value)||"profile".equals(value)||"notifications".equals(value)
+                ||"sync_center".equals(value)||"game".equals(value)||isGameSection(value))return "";
+        switch(value){
+            case "dashboard":case "customers":case "suppliers":case "products":
+            case "warehouse":case "invoices":case "payments":case "expenses":
+            case "reports":case "rank-requests":case "settings":return value;
+            default:return "";
+        }
+    }
+
+    private void appendNativeSectionAnalytics(String nativeSection){
+        final String analyticsSection=nativeAnalyticsSection(nativeSection);
+        if(analyticsSection.isEmpty()||remoteAction==null)return;
+        LinearLayout panel=new LinearLayout(activity);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(13),dp(13),dp(13),dp(13));
+        panel.setBackground(gradient(0xFFFFFFFF,0xFFF2F8F6,16,0xFFD9E8E2));
+        panel.setElevation(dp(3));
+        LinearLayout.LayoutParams panelLp=new LinearLayout.LayoutParams(-1,-2);
+        panelLp.topMargin=dp(14);panelLp.bottomMargin=dp(14);
+        body.addView(panel,panelLp);
+
+        TextView kicker=new TextView(activity);
+        kicker.setText("PRIME TRADE · SMART SECTION ANALYTICS");
+        kicker.setTextColor(0xFF2A8D7D);kicker.setTextSize(8);kicker.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        panel.addView(kicker,new LinearLayout.LayoutParams(-1,-2));
+        TextView title=new TextView(activity);
+        title.setText("Performance & percentages");
+        title.setTextColor(0xFF183D43);title.setTextSize(16);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(-1,-2);titleLp.topMargin=dp(3);
+        panel.addView(title,titleLp);
+        TextView state=new TextView(activity);
+        state.setText("Loading verified section aggregates…");state.setTextColor(0xFF728984);state.setTextSize(9);
+        LinearLayout.LayoutParams stateLp=new LinearLayout.LayoutParams(-1,-2);stateLp.topMargin=dp(4);
+        panel.addView(state,stateLp);
+
+        LinearLayout filters=new LinearLayout(activity);filters.setOrientation(HORIZONTAL);filters.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams filterLp=new LinearLayout.LayoutParams(-1,-2);filterLp.topMargin=dp(10);filterLp.bottomMargin=dp(8);
+        panel.addView(filters,filterLp);
+        final String[] periods={"today","7d","30d","6m"};
+        final String[] labels={"TODAY","7 DAYS","30 DAYS","6 MONTHS"};
+        final String[] activePeriod={"30d"};
+        LinearLayout kpiGrid=new LinearLayout(activity);kpiGrid.setOrientation(VERTICAL);
+        panel.addView(kpiGrid,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout charts=new LinearLayout(activity);charts.setOrientation(VERTICAL);
+        LinearLayout.LayoutParams chartsLp=new LinearLayout.LayoutParams(-1,-2);chartsLp.topMargin=dp(7);
+        panel.addView(charts,chartsLp);
+        TextView note=new TextView(activity);
+        note.setTextColor(0xFF788D88);note.setTextSize(8);note.setPadding(0,dp(8),0,0);
+        panel.addView(note,new LinearLayout.LayoutParams(-1,-2));
+
+        Runnable[] loadHolder=new Runnable[1];
+        for(int i=0;i<periods.length;i++){
+            final String period=periods[i];
+            Button filter=actionButton(labels[i]);
+            filter.setTextSize(8);filter.setAllCaps(false);
+            LinearLayout.LayoutParams flp=new LinearLayout.LayoutParams(0,dp(34),1);
+            if(i>0)flp.leftMargin=dp(5);
+            filters.addView(filter,flp);
+            filter.setOnClickListener(v->{
+                activePeriod[0]=period;
+                for(int j=0;j<filters.getChildCount();j++){
+                    View child=filters.getChildAt(j);
+                    if(child instanceof Button){
+                        Button button=(Button)child;
+                        button.setAlpha(j==java.util.Arrays.asList(periods).indexOf(period)?1f:.64f);
+                    }
+                }
+                if(loadHolder[0]!=null)loadHolder[0].run();
+            });
+        }
+        for(int i=0;i<filters.getChildCount();i++)filters.getChildAt(i).setAlpha(i==2?1f:.64f);
+        loadHolder[0]=()->{
+            String period=activePeriod[0];
+            String cacheKey=analyticsSection+"|"+period;
+            JSONObject cached=sectionAnalyticsCache.get(cacheKey);
+            if(cached!=null){
+                renderNativeSectionAnalytics(cached,kpiGrid,charts,note,state);
+                return;
+            }
+            state.setText("Loading "+period+" aggregate measurements…");
+            charts.removeAllViews();kpiGrid.removeAllViews();
+            remoteAction.request("/api/section-analytics?section="+Uri.encode(analyticsSection)+"&period="+Uri.encode(period),
+                    "GET",null,(data,error)->activity.runOnUiThread(()->{
+                if(body.indexOfChild(panel)<0)return;
+                if(error!=null||data==null||!data.optBoolean("ok",false)){
+                    state.setText(error!=null?error:data==null?"Analytics are unavailable.":data.optString("error","Analytics are unavailable."));
+                    note.setText("Business records have not been changed.");
+                    charts.removeAllViews();kpiGrid.removeAllViews();
+                    return;
+                }
+                sectionAnalyticsCache.put(cacheKey,data);
+                renderNativeSectionAnalytics(data,kpiGrid,charts,note,state);
+            }));
+        };
+        loadHolder[0].run();
+    }
+
+    private void renderNativeSectionAnalytics(JSONObject data,LinearLayout kpiGrid,LinearLayout charts,TextView note,TextView state){
+        kpiGrid.removeAllViews();charts.removeAllViews();
+        JSONArray kpis=data.optJSONArray("kpis");
+        LinearLayout row=null;
+        if(kpis!=null){
+            for(int i=0;i<kpis.length();i++){
+                JSONObject item=kpis.optJSONObject(i);if(item==null)continue;
+                if(i%2==0){
+                    row=new LinearLayout(activity);row.setOrientation(HORIZONTAL);
+                    LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
+                    if(i>0)rowLp.topMargin=dp(7);
+                    kpiGrid.addView(row,rowLp);
+                }
+                LinearLayout metric=new LinearLayout(activity);metric.setOrientation(VERTICAL);metric.setPadding(dp(9),dp(9),dp(9),dp(9));
+                metric.setBackground(outlined(0xFFF9FCFA,11,0xFFE0ECE7));
+                TextView label=new TextView(activity);label.setText(item.optString("label","Metric"));label.setTextColor(0xFF718681);label.setTextSize(8);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                TextView value=new TextView(activity);value.setText(nativeAnalyticsValue(item));value.setTextColor(0xFF1B4548);value.setTextSize(15);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                LinearLayout.LayoutParams valueLp=new LinearLayout.LayoutParams(-1,-2);valueLp.topMargin=dp(3);
+                metric.addView(label);metric.addView(value,valueLp);
+                if(item.has("percentage")&&!item.isNull("percentage")){
+                    double pct=Math.max(0,Math.min(100,item.optDouble("percentage",0)));
+                    TextView percentage=new TextView(activity);percentage.setText(String.format(Locale.US,"%.1f%%",pct));percentage.setTextColor(0xFF258B79);percentage.setTextSize(8);percentage.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                    LinearLayout.LayoutParams pctLp=new LinearLayout.LayoutParams(-1,-2);pctLp.topMargin=dp(2);
+                    metric.addView(percentage,pctLp);
+                    ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+                    bar.setMax(100);bar.setProgress((int)Math.round(pct));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF39A995));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE4EEEA));
+                    LinearLayout.LayoutParams barLp=new LinearLayout.LayoutParams(-1,dp(4));barLp.topMargin=dp(5);metric.addView(bar,barLp);
+                }
+                LinearLayout.LayoutParams metricLp=new LinearLayout.LayoutParams(0,-2,1);
+                if(i%2==0)metricLp.rightMargin=dp(4);else metricLp.leftMargin=dp(4);
+                row.addView(metric,metricLp);
+            }
+            if(kpis.length()%2==1&&row!=null){
+                View filler=new View(activity);row.addView(filler,new LinearLayout.LayoutParams(0,dp(2),1));
+            }
+        }
+        JSONArray chartsArray=data.optJSONArray("charts");
+        if(chartsArray!=null){
+            for(int i=0;i<chartsArray.length();i++){
+                JSONObject chart=chartsArray.optJSONObject(i);if(chart==null)continue;
+                TextView heading=new TextView(activity);heading.setText(chart.optString("name","Analytics chart"));heading.setTextColor(0xFF27484A);heading.setTextSize(10);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                LinearLayout.LayoutParams headingLp=new LinearLayout.LayoutParams(-1,-2);headingLp.topMargin=dp(i==0?6:13);headingLp.bottomMargin=dp(4);
+                charts.addView(heading,headingLp);
+                NativeSectionChartView visual=new NativeSectionChartView(activity,chart);
+                charts.addView(visual,new LinearLayout.LayoutParams(-1,visual.getDesiredHeight()));
+            }
+        }
+        JSONArray notes=data.optJSONArray("notes");
+        StringBuilder noteText=new StringBuilder();
+        if(notes!=null)for(int i=0;i<notes.length();i++){if(i>0)noteText.append(" · ");noteText.append(notes.optString(i));}
+        note.setText(noteText.toString());
+        String period=data.optString("period","30d");
+        state.setText("Updated "+new java.text.SimpleDateFormat("dd MMM, hh:mm a",Locale.US).format(new Date())+" PKT · "+period+" · aggregate-only");
+    }
+
+    private String nativeAnalyticsValue(JSONObject item){
+        if(item==null||!item.has("value")||item.isNull("value"))return "—";
+        double value=item.optDouble("value",0);
+        String unit=item.optString("unit","count");
+        if("percent".equals(unit))return String.format(Locale.US,"%.1f%%",value);
+        if("PKR".equals(unit))return "PKR "+String.format(Locale.US,"%,.0f",value);
+        if("units".equals(unit))return String.format(Locale.US,"%,.0f units",value);
+        return String.format(Locale.US,"%,.1f",value).replace(".0","");
+    }
+
+    private final class NativeSectionChartView extends View{
+        private final JSONObject chart;
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        NativeSectionChartView(Context context,JSONObject chart){super(context);this.chart=chart;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        int getDesiredHeight(){
+            JSONArray items=chart.optJSONArray("items"),points=chart.optJSONArray("points");
+            int count=items!=null?items.length():points!=null?points.length():0;
+            return dp(items!=null?Math.max(118,Math.min(260,42+count*29)):155);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float w=getWidth(),h=getHeight(),pad=dp(9);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFF4F8F6);
+            canvas.drawRoundRect(new RectF(0,0,w,h),dp(10),dp(10),paint);
+            JSONArray items=chart.optJSONArray("items");
+            if(items!=null){drawBreakdown(canvas,items,w,h,pad);return;}
+            JSONArray points=chart.optJSONArray("points");
+            if(points==null||points.length()==0){
+                paint.setColor(0xFF82938D);paint.setTextSize(dp(10));
+                canvas.drawText("No saved activity for this period.",pad,h/2,paint);return;
+            }
+            drawTrend(canvas,points,w,h,pad);
+        }
+        private void drawBreakdown(Canvas canvas,JSONArray items,float w,float h,float pad){
+            int count=Math.min(items.length(),7);
+            float labelX=pad,barX=dp(12),barW=Math.max(dp(80),w-dp(100)),startY=dp(9),step=dp(29);
+            for(int i=0;i<count;i++){
+                JSONObject item=items.optJSONObject(i);if(item==null)continue;
+                String label=item.optString("label","Other");if(label.length()>21)label=label.substring(0,19)+"…";
+                double pct=Math.max(0,Math.min(100,item.optDouble("percentage",0)));
+                paint.setStyle(Paint.Style.FILL);paint.setTextSize(dp(8));paint.setTypeface(Typeface.DEFAULT);
+                paint.setColor(0xFF526A65);canvas.drawText(label,labelX,startY+dp(8),paint);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setColor(0xFF258B79);
+                canvas.drawText(String.format(Locale.US,"%.1f%%",pct),w-dp(48),startY+dp(8),paint);
+                RectF track=new RectF(barX,startY+dp(13),barX+barW,startY+dp(19));
+                paint.setColor(0xFFE1ECE7);canvas.drawRoundRect(track,dp(4),dp(4),paint);
+                float[] colors={0xFF2E9B88,0xFFD6AA61,0xFF6691D2,0xFFC57EA5,0xFF7EA65C,0xFFD17E69,0xFF5AADC2};
+                paint.setColor(colors[i%colors.length]);
+                RectF fill=new RectF(barX,startY+dp(13),barX+barW*(float)pct/100f,startY+dp(19));
+                canvas.drawRoundRect(fill,dp(4),dp(4),paint);
+                startY+=step;
+            }
+        }
+        private void drawTrend(Canvas canvas,JSONArray points,float w,float h,float pad){
+            int count=points.length(),display=Math.min(count,8);
+            double max=1;for(int i=0;i<count;i++)max=Math.max(max,points.optJSONObject(i)==null?0:points.optJSONObject(i).optDouble("value",0));
+            float top=dp(13),bottom=h-dp(22),left=dp(22),right=w-dp(10),plotH=bottom-top,plotW=right-left;
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));paint.setColor(0xFFDCE8E2);
+            for(int g=0;g<3;g++){float y=top+plotH*g/2f;canvas.drawLine(left,y,right,y,paint);}
+            boolean bars="count".equals(chart.optString("unit"))||"units".equals(chart.optString("unit"))||"invoices".equals(chart.optString("unit"))||"messages".equals(chart.optString("unit"))||"accounts".equals(chart.optString("unit"));
+            Path path=new Path();boolean started=false;
+            paint.setStyle(Paint.Style.FILL);
+            for(int i=0;i<display;i++){
+                int sourceIndex=count-display+i;JSONObject point=points.optJSONObject(sourceIndex);if(point==null)continue;
+                double value=Math.max(0,point.optDouble("value",0));
+                float x=left+(display==1?plotW/2f:i*plotW/Math.max(1,display-1));
+                float y=bottom-(float)(value/max)*plotH;
+                if(bars){
+                    float bw=Math.min(dp(24),plotW/Math.max(1,display)*.55f);
+                    paint.setColor(0xFF3A9F8F);canvas.drawRoundRect(new RectF(x-bw/2f,y,x+bw/2f,bottom),dp(3),dp(3),paint);
+                }else{
+                    if(!started){path.moveTo(x,y);started=true;}else path.lineTo(x,y);
+                    paint.setColor(0xFF3A9F8F);canvas.drawCircle(x,y,dp(3),paint);
+                }
+                if(i==0||i==display-1||display<=4){
+                    paint.setColor(0xFF738780);paint.setTextSize(dp(7));paint.setTypeface(Typeface.DEFAULT);
+                    String label=point.optString("label","");if(label.length()>7)label=label.substring(label.length()-5);
+                    canvas.drawText(label,x-dp(10),h-dp(7),paint);
+                }
+            }
+            if(!bars&&started){
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(0xFF3A9F8F);canvas.drawPath(path,paint);
+            }
         }
     }
 
