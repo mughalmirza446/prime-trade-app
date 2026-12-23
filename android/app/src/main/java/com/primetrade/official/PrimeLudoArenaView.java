@@ -33,6 +33,7 @@ import org.json.JSONException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
  * Native 3–4 player Ludo room. Dice rolls, turns, captures and exact finishes
@@ -101,6 +102,9 @@ final class PrimeLudoArenaView extends LinearLayout {
     private boolean myTurn;
     private boolean requestBusy;
     private boolean attached;
+    private boolean offlineMatch;
+    private boolean offlineAiPending;
+    private final Random offlineRandom=new Random();
     private DiceView diceView;
     private Integer lastDiceValue;
     private boolean animateNextDice;
@@ -125,19 +129,31 @@ final class PrimeLudoArenaView extends LinearLayout {
         TextView tag = text("PRIME TRADE GAME ZONE  /  MULTIPLAYER CLASSICS", 8, 0xFF91DFD0, true);
         tag.setLetterSpacing(.13f);
         hero.addView(tag);
-        TextView title = text("LUDO 3–4 PLAYER ARENA", 22, Color.WHITE, true);
+        TextView title = text("LUDO NATIVE ARENA", 22, Color.WHITE, true);
         LayoutParams titleLp = new LayoutParams(-1, -2);
         titleLp.topMargin = dp(6);
         hero.addView(title, titleLp);
-        TextView sub = text("Server-verified turns · Private room codes · Friendly & tournament tables", 9, 0xFFC9DBE3, false);
+        TextView sub = text("Offline PRIME TRADE AI · Native board · Optional live private rooms", 9, 0xFFC9DBE3, false);
         LayoutParams subLp = new LayoutParams(-1, -2);
         subLp.topMargin = dp(5);
         hero.addView(sub, subLp);
         addView(hero, new LayoutParams(-1, -2));
 
-        status = text("Connecting to Ludo Arena…", 9, 0xFF668091, false);
+        status = text(remote==null?"OFFLINE MODE · Native Ludo ready":"Connecting to Ludo Arena…", 9, 0xFF668091, false);
         status.setPadding(dp(4), dp(9), dp(4), dp(7));
         addView(status);
+
+        LinearLayout offlineCard=panel();
+        offlineCard.addView(text("OFFLINE QUICK PLAY",9,0xFF1E6670,true));
+        TextView offlineNote=text("No internet or sign-in required. Play a complete local match against PRIME TRADE AI.",9,0xFF718691,false);
+        LayoutParams offlineNoteLp=new LayoutParams(-1,-2);offlineNoteLp.topMargin=dp(4);
+        offlineCard.addView(offlineNote,offlineNoteLp);
+        Button offlineStart=button("▶  PLAY OFFLINE · 1 VS PRIME TRADE AI",true);
+        LayoutParams offlineStartLp=new LayoutParams(-1,dp(45));offlineStartLp.topMargin=dp(8);
+        offlineCard.addView(offlineStart,offlineStartLp);
+        LayoutParams offlineCardLp=new LayoutParams(-1,-2);offlineCardLp.topMargin=dp(4);
+        addView(offlineCard,offlineCardLp);
+        offlineStart.setOnClickListener(v->startOfflineMatch());
 
         LinearLayout createCard = panel();
         createCard.addView(text("CREATE A PRIVATE TABLE", 9, 0xFF1E6670, true));
@@ -240,6 +256,7 @@ final class PrimeLudoArenaView extends LinearLayout {
     }
 
     private void joinRoom() {
+        if(remote==null){setStatus("Live rooms need internet. Offline Quick Play is ready above.",true);return;}
         String code = joinCode.getText().toString().trim().toUpperCase(Locale.ROOT);
         if (!code.matches("[A-HJ-NP-Z2-9]{6}")) {
             joinCode.setError("Enter the six-character Ludo Room Code.");
@@ -259,7 +276,8 @@ final class PrimeLudoArenaView extends LinearLayout {
 
     private void refreshRooms() {
         if (remote == null) {
-            setStatus("The secure Ludo service is unavailable in this build.", true);
+            if(refreshButton!=null)refreshButton.setEnabled(false);
+            setStatus("OFFLINE MODE · Local AI matches are ready. Live rooms need internet.", false);
             return;
         }
         refreshButton.setEnabled(false);
@@ -294,6 +312,8 @@ final class PrimeLudoArenaView extends LinearLayout {
     }
 
     private void loadRoom(String code) {
+        if(remote==null){setStatus("Live room lookup needs internet. Offline Quick Play is available.",true);return;}
+        offlineMatch=false;
         remote.request(API + "?action=room&room_code=" + android.net.Uri.encode(code), "GET", null, (data,error) -> {
             if (error != null || data == null) {
                 setStatus("This private Ludo table could not load · " + shortText(error), true);
@@ -317,7 +337,7 @@ final class PrimeLudoArenaView extends LinearLayout {
     }
 
     private void loadCurrentRoom(boolean quiet) {
-        if (matchId.isEmpty()) return;
+        if (offlineMatch||remote==null||matchId.isEmpty()) return;
         remote.request(API + "?action=room&match_id=" + android.net.Uri.encode(matchId), "GET", null, (data,error) -> {
             if (error != null || data == null) {
                 if (!quiet) setStatus("Ludo table refresh failed · " + shortText(error), true);
@@ -370,10 +390,11 @@ final class PrimeLudoArenaView extends LinearLayout {
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = text(currentRoom.optString("title","LUDO ARENA"), 14, 0xFF153C55, true);
         top.addView(title,new LayoutParams(0,-2,1));
-        Button close = button("BACK TO ROOMS",false);
+        Button close = button(offlineMatch?"EXIT OFFLINE MATCH":"BACK TO ROOMS",false);
         top.addView(close,new LayoutParams(dp(112),dp(37)));
         close.setOnClickListener(v -> {
             handler.removeCallbacks(poll);
+            offlineMatch=false;offlineAiPending=false;pendingDie=null;lastDiceValue=null;
             currentRoom = null;
             matchId = "";
             root = null;
@@ -383,7 +404,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         });
         root.addView(top);
 
-        roomCodeLabel = text("ROOM CODE · " + currentRoom.optString("room_code",""), 9, 0xFF668091, true);
+        roomCodeLabel = text(offlineMatch?"LOCAL OFFLINE MATCH · PLAYING ON THIS PHONE":"ROOM CODE · " + currentRoom.optString("room_code",""), 9, 0xFF668091, true);
         LayoutParams codeLp = new LayoutParams(-1,-2);
         codeLp.topMargin = dp(6);
         root.addView(roomCodeLabel,codeLp);
@@ -458,6 +479,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         refresh.setOnClickListener(v->loadCurrentRoom(false));
 
         addView(root,new LayoutParams(-1,-2));
+        if(refreshButton!=null)refreshButton.setVisibility(offlineMatch?GONE:VISIBLE);
         updateBoard();
     }
 
@@ -470,8 +492,167 @@ final class PrimeLudoArenaView extends LinearLayout {
         });
     }
 
+    private void startOfflineMatch(){
+        handler.removeCallbacks(poll);
+        offlineMatch=true;offlineAiPending=false;requestBusy=false;
+        pendingDie=null;lastDiceValue=null;animateNextDice=false;
+        JSONObject room=new JSONObject();JSONArray seats=new JSONArray();
+        try{
+            for(int seat=0;seat<4;seat++){
+                if(seat!=0&&seat!=2){seats.put(JSONObject.NULL);continue;}
+                JSONObject player=new JSONObject();JSONArray pawns=new JSONArray();
+                for(int pawn=0;pawn<4;pawn++)pawns.put(-1);
+                player.put("seat",seat);player.put("color",seat==0?"RED":"YELLOW");
+                player.put("display_name",seat==0?"YOU":"PRIME TRADE AI");
+                player.put("is_me",seat==0);player.put("is_computer",seat==2);
+                player.put("pawns",pawns);player.put("finished_count",0);seats.put(player);
+            }
+            room.put("match_id","offline-"+System.currentTimeMillis());room.put("room_code","LOCAL");
+            room.put("title","OFFLINE LUDO · YOU VS PRIME TRADE AI");room.put("status","active");
+            room.put("mode","offline_computer");room.put("players",seats);room.put("player_count",2);room.put("max_players",2);
+            room.put("my_seat",0);room.put("my_turn",true);room.put("current_turn_seat",0);room.put("current_turn_color","RED");
+            room.put("pending_die",JSONObject.NULL);room.put("legal_pawns",new JSONArray());room.put("move_log",new JSONArray());room.put("version",1);
+        }catch(JSONException error){setStatus("The offline Ludo match could not start.",true);offlineMatch=false;return;}
+        root=null;currentRoom=null;matchId="";
+        openRoom(room,false);
+        setStatus("OFFLINE MATCH READY · No internet required. Moves are processed on this phone.",false);
+        Toast.makeText(context,"Offline Ludo started · You play Red against PRIME TRADE AI.",Toast.LENGTH_LONG).show();
+    }
+
+    private boolean isSafeGlobalCell(int cell){
+        return cell==0||cell==8||cell==13||cell==21||cell==26||cell==34||cell==39||cell==47;
+    }
+    private int globalTrackCell(int seat,int progress){return (START_OFFSETS[seat][0]+progress)%52;}
+
+    private JSONArray offlineLegalPawns(int seat,int dice){
+        JSONArray legal=new JSONArray();
+        JSONObject player=seat>=0&&seat<4?currentPlayers.optJSONObject(seat):null;
+        JSONArray pawns=player==null?null:player.optJSONArray("pawns");
+        if(pawns==null)return legal;
+        for(int i=0;i<4;i++){
+            int progress=pawns.optInt(i,-1);
+            if(progress==-1&&dice==6)legal.put(i);
+            else if(progress>=0&&progress<57&&progress+dice<=57)legal.put(i);
+        }
+        return legal;
+    }
+
+    private void rollOfflineDice(boolean computer){
+        if(!offlineMatch||currentRoom==null||!"active".equals(currentRoom.optString("status","")))return;
+        int seat=currentTurnSeat;if(seat!=0&&seat!=2)return;
+        int dice=offlineRandom.nextInt(6)+1;lastDiceValue=dice;animateNextDice=true;
+        JSONArray legal=offlineLegalPawns(seat,dice);
+        try{currentRoom.put("pending_die",dice);currentRoom.put("legal_pawns",legal);currentRoom.put("version",currentRoom.optInt("version",0)+1);}catch(JSONException ignored){}
+        updateRoomModel();renderCurrentRoom();
+        if(legal.length()==0){
+            setStatus((computer?"PRIME TRADE AI":"YOUR")+" rolled "+dice+" · No legal pawn. Turn passes automatically.",false);
+            handler.postDelayed(()->{
+                if(!attached||!offlineMatch||currentRoom==null||"completed".equals(currentRoom.optString("status","")))return;
+                try{
+                    int next=dice==6?seat:(seat==0?2:0);
+                    currentRoom.put("pending_die",JSONObject.NULL);currentRoom.put("legal_pawns",new JSONArray());
+                    currentRoom.put("current_turn_seat",next);currentRoom.put("current_turn_color",next==0?"RED":"YELLOW");
+                    currentRoom.put("my_turn",next==0);currentRoom.put("version",currentRoom.optInt("version",0)+1);
+                }catch(JSONException ignored){}
+                updateRoomModel();renderCurrentRoom();if(currentTurnSeat==2)scheduleOfflineAiTurn();
+            },850L);
+            return;
+        }
+        setStatus((computer?"PRIME TRADE AI":"YOUR")+" dice roll · "+dice+(computer?" · AI is choosing a move.":" · Select a highlighted pawn."),false);
+        if(computer){
+            int pawn=chooseOfflineAiPawn(legal,seat,dice);offlineAiPending=true;
+            handler.postDelayed(()->{
+                offlineAiPending=false;
+                if(attached&&offlineMatch&&currentRoom!=null&&currentTurnSeat==2&&pendingDie!=null)applyOfflineMove(2,pawn);
+            },950L);
+        }
+    }
+
+    private int chooseOfflineAiPawn(JSONArray legal,int seat,int dice){
+        int chosen=legal.optInt(0,0),best=Integer.MIN_VALUE;
+        JSONObject player=currentPlayers.optJSONObject(seat);JSONArray pawns=player==null?null:player.optJSONArray("pawns");
+        for(int i=0;i<legal.length();i++){
+            int pawn=legal.optInt(i,-1);if(pawn<0||pawn>3||pawns==null)continue;
+            int progress=pawns.optInt(pawn,-1),next=progress<0?0:progress+dice,score=next*8;
+            if(progress<0)score+=18;if(next==57)score+=250;if(next>=52)score+=24;
+            if(next>=0&&next<=51&&!isSafeGlobalCell(globalTrackCell(seat,next))){
+                for(int opponent=0;opponent<4;opponent++){
+                    if(opponent==seat)continue;
+                    JSONObject rival=currentPlayers.optJSONObject(opponent);JSONArray rivalPawns=rival==null?null:rival.optJSONArray("pawns");
+                    if(rivalPawns==null)continue;
+                    for(int j=0;j<rivalPawns.length();j++){
+                        int rivalProgress=rivalPawns.optInt(j,-1);
+                        if(rivalProgress>=0&&rivalProgress<=51&&globalTrackCell(opponent,rivalProgress)==globalTrackCell(seat,next))score+=140;
+                    }
+                }
+            }
+            if(score>best){best=score;chosen=pawn;}
+        }
+        return chosen;
+    }
+
+    private void scheduleOfflineAiTurn(){
+        if(!offlineMatch||offlineAiPending||currentRoom==null||currentTurnSeat!=2||!"active".equals(currentRoom.optString("status","")))return;
+        offlineAiPending=true;
+        handler.postDelayed(()->{
+            offlineAiPending=false;
+            if(attached&&offlineMatch&&currentRoom!=null&&currentTurnSeat==2&&pendingDie==null)rollOfflineDice(true);
+        },800L);
+    }
+
+    private void applyOfflineMove(int seat,int pawn){
+        if(!offlineMatch||currentRoom==null||currentTurnSeat!=seat||pendingDie==null||pawn<0||pawn>3)return;
+        JSONObject player=currentPlayers.optJSONObject(seat);JSONArray pawns=player==null?null:player.optJSONArray("pawns");
+        if(pawns==null)return;int dice=pendingDie;boolean legal=false;
+        for(int i=0;i<legalPawns.length();i++)if(legalPawns.optInt(i,-1)==pawn)legal=true;
+        if(!legal){if(seat==0)Toast.makeText(context,"Choose one of the glowing legal pawns.",Toast.LENGTH_SHORT).show();return;}
+        int oldProgress=pawns.optInt(pawn,-1),nextProgress=oldProgress<0?0:oldProgress+dice;
+        if(nextProgress>57)return;int captured=0;
+        try{
+            pawns.put(pawn,nextProgress);player.put("finished_count",countFinished(pawns));
+            if(nextProgress>=0&&nextProgress<=51&&!isSafeGlobalCell(globalTrackCell(seat,nextProgress))){
+                for(int rivalSeat=0;rivalSeat<4;rivalSeat++){
+                    if(rivalSeat==seat)continue;
+                    JSONObject rival=currentPlayers.optJSONObject(rivalSeat);JSONArray rivalPawns=rival==null?null:rival.optJSONArray("pawns");
+                    if(rivalPawns==null)continue;
+                    for(int j=0;j<rivalPawns.length();j++){
+                        int rivalProgress=rivalPawns.optInt(j,-1);
+                        if(rivalProgress>=0&&rivalProgress<=51&&globalTrackCell(rivalSeat,rivalProgress)==globalTrackCell(seat,nextProgress)){
+                            rivalPawns.put(j,-1);rival.put("finished_count",countFinished(rivalPawns));captured++;
+                        }
+                    }
+                }
+            }
+            currentRoom.put("players",currentPlayers);currentRoom.put("pending_die",JSONObject.NULL);currentRoom.put("legal_pawns",new JSONArray());
+            if(countFinished(pawns)>=4){
+                currentRoom.put("status","completed");currentRoom.put("winner_color",seat==0?"RED":"YELLOW");
+                currentRoom.put("result",seat==0?"YOU WON THE OFFLINE LUDO MATCH":"PRIME TRADE AI WON THE OFFLINE LUDO MATCH");
+                currentRoom.put("my_turn",false);
+            }else{
+                int next=(dice==6||captured>0||nextProgress==57)?seat:(seat==0?2:0);
+                currentRoom.put("current_turn_seat",next);currentRoom.put("current_turn_color",next==0?"RED":"YELLOW");currentRoom.put("my_turn",next==0);
+            }
+            currentRoom.put("version",currentRoom.optInt("version",0)+1);
+        }catch(JSONException ignored){}
+        updateRoomModel();renderCurrentRoom();
+        String actor=seat==0?"You":"PRIME TRADE AI";
+        if("completed".equals(currentRoom.optString("status",""))){
+            boolean won=seat==0;setStatus(won?"🏆 YOU WON · OFFLINE LUDO":"PRIME TRADE AI WON · TRY AGAIN",!won);
+            Toast.makeText(context,won?"Excellent! You won the offline match.":"PRIME TRADE AI won this round.",Toast.LENGTH_LONG).show();
+        }else{
+            setStatus(actor+" moved pawn "+(pawn+1)+(captured>0?" · captured "+captured+" pawn(s)":"")+".",false);
+            if(currentTurnSeat==2)scheduleOfflineAiTurn();
+        }
+    }
+
+    private int countFinished(JSONArray pawns){
+        int count=0;if(pawns!=null)for(int i=0;i<pawns.length();i++)if(pawns.optInt(i,-1)>=57)count++;
+        return count;
+    }
+
     private void rollDice() {
         if(currentRoom==null||!myTurn||pendingDie!=null)return;
+        if(offlineMatch){rollOfflineDice(false);return;}
         JSONObject body=baseAction("roll");
         runAction(body,data->{
             int rolled=data.optInt("dice",0);
@@ -484,6 +665,7 @@ final class PrimeLudoArenaView extends LinearLayout {
 
     private void movePawn(int pawn) {
         if(currentRoom==null||!myTurn||pendingDie==null||requestBusy)return;
+        if(offlineMatch){applyOfflineMove(0,pawn);return;}
         JSONObject body=baseAction("move");
         try{body.put("pawn",pawn);}catch(JSONException ignored){}
         runAction(body,data->{
@@ -503,6 +685,7 @@ final class PrimeLudoArenaView extends LinearLayout {
     }
 
     private void runAction(JSONObject body, java.util.function.Consumer<JSONObject> onSuccess) {
+        if(remote==null){setStatus("Live rooms need internet. You can still play offline against PRIME TRADE AI.",true);return;}
         if(requestBusy)return;
         requestBusy=true;
         setStatus("Checking this move with the Ludo server…",false);
@@ -522,7 +705,9 @@ final class PrimeLudoArenaView extends LinearLayout {
     private void updateBoard() {
         if(board==null||currentRoom==null)return;
         board.setState(currentRoom);
-        if("waiting".equals(currentRoom.optString("status",""))) {
+        if(offlineMatch&&"active".equals(currentRoom.optString("status",""))){
+            turnLabel.setText(myTurn?(pendingDie==null?"YOUR TURN · ROLL THE DICE":"YOUR TURN · SELECT A GLOWING PAWN"):"PRIME TRADE AI · THINKING / MOVING");
+        } else if("waiting".equals(currentRoom.optString("status",""))) {
             turnLabel.setText("WAITING FOR "+Math.max(0,currentRoom.optInt("max_players")-currentPlayers.length())+" MORE PLAYER(S) · NEED 3 MINIMUM");
         } else if("completed".equals(currentRoom.optString("status",""))) {
             turnLabel.setText("🏆 WINNER · "+currentRoom.optString("winner_color","LUDO PLAYER"));
@@ -533,9 +718,9 @@ final class PrimeLudoArenaView extends LinearLayout {
         diceLabel.setText(pendingDie==null?"DICE · "+(myTurn?"Ready to roll":"Waiting for turn"):
                 "DICE RESULT · "+pendingDie+" · SELECT A LEGAL PAWN");
         rollButton.setEnabled("active".equals(currentRoom.optString("status",""))&&myTurn&&pendingDie==null&&!requestBusy);
-        startButton.setVisibility("waiting".equals(currentRoom.optString("status",""))
-                && mySeat==0&&currentPlayers.length()>=3?View.VISIBLE:View.GONE);
-        rollButton.setText(myTurn&&pendingDie==null?"ROLL DICE":"WAIT");
+        startButton.setVisibility(!offlineMatch&&"waiting".equals(currentRoom.optString("status",""))
+                && mySeat==0&&currentRoom.optInt("player_count",currentPlayers.length())>=3?View.VISIBLE:View.GONE);
+        rollButton.setText(myTurn?(pendingDie==null?"ROLL DICE":"SELECT PAWN"):(offlineMatch?"AI TURN":"WAIT"));
     }
 
     private void setStatus(String value,boolean error){
@@ -597,8 +782,8 @@ final class PrimeLudoArenaView extends LinearLayout {
         return clean.length()>100?clean.substring(0,100)+"…":clean;
     }
 
-    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;if(roomInProgress())handler.postDelayed(poll,3500L);}
-    @Override protected void onDetachedFromWindow(){attached=false;handler.removeCallbacks(poll);super.onDetachedFromWindow();}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;if(!offlineMatch&&roomInProgress())handler.postDelayed(poll,3500L);}
+    @Override protected void onDetachedFromWindow(){attached=false;offlineAiPending=false;handler.removeCallbacks(poll);super.onDetachedFromWindow();}
 
     private final class DiceView extends View {
         private final Paint diePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
