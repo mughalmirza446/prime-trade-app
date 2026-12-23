@@ -305,13 +305,15 @@ final class PrimeLudoArenaView extends LinearLayout {
 
     private void openRoom(JSONObject room, boolean schedulePoll) {
         if (room == null) return;
+        offlineMatch="offline_computer".equals(room.optString("mode",""));
+        offlineAiPending=false;
         currentRoom = room;
         matchId = room.optString("match_id", "");
         updateRoomModel();
         renderCurrentRoom();
-        setStatus("PRIVATE LUDO ROOM · " + room.optString("room_code",""), false);
+        setStatus(offlineMatch?"OFFLINE MATCH · Playing locally on this phone.":"PRIVATE LUDO ROOM · " + room.optString("room_code",""), false);
         handler.removeCallbacks(poll);
-        if (schedulePoll) handler.postDelayed(poll, 3500L);
+        if (schedulePoll&&!offlineMatch) handler.postDelayed(poll, 3500L);
     }
 
     private void loadCurrentRoom(boolean quiet) {

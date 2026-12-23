@@ -645,30 +645,30 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_notifications": renderGameNotifications(); break;
                 case "game_online": renderGameOnline(); break;
                 case "game_friends": renderGameFriendsChat(); break;
-                case "game_ludo": openOfficialGameZoneGame("ludo",this::renderLudoArena); break;
+                case "game_ludo": renderLudoArena(); break;
                 case "game_store": renderGameStore(); break;
                 case "game_tournaments": renderNativeTournamentCenter(); break;
                 case "game_analytics": renderNativeGameAnalytics(); break;
                 case "game_training": renderNexusTrainingCircuit(); break;
                 case "game_files": renderGameFiles(); break;
                 case "game_settings": renderGameSettings(); break;
-                case "game_snake": openOfficialGameZoneGame("snake",this::renderPrimeSnake); break;
-                case "game_block": openOfficialGameZoneGame("block",this::renderBlockPuzzle); break;
-                case "game_sort": openOfficialGameZoneGame("sort",this::renderSortPuzzle); break;
-                case "game_word": openOfficialGameZoneGame("word",this::renderWordConnect); break;
-                case "game_chess": openOfficialGameZoneGame("chess",this::renderChess); break;
-                case "game_reflex": openOfficialGameZoneGame("reflex",this::renderTapRushReflex); break;
-                case "game_merge": openOfficialGameZoneGame("merge",()->renderExpandedGame("merge")); break;
-                case "game_memory": openOfficialGameZoneGame("memory",()->renderExpandedGame("memory")); break;
-                case "game_sudoku": openOfficialGameZoneGame("sudoku",()->renderExpandedGame("sudoku")); break;
-                case "game_tetris": openOfficialGameZoneGame("tetris",()->renderExpandedGame("tetris")); break;
-                case "game_connect": openOfficialGameZoneGame("connect",()->renderExpandedGame("connect")); break;
-                case "game_checkers": openOfficialGameZoneGame("checkers",()->renderExpandedGame("checkers")); break;
-                case "game_tictactoe": openOfficialGameZoneGame("tictactoe",()->renderNativeNewGame("tictactoe")); break;
-                case "game_mines": openOfficialGameZoneGame("mines",()->renderNativeNewGame("mines")); break;
-                case "game_lights": openOfficialGameZoneGame("lights",()->renderNativeNewGame("lights")); break;
-                case "game_snooker": openOfficialGameZoneGame("snooker",()->renderSportsGame("snooker")); break;
-                case "game_racing": openOfficialGameZoneGame("racing",()->renderSportsGame("racing")); break;
+                case "game_snake": renderPrimeSnake(); break;
+                case "game_block": renderBlockPuzzle(); break;
+                case "game_sort": renderSortPuzzle(); break;
+                case "game_word": renderWordConnect(); break;
+                case "game_chess": renderChess(); break;
+                case "game_reflex": renderTapRushReflex(); break;
+                case "game_merge": renderExpandedGame("merge"); break;
+                case "game_memory": renderExpandedGame("memory"); break;
+                case "game_sudoku": renderExpandedGame("sudoku"); break;
+                case "game_tetris": renderExpandedGame("tetris"); break;
+                case "game_connect": renderExpandedGame("connect"); break;
+                case "game_checkers": renderExpandedGame("checkers"); break;
+                case "game_tictactoe": renderNativeNewGame("tictactoe"); break;
+                case "game_mines": renderNativeNewGame("mines"); break;
+                case "game_lights": renderNativeNewGame("lights"); break;
+                case "game_snooker": renderSportsGame("snooker"); break;
+                case "game_racing": renderSportsGame("racing"); break;
                 default: renderDashboard();
             }
             if(!gameMode)appendNativeSectionAnalytics(requestedSection);
@@ -2364,7 +2364,7 @@ public class NativeWorkspaceView extends LinearLayout {
         panel.addView(title, titleLp);
 
         TextView subtitle = new TextView(activity);
-        subtitle.setText("Immersive presentation · Real game controls · One connected Game Zone");
+        subtitle.setText("Standalone Android graphics · Native controls · Offline-first arcade play");
         subtitle.setTextColor(0xFFB7D1E1);
         subtitle.setTextSize(9);
         LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(-1, -2);
@@ -3101,14 +3101,14 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderGameZone() {
-        heading("PRIME ARCADE · OFFICIAL GAME ZONE", "The live Official Game Zone is available inside the APK with the same graphics, games, multiplayer, community and cloud progress. Native games remain available as an offline fallback.");
+        heading("PRIME ARCADE · NATIVE ANDROID GAME ZONE", "A standalone Android arcade with its own native game engines, graphics, controls and on-device progress. Solo games remain playable offline; internet is only for live multiplayer and optional social features.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
         LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(172));
         arcadeLp.topMargin = dp(6);
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("18 GAMES   ·   1v1 / 3–4 / AI LUDO   ·   LIVE MULTIPLAYER ARENA   ·   PERSONAL BESTS");
+        intro.setText("18 NATIVE ANDROID GAMES   ·   OFFLINE SOLO PLAY   ·   LOCAL AI   ·   ON-DEVICE PROGRESS");
         intro.setTextColor(0xFFEBD6A8);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -3116,9 +3116,6 @@ public class NativeWorkspaceView extends LinearLayout {
         intro.setPadding(dp(10), dp(9), dp(10), dp(9));
         intro.setBackground(gradient(0xFF123846, 0xFF0A2534, 12, 0x66D8B675));
         body.addView(intro);
-        addGameUtilityCard("OFFICIAL GAME ZONE · FULL EXPERIENCE",
-                "Open the live Official Web Game Zone inside this APK. It uses the same games, 3D/WebGL graphics, multiplayer, tournaments, analytics and cloud progress.",
-                "game_official_web", "globe");
         addGameEvolutionDeck();
         addGamePlayerIdentityCard();
         addGameUtilityCard("AI GAME COACH",
@@ -3127,9 +3124,9 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameUtilityCard("LIVE MULTIPLAYER ARENA",
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
-        addGameUtilityCard("FRIENDS, INVITES & GROUPS",
-                "Use the same Official PT Player ID as the Web Game Zone. Send and accept friend requests, share invitations and manage private gaming groups.",
-                "game_official_web_community", "users");
+        addGameUtilityCard("GAME FRIENDS, INVITES & GROUPS",
+                "Manage the Android Game Zone Player Tag, friend requests and private gaming-friend conversations. This is a separate native Android social area.",
+                "game_friends", "users");
         addGameConnectivityBanner();
         addPrimeCoreRuntimeUnit("GAME ZONE");
 
@@ -3146,7 +3143,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("TETRIS PRO", "100 arcade stages · Faster falling speed · Combo clears", "BLOCK ARENA 09", "game_tetris", 0xFF6EA8FF);
         addGameCard("CONNECT FOUR", "100 AI campaign levels · Challenge mode or two players", "STRATEGY 10", "game_connect", 0xFFFF8E9A);
         addGameCard("CHECKERS PRO", "100 strategy levels · Mandatory captures · Kings & multi-jumps", "TACTICS LAB 11", "game_checkers", 0xFF43D4A5);
-        addGameCard("LUDO ARENA · 1v1 / 3–4 / AI", "Shared Official Ludo board · 1 vs 1 · 3–4 players · PRIME TRADE AI · Private rooms", "BOARD ARENA 12", "game_ludo", 0xFFFFC76C);
+        addGameCard("LUDO ARENA · OFFLINE AI / LIVE ROOMS", "Native Android board · Offline 1 vs AI · Live 3–4 player rooms when online", "BOARD ARENA 12", "game_ludo", 0xFFFFC76C);
         cardTitle("REACTION & LOGIC CHALLENGES");
         addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 12", "game_reflex", 0xFF42D9B7);
         addGameCard("TIC-TAC-TOE ARENA", "20 levels · Smart AI · Local two-player mode", "TACTICAL ARENA 13", "game_tictactoe", 0xFF64D9E8);
@@ -3332,12 +3329,7 @@ public class NativeWorkspaceView extends LinearLayout {
         card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         TextView arrow=new TextView(activity);arrow.setText("›");arrow.setTextColor(0xFFFFD987);arrow.setTextSize(25);
         card.addView(arrow,new LinearLayout.LayoutParams(dp(22),-2));card.setContentDescription(title+". "+description+". Open.");
-        card.setOnClickListener(v->{
-            if("game_official_web".equals(destination))openOfficialGameZone(false);
-            else if("game_official_web_community".equals(destination))openOfficialGameZone(true);
-            else if("game_ludo".equals(destination))openOfficialGameZone(false,true);
-            else render(destination);
-        });LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
+        card.setOnClickListener(v->render(destination));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
     }
     private void addGameConnectivityBanner() {
         boolean online = androidOnline();
@@ -3365,8 +3357,8 @@ public class NativeWorkspaceView extends LinearLayout {
         title.setLetterSpacing(.065f);
         TextView detail = new TextView(activity);
         detail.setText(online
-                ? "All 15 solo games run locally and save scores on this phone. Live Friendly Arena uses internet."
-                : "All 15 solo games run locally and save scores on this phone. Live Friendly Arena needs internet; Owner access changes refresh when you reconnect.");
+                ? "All 18 native solo games run on this phone. Live multiplayer, friend chat and cloud sync use internet only."
+                : "All 18 native solo games remain playable offline. Live multiplayer and social features reconnect when internet returns.");
         detail.setTextColor(0xFFE0E8E4);
         detail.setTextSize(8.5f);
         detail.setLineSpacing(dp(1), 1f);
@@ -3703,54 +3695,18 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(chat,chatLp);
     }
 
-    private void openOfficialGameZoneGame(String gameCode,Runnable offlineFallback) {
-        if(androidOnline()&&AuthVault.hasCredentials(activity)){
-            openOfficialGameZone(false,false,gameCode);
-            return;
-        }
-        if(offlineFallback!=null)offlineFallback.run();
-        else Toast.makeText(activity,"Connect to PRIME TRADE to open the live Official Game Zone.",Toast.LENGTH_LONG).show();
-    }
-
-    private void openOfficialGameZone(boolean openCommunity) {
-        openOfficialGameZone(openCommunity,false,"");
-    }
-
-    private void openOfficialGameZone(boolean openCommunity, boolean openLudo) {
-        openOfficialGameZone(openCommunity,openLudo,"");
-    }
-
-    private void openOfficialGameZone(boolean openCommunity, boolean openLudo,String openGame) {
-        if(!androidOnline()){
-            Toast.makeText(activity,"An internet connection is required for the live Official Game Zone.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        if(!AuthVault.hasCredentials(activity)){
-            Toast.makeText(activity,"Your secure PRIME TRADE sign-in is not available. Please sign in again.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        try{
-            Intent intent=new Intent(activity,PrimeOfficialGameZoneActivity.class);
-            intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_COMMUNITY,openCommunity);
-            intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_LUDO,openLudo);
-            intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_GAME,openGame==null?"":openGame);
-            activity.startActivity(intent);
-        }catch(RuntimeException error){
-            Toast.makeText(activity,"The Official Game Zone could not be opened on this device.",Toast.LENGTH_LONG).show();
-            android.util.Log.e("PRIME TRADE","Could not launch the shared Official Game Zone.",error);
-        }
-    }
-
     private void renderGameFriendsChat() {
-        heading("GAME ZONE · FRIENDS & COMMUNITY",
-                "This opens the same Official Game Zone community on the Web and Android. One shared PT Player ID, friend-request list and private-group records are used on both platforms.");
-        addListRow("Shared player identity","Use your official PT-XXXXXXXX Player ID. PTG legacy tags are not used for this shared Web Game Zone community.","SAME OFFICIAL PLAYER ID");
-        Button open=primaryButton("OPEN FRIENDS, INVITES & GROUPS");
-        open.setOnClickListener(v->openOfficialGameZone(true));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(50));
-        lp.topMargin=dp(8);
-        body.addView(open,lp);
-        Button back=actionButton("←  RETURN TO GAME ZONE");
+        heading("GAME ZONE · ANDROID PLAYER FRIENDS",
+                "This is the separate Android Game Zone social area. It does not open or embed the Official Web Game Zone. Friend lookup and private player messages need internet; native solo games remain offline.");
+        if(remoteAction==null||!androidOnline()){
+            empty("Game Friends is an online social feature. Your native Android games remain available offline.");
+        }else{
+            PrimeNativeGameFriendsChatView friends=new PrimeNativeGameFriendsChatView(activity,remoteAction);
+            LinearLayout.LayoutParams friendsLp=new LinearLayout.LayoutParams(-1,-2);
+            friendsLp.topMargin=dp(5);
+            body.addView(friends,friendsLp);
+        }
+        Button back=actionButton("←  RETURN TO ANDROID GAME ZONE");
         back.setOnClickListener(v->render("game"));
         LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(46));
         backLp.topMargin=dp(7);
@@ -3758,12 +3714,8 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderLudoArena() {
-        heading("LUDO PRO · MULTIPLAYER ARENA",
-                "Play with three or four PRIME TRADE Game Zone players. Room membership, dice, turns, captures and wins are verified by the Official server.");
-        if(remoteAction==null||!androidOnline()){
-            empty("Connect to PRIME TRADE Official to create or join a live Ludo table. No offline move will be presented as a verified multiplayer result.");
-            return;
-        }
+        heading("LUDO PRO · NATIVE OFFLINE + LIVE ARENA",
+                "Play a complete local 1 vs PRIME TRADE AI match without internet, or create and join server-verified 3–4 player rooms when connected. Both modes use the Android-native board and controls.");
         PrimeLudoArenaView ludo=new PrimeLudoArenaView(activity,remoteAction);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=dp(5);
