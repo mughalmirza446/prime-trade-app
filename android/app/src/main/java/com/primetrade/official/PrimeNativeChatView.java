@@ -235,6 +235,7 @@ public final class PrimeNativeChatView extends LinearLayout {
     }
 
     private void showList(){
+        PrimeNativeChatMedia.stopAudioPlayback();
         showConversation=false;currentConversationId="";composer=null;
         hasMoreMessages=false;loadingOlderMessages=false;preserveScrollOnRender=false;
         removeAllViews();
@@ -431,6 +432,11 @@ public final class PrimeNativeChatView extends LinearLayout {
         preserveScrollOnRender=true;
     }
 
+    @Override protected void onDetachedFromWindow(){
+        PrimeNativeChatMedia.stopAudioPlayback();
+        super.onDetachedFromWindow();
+    }
+
     private void loadOlderMessages(){
         if(loadingOlderMessages||!hasMoreMessages||TextUtils.isEmpty(currentConversationId)||messages.length()==0)return;
         JSONObject first=messages.optJSONObject(0);
@@ -512,17 +518,18 @@ public final class PrimeNativeChatView extends LinearLayout {
                 quoted.setMaxLines(2);quoted.setPadding(dp(2),dp(1),dp(2),dp(3));bubble.addView(quoted);
             }
             if("file".equals(attachmentType)){
-                Button file=button("📎 "+m.optString("file_name","Attachment")+" · Open",false);
+                Button file=button("📎 "+m.optString("file_name","Attachment")+" · Preview",false);
                 file.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
                 bubble.addView(file,lp(-1,44));
+                TextView fileHint=label("Private preview · no Gallery or Downloads copy",8,MUTED,false);
+                bubble.addView(fileHint,lp(-1,20));
                 long fileId=m.optLong("id",0);
                 file.setOnClickListener(v->PrimeNativeChatMedia.openAttachment(context,currentConversationId,fileId,
                         m.optString("file_name","attachment"),m.optString("file_content_type","application/octet-stream")));
             }else if("audio".equals(attachmentType)){
-                Button voice=button("▶ Play voice note · "+Math.max(1,m.optInt("audio_duration_seconds",0))+"s",false);
-                bubble.addView(voice,lp(-1,42));
                 long voiceId=m.optLong("id",0);
-                voice.setOnClickListener(v->PrimeNativeChatMedia.openVoice(context,currentConversationId,voiceId));
+                bubble.addView(PrimeNativeChatMedia.createVoicePlayerView(context,currentConversationId,voiceId,
+                        Math.max(1,m.optInt("audio_duration_seconds",0))),lp(-1,-2));
             }else{
                 TextView text=label(m.optString("body",""),12,mine?0xFF174B4A:0xFF2D4950,false);
                 text.setGravity(Gravity.TOP);text.setMaxWidth(dp(310));text.setMaxLines(16);text.setLineSpacing(dp(2),1.02f);
