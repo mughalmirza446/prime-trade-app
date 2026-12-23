@@ -2178,6 +2178,7 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onResume(){
         super.onResume();
+        PrimeNativeChatMedia.onHostResume(this);
         schedulePeriodicAppUpdateChecks();
         pausedForInterstitial=false;
         if(backgroundedAtElapsed>0L){
