@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.10.14` (versionCode 80; debug build label: `1.10.14-test`)
+- Current source version: `1.13.45` (versionCode 149; Android API 36; JDK 17)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -49,6 +49,17 @@ Role-based navigation signed-in employee کی saved permissions کے مطابق 
 - Synced invoice کے مکمل item detail کو دوبارہ server سے fetch کرنا
 
 Supplier account snapshots offline view ہو سکتے ہیں، مگر online-only supplier operations کو offline success ظاہر نہیں کیا جاتا۔
+
+## 3A. Native employee Messenger · version 1.13.45
+
+Native Android Messages now supports:
+- Private employee chats and team groups using the signed-in Official session.
+- Secure Android Documents / Photos picker for image, PDF, Office, text, archive, audio and video attachments up to 10 MB.
+- Private same-origin attachment streaming. The app downloads a selected attachment to its app-scoped cache and opens it through Android FileProvider; no public storage permission is requested.
+- Reply to a message, emoji reactions, edit your own text message within the server-enforced 15-minute window, and delete your own message. Group administrators can use server-approved moderation.
+- Voice-note messages can be opened through the Android audio handler. Native in-app recording still requires a separate microphone-recording implementation and explicit microphone permission.
+
+Every upload is sent with the encrypted native sign-in session. The Official server remains authoritative for conversation membership, attachment byte validation, edit window and delete/moderation permissions. Messenger attachments are not added to the financial offline queue.
 
 ## 4. Invoice and report exports
 
