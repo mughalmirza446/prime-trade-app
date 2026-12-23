@@ -70,6 +70,8 @@ public final class PrimeNativeChatView extends LinearLayout {
     private boolean preserveScrollOnRender=false;
     private int previousScrollY=0;
     private int previousContentHeight=0;
+    private long replyToId=0L;
+    private String replyPreview="";
 
     public PrimeNativeChatView(Context context,NativeWorkspaceView.RemoteAction remote){
         super(context);
@@ -449,12 +451,50 @@ public final class PrimeNativeChatView extends LinearLayout {
             boolean mine=m.optBoolean("is_mine");LinearLayout bubble=column();
             bubble.setPadding(dp(11),dp(8),dp(11),dp(7));
             bubble.setBackground(surface(mine?0xFFE5F4ED:Color.WHITE,mine?0xFFC5E1D7:BORDER));
-            TextView text=label(m.optString("body",""),12,mine?0xFF174B4A:0xFF2D4950,false);
-            text.setGravity(Gravity.TOP);text.setMaxWidth(dp(290));text.setMaxLines(14);
-            if(m.optString("body","").isEmpty()&& !m.isNull("deleted_at"))text.setText("Message deleted");
+            String attachmentType=m.optString("attachment_type","");
             if("group".equals(currentType)&&!mine)bubble.addView(label(m.optString("sender_name","Employee"),9,TEAL,true));
-            bubble.addView(text);
-            bubble.addView(label(time(m.optString("created_at",""))+(mine?" · You":""),8,MUTED,false));
+            if(m.optLong("reply_to",0)>0){
+                TextView quoted=label("↪ "+m.optString("reply_preview","Replied message"),9,TEAL,true);
+                quoted.setMaxLines(2);quoted.setPadding(dp(2),dp(1),dp(2),dp(3));bubble.addView(quoted);
+            }
+            if("file".equals(attachmentType)){
+                Button file=button("📎 "+m.optString("file_name","Attachment")+" · Open",false);
+                file.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+                bubble.addView(file,lp(-1,44));
+                long fileId=m.optLong("id",0);
+                file.setOnClickListener(v->PrimeNativeChatMedia.openAttachment(context,currentConversationId,fileId,
+                        m.optString("file_name","attachment"),m.optString("file_content_type","application/octet-stream")));
+            }else if("audio".equals(attachmentType)){
+                Button voice=button("▶ Play voice note · "+Math.max(1,m.optInt("audio_duration_seconds",0))+"s",false);
+                bubble.addView(voice,lp(-1,42));
+                long voiceId=m.optLong("id",0);
+                voice.setOnClickListener(v->PrimeNativeChatMedia.openVoice(context,currentConversationId,voiceId));
+            }else{
+                TextView text=label(m.optString("body",""),12,mine?0xFF174B4A:0xFF2D4950,false);
+                text.setGravity(Gravity.TOP);text.setMaxWidth(dp(290));text.setMaxLines(14);
+                if(m.optString("body","").isEmpty()&& !m.isNull("deleted_at"))text.setText("Message deleted");
+                bubble.addView(text);
+            }
+            TextView stamp=label(time(m.optString("created_at",""))+(mine?" · You":"")+
+                    (m.optString("edited_at","").isEmpty()?"":" · edited"),8,MUTED,false);
+            bubble.addView(stamp);
+            JSONObject reactions=m.optJSONObject("reactions");
+            if(reactions!=null&&reactions.length()>0){
+                LinearLayout reactionRow=row();
+                java.util.Iterator<String> keys=reactions.keys();
+                while(keys.hasNext()){
+                    String emoji=keys.next();JSONArray users=reactions.optJSONArray(emoji);
+                    int count=users==null?0:users.length();
+                    if(count>0){
+                        Button reaction=button(emoji+" "+count,false);
+                        reaction.setMinHeight(dp(29));reaction.setTextSize(9);
+                        reaction.setOnClickListener(v->reactToMessage(m.optLong("id",0),emoji));
+                        reactionRow.addView(reaction,lp(-2,30));
+                    }
+                }
+                if(reactionRow.getChildCount()>0){reactionRow.setPadding(0,dp(3),0,0);bubble.addView(reactionRow);}
+            }
+            bubble.setOnLongClickListener(v->{showMessageActions(m);return true;});
             LinearLayout line=row();line.setGravity(mine?Gravity.RIGHT:Gravity.LEFT);
             LinearLayout.LayoutParams bubbleLp=new LinearLayout.LayoutParams(-2,-2);
             bubbleLp.setMargins(dp(mine?36:0),dp(3),dp(mine?0:36),dp(3));
@@ -473,7 +513,26 @@ public final class PrimeNativeChatView extends LinearLayout {
         }else{
             messageScroll.post(()->messageScroll.fullScroll(View.FOCUS_DOWN));
         }
+        if(replyToId>0){
+            LinearLayout replyBar=row();replyBar.setPadding(dp(10),dp(4),dp(8),dp(4));
+            replyBar.setBackground(surface(0xFFEAF3F0,BORDER));
+            TextView replyLabel=label("↪ Replying to: "+replyPreview,9,TEAL,true);
+            replyLabel.setMaxLines(2);replyBar.addView(replyLabel,new LinearLayout.LayoutParams(0,-2,1));
+            Button cancelReply=button("×",false);replyBar.addView(cancelReply,lp(38,32));
+            cancelReply.setOnClickListener(v->{replyToId=0L;replyPreview="";renderConversation();});
+            addView(replyBar,lp(-1,-2));
+        }
         LinearLayout compose=row();compose.setPadding(dp(3),dp(8),dp(3),dp(6));
+        Button attach=button("＋",false);LinearLayout.LayoutParams attachLp=lp(46,48);attachLp.rightMargin=dp(5);compose.addView(attach,attachLp);
+        attach.setOnClickListener(v->{
+            attach.setEnabled(false);
+            PrimeNativeChatMedia.pickAndUpload(context,currentConversationId,(message,error)->post(()->{
+                attach.setEnabled(true);
+                if(error!=null){say(error);return;}
+                say("Attachment sent securely.");
+                loadMessages(true,()->loadConversations());
+            }));
+        });
         composer=new EditText(context);composer.setHint("Type your message…");composer.setTextSize(12);
         composer.setTextColor(NAVY);composer.setHintTextColor(MUTED);
         composer.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -481,7 +540,7 @@ public final class PrimeNativeChatView extends LinearLayout {
         composer.setBackground(surface(Color.WHITE,BORDER));composer.setPadding(dp(12),dp(8),dp(12),dp(8));
         composer.setText(draft);
         compose.addView(composer,new LinearLayout.LayoutParams(0,dp(50),1));
-        Button send=button("➤",true);LinearLayout.LayoutParams sendLp=lp(54,48);sendLp.leftMargin=dp(7);compose.addView(send,sendLp);
+        Button send=button("➤",true);LinearLayout.LayoutParams sendLp=lp(48,48);sendLp.leftMargin=dp(5);compose.addView(send,sendLp);
         send.setOnClickListener(v->sendMessage());
         addView(compose,lp(-1,-2));
         TextView privacy=label("Private to current chat members · HTTPS · Not end-to-end encrypted",8,MUTED,false);
@@ -495,6 +554,95 @@ public final class PrimeNativeChatView extends LinearLayout {
         back.setOnClickListener(v->{currentConversationId="";showList();loadConversations();});
     }
 
+    private void setReplyTarget(JSONObject message){
+        replyToId=message.optLong("id",0L);
+        String attachment=message.optString("attachment_type","");
+        replyPreview="file".equals(attachment)?"📎 "+message.optString("file_name","Attachment"):
+                "audio".equals(attachment)?"🎙 Voice note":message.optString("body","").replace("\n"," ");
+        if(replyPreview.length()>100)replyPreview=replyPreview.substring(0,100)+"…";
+        renderConversation();
+        if(composer!=null)composer.requestFocus();
+    }
+
+    private void reactToMessage(long messageId,String emoji){
+        if(messageId<=0)return;
+        JSONObject body=payload("react_message");
+        try{body.put("conversation_id",currentConversationId);body.put("message_id",messageId);body.put("emoji",emoji);}
+        catch(Exception ignored){}
+        call("/api/chat","POST",body,(data,error)->{
+            if(error!=null)say(error);else loadMessages(false,()->{});
+        });
+    }
+
+    private void showMessageActions(JSONObject message){
+        long messageId=message.optLong("id",0L);
+        if(messageId<=0||!message.isNull("deleted_at")&&message.optString("deleted_at","").length()>0){
+            // Deleted messages are intentionally not editable or reactable.
+            return;
+        }
+        boolean mine=message.optBoolean("is_mine");
+        boolean groupAdmin=false;
+        for(int i=0;i<participants.length();i++){
+            JSONObject participant=participants.optJSONObject(i);
+            if(participant!=null&&participant.optBoolean("is_me"))groupAdmin=participant.optBoolean("is_admin");
+        }
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        java.util.ArrayList<String> actions=new java.util.ArrayList<>();
+        labels.add("↪ Reply");actions.add("reply");
+        labels.add("😊 React");actions.add("react");
+        if(mine&&TextUtils.isEmpty(message.optString("attachment_type",""))){
+            labels.add("✎ Edit message");actions.add("edit");
+        }
+        if(mine||("group".equals(currentType)&&groupAdmin)){
+            labels.add("⌫ Delete message");actions.add("delete");
+        }
+        String[] options=labels.toArray(new String[0]);
+        new AlertDialog.Builder(context).setTitle("Message actions").setItems(options,(dialog,which)->{
+            String selected=actions.get(which);
+            if("reply".equals(selected)){setReplyTarget(message);return;}
+            if("react".equals(selected)){showReactionPicker(messageId);return;}
+            if("edit".equals(selected)){editMessage(message);return;}
+            if("delete".equals(selected)){confirmDeleteMessage(messageId);return;}
+        }).show();
+    }
+
+    private void showReactionPicker(long messageId){
+        String[] emojis={"👍","❤️","😂","🎉","🔥","😮","🙏","😢","👏","✅"};
+        new AlertDialog.Builder(context).setTitle("Choose a reaction")
+                .setItems(emojis,(dialog,which)->reactToMessage(messageId,emojis[which])).show();
+    }
+
+    private void editMessage(JSONObject message){
+        EditText input=new EditText(context);
+        input.setText(message.optString("body",""));
+        input.setMinLines(2);input.setMaxLines(5);
+        input.setPadding(dp(12),dp(9),dp(12),dp(9));
+        new AlertDialog.Builder(context).setTitle("Edit your message").setView(input)
+                .setNegativeButton("Cancel",null).setPositiveButton("Save",(dialog,which)->{
+                    String value=input.getText()==null?"":input.getText().toString().trim();
+                    if(value.isEmpty()||value.length()>4000){say("Message must contain 1–4,000 characters.");return;}
+                    JSONObject body=payload("edit_message");
+                    try{body.put("conversation_id",currentConversationId);body.put("message_id",message.optLong("id",0));body.put("body",value);}
+                    catch(Exception ignored){}
+                    call("/api/chat","POST",body,(data,error)->{
+                        if(error!=null)say(error);else{say("Message updated.");loadMessages(false,()->{});}
+                    });
+                }).show();
+    }
+
+    private void confirmDeleteMessage(long messageId){
+        new AlertDialog.Builder(context).setTitle("Delete this message?")
+                .setMessage("The message will be replaced with a deleted-message notice for this conversation.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,which)->{
+                    JSONObject body=payload("delete_message");
+                    try{body.put("conversation_id",currentConversationId);body.put("message_id",messageId);}
+                    catch(Exception ignored){}
+                    call("/api/chat","POST",body,(data,error)->{
+                        if(error!=null)say(error);else{say("Message deleted.");loadMessages(false,()->{});}
+                    });
+                }).show();
+    }
+
     private void sendMessage(){
         if(sending||TextUtils.isEmpty(currentConversationId)||composer==null)return;
         String text=composer.getText().toString().trim();
@@ -506,11 +654,13 @@ public final class PrimeNativeChatView extends LinearLayout {
             body.put("conversation_id",currentConversationId);
             body.put("body",text);
             body.put("client_message_id",UUID.randomUUID().toString().replace("-",""));
+            if(replyToId>0)body.put("reply_to",replyToId);
         }catch(Exception ignored){}
         call("/api/chat","POST",body,(data,error)->{
             sending=false;
             if(error!=null){say(error);return;}
             if(composer!=null)composer.setText("");
+            replyToId=0L;replyPreview="";
             loadMessages(true,()->loadConversations());
         });
     }
