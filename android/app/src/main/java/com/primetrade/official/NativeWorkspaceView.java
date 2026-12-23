@@ -5791,10 +5791,73 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(panel,panelLp);
     }
 
-private void renderSettings() {
+private String privateMediaSize(long bytes) {
+        long safe=Math.max(0L,bytes);
+        if(safe<1024L)return safe+" B";
+        if(safe<1024L*1024L)return String.format(Locale.ROOT,"%.1f KB",safe/1024d);
+        return String.format(Locale.ROOT,"%.2f MB",safe/(1024d*1024d));
+    }
+
+    private void addMessengerStorageManager() {
+        cardTitle("Smart storage & Messenger media");
+        PrimeNativeChatMedia.CacheStats initial=PrimeNativeChatMedia.getTemporaryPreviewCacheStats(activity);
+        TextView usage=new TextView(activity);
+        usage.setTextColor(MUTED);
+        usage.setTextSize(10);
+        usage.setLineSpacing(dp(3),1f);
+        usage.setPadding(dp(12),dp(11),dp(12),dp(11));
+        usage.setBackground(round(0xFFF0F7F5,12));
+        usage.setText("PRIVATE CHAT CACHE  ·  "+privateMediaSize(initial.bytes)+"  ·  "+initial.files+" temporary file(s)"
+                +"\nVoice notes are removed after playback or when Remove copy is tapped. Image/PDF previews are removed when closed.");
+        body.addView(usage,new LinearLayout.LayoutParams(-1,-2));
+
+        TextView privacyNote=new TextView(activity);
+        privacyNote.setText("These temporary copies stay inside PRIME TRADE's private app storage. They are not saved to Gallery or public Downloads. This manager never clears saved messages on the server, encrypted business records, invoices, payments or pending sync entries.");
+        privacyNote.setTextColor(MUTED);
+        privacyNote.setTextSize(9);
+        privacyNote.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams privacyLp=new LinearLayout.LayoutParams(-1,-2);
+        privacyLp.topMargin=dp(7);
+        body.addView(privacyNote,privacyLp);
+
+        Button refresh=actionButton("↻  Refresh temporary storage");
+        LinearLayout.LayoutParams refreshLp=new LinearLayout.LayoutParams(-1,dp(43));
+        refreshLp.topMargin=dp(9);
+        body.addView(refresh,refreshLp);
+        refresh.setOnClickListener(v->{
+            PrimeNativeChatMedia.CacheStats stats=PrimeNativeChatMedia.getTemporaryPreviewCacheStats(activity);
+            usage.setText("PRIVATE CHAT CACHE  ·  "+privateMediaSize(stats.bytes)+"  ·  "+stats.files+" temporary file(s)"
+                    +"\nVoice notes are removed after playback or when Remove copy is tapped. Image/PDF previews are removed when closed.");
+            Toast.makeText(activity,"Temporary Messenger storage refreshed.",Toast.LENGTH_SHORT).show();
+        });
+
+        Button clear=primaryButton("Clear temporary chat previews");
+        LinearLayout.LayoutParams clearLp=new LinearLayout.LayoutParams(-1,dp(44));
+        clearLp.topMargin=dp(7);
+        body.addView(clear,clearLp);
+        clear.setOnClickListener(v->new AlertDialog.Builder(activity)
+                .setTitle("Clear temporary Messenger files?")
+                .setMessage("This stops any voice note currently playing and removes only temporary voice / attachment preview copies from PRIME TRADE's private cache. Saved chat messages remain on the server. Encrypted business records, invoices, payments and the offline sync queue are not touched.")
+                .setNegativeButton("Keep files",null)
+                .setPositiveButton("Clear temporary files",(dialog,which)->{
+                    clear.setEnabled(false);
+                    clear.setText("CLEARING TEMPORARY FILES…");
+                    PrimeNativeChatMedia.clearTemporaryPreviewCache(activity,(freedBytes,removedFiles)->{
+                        PrimeNativeChatMedia.CacheStats stats=PrimeNativeChatMedia.getTemporaryPreviewCacheStats(activity);
+                        usage.setText("PRIVATE CHAT CACHE  ·  "+privateMediaSize(stats.bytes)+"  ·  "+stats.files+" temporary file(s)"
+                                +"\nCleanup removed "+removedFiles+" file(s) and reclaimed "+privateMediaSize(freedBytes)+".");
+                        clear.setEnabled(true);
+                        clear.setText("Clear temporary chat previews");
+                        Toast.makeText(activity,"Temporary Messenger copies cleared. Saved chats and business records are unchanged.",Toast.LENGTH_LONG).show();
+                    });
+                }).show());
+    }
+
+    private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
         addNativeSecurityCommandPanel();
         addPrimeCoreRuntimeUnit("SETTINGS");
+        addMessengerStorageManager();
         cardTitle("Ultra Pro appearance & interaction");
         addPremiumToggle("Compact workspace","Tighter spacing and denser cards across the native app. Display only; records and calculations are unchanged.","compact_ui",false);
         addPremiumToggle("Reduced motion","Use calmer screen transitions and remove decorative entrance movement.","reduced_motion",false);
