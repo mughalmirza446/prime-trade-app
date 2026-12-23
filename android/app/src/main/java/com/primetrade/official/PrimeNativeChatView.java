@@ -65,6 +65,11 @@ public final class PrimeNativeChatView extends LinearLayout {
     private ScrollView messageScroll;
     private LinearLayout messageList;
     private boolean showConversation=false;
+    private boolean hasMoreMessages=false;
+    private boolean loadingOlderMessages=false;
+    private boolean preserveScrollOnRender=false;
+    private int previousScrollY=0;
+    private int previousContentHeight=0;
 
     public PrimeNativeChatView(Context context,NativeWorkspaceView.RemoteAction remote){
         super(context);
@@ -164,7 +169,10 @@ public final class PrimeNativeChatView extends LinearLayout {
         if(refreshing)return;
         refreshing=true;
         loadConversations(()->{
-            if(showConversation&&!TextUtils.isEmpty(currentConversationId))loadMessages(false,()->{});
+            if(showConversation&&!TextUtils.isEmpty(currentConversationId)){
+                captureChatScrollPosition();
+                loadMessages(false,()->{});
+            }
             refreshing=false;
         },error->{refreshing=false;if(status!=null)status.setText(error);});
     }
@@ -184,6 +192,7 @@ public final class PrimeNativeChatView extends LinearLayout {
 
     private void showList(){
         showConversation=false;currentConversationId="";
+        hasMoreMessages=false;loadingOlderMessages=false;preserveScrollOnRender=false;
         removeAllViews();
         LinearLayout head=column();
         head.setPadding(dp(14),dp(14),dp(14),dp(12));
@@ -351,6 +360,7 @@ public final class PrimeNativeChatView extends LinearLayout {
                     ("group".equals(currentType)?conversation.optString("title","PRIME TRADE Group"):
                             peerName(conversations,currentConversationId));
             messages=data.optJSONArray("messages");if(messages==null)messages=new JSONArray();
+            hasMoreMessages=data.optBoolean("has_more",false);
             participants=data.optJSONArray("participants");if(participants==null)participants=new JSONArray();
             renderConversation();
             if(markRead){
@@ -367,6 +377,34 @@ public final class PrimeNativeChatView extends LinearLayout {
             if(c!=null&&id.equals(c.optString("id","")))return c.optString("peer_names","PRIME TRADE Employee");
         }
         return "PRIME TRADE Employee";
+    }
+
+    private void captureChatScrollPosition(){
+        if(messageScroll==null||messageList==null||!showConversation)return;
+        previousScrollY=messageScroll.getScrollY();
+        previousContentHeight=messageList.getHeight();
+        preserveScrollOnRender=true;
+    }
+
+    private void loadOlderMessages(){
+        if(loadingOlderMessages||!hasMoreMessages||TextUtils.isEmpty(currentConversationId)||messages.length()==0)return;
+        JSONObject first=messages.optJSONObject(0);
+        long beforeId=first==null?0:first.optLong("id",0);
+        if(beforeId<=0){say("Earlier messages could not be identified safely.");return;}
+        loadingOlderMessages=true;
+        captureChatScrollPosition();
+        String path="/api/chat?action=messages&conversation_id="+currentConversationId+"&before_id="+beforeId;
+        call(path,"GET",null,(data,error)->{
+            loadingOlderMessages=false;
+            if(error!=null||data==null){preserveScrollOnRender=false;say(error==null?"Earlier messages could not be loaded.":error);return;}
+            JSONArray older=data.optJSONArray("messages");
+            JSONArray merged=new JSONArray();
+            if(older!=null)for(int i=0;i<older.length();i++)merged.put(older.optJSONObject(i));
+            for(int i=0;i<messages.length();i++)merged.put(messages.optJSONObject(i));
+            messages=merged;
+            hasMoreMessages=data.optBoolean("has_more",false);
+            renderConversation();
+        });
     }
 
     private void renderConversation(){
@@ -395,6 +433,12 @@ public final class PrimeNativeChatView extends LinearLayout {
         }
         addView(header,lp(-1,-2));
         status=label("",9,0xFF9A7040,false);addView(status,lp(-1,26));
+        Button older=button("Load earlier messages",false);
+        older.setVisibility(hasMoreMessages?View.VISIBLE:View.GONE);
+        older.setEnabled(!loadingOlderMessages);
+        older.setOnClickListener(v->loadOlderMessages());
+        addView(older,lp(-1,38));
+
         messageScroll=new ScrollView(context);messageScroll.setFillViewport(true);
         messageList=column();messageList.setPadding(dp(6),dp(10),dp(6),dp(14));messageScroll.addView(messageList);
         for(int i=0;i<messages.length();i++){
@@ -415,7 +459,17 @@ public final class PrimeNativeChatView extends LinearLayout {
         }
         LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,dp(330));scrollLp.topMargin=dp(5);
         addView(messageScroll,scrollLp);
-        messageScroll.post(()->messageScroll.fullScroll(View.FOCUS_DOWN));
+        final boolean preserve=preserveScrollOnRender;
+        final int restoreY=previousScrollY,restoreHeight=previousContentHeight;
+        preserveScrollOnRender=false;
+        if(preserve){
+            messageScroll.post(()->{
+                int newHeight=messageList.getHeight();
+                messageScroll.scrollTo(0,Math.max(0,restoreY+newHeight-restoreHeight));
+            });
+        }else{
+            messageScroll.post(()->messageScroll.fullScroll(View.FOCUS_DOWN));
+        }
         LinearLayout compose=row();compose.setPadding(dp(3),dp(8),dp(3),dp(6));
         composer=new EditText(context);composer.setHint("Type your message…");composer.setTextSize(12);
         composer.setTextColor(NAVY);composer.setHintTextColor(MUTED);
