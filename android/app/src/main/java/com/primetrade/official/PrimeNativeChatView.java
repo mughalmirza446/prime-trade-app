@@ -40,7 +40,7 @@ public final class PrimeNativeChatView extends LinearLayout {
     private static final int BORDER=0xFFDCE7E5;
     private static final int PAPER=0xFFF7FAF9;
     private static final int GOLD=0xFFD9B878;
-    private static final long REFRESH_MS=30000L;
+    private static final long REFRESH_MS=15000L;
 
     private final Context context;
     private final NativeWorkspaceView.RemoteAction remote;
@@ -91,6 +91,28 @@ public final class PrimeNativeChatView extends LinearLayout {
         GradientDrawable d=new GradientDrawable();
         d.setColor(color);d.setCornerRadius(dp(16));
         if(stroke!=0)d.setStroke(dp(1),stroke);
+        return d;
+    }
+    private GradientDrawable avatarSurface(int color){
+        GradientDrawable d=new GradientDrawable();
+        d.setColor(color);
+        d.setShape(GradientDrawable.OVAL);
+        d.setStroke(dp(1),0x44FFFFFF);
+        return d;
+    }
+    private GradientDrawable messageBubbleSurface(boolean mine){
+        int[] colors=mine?new int[]{0xFFE9F8EC,0xFFD8F0E0}:new int[]{0xFFFFFFFF,0xFFF7FAF8};
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,colors);
+        float round=dp(18),tail=dp(6);
+        d.setCornerRadii(mine
+                ?new float[]{round,round,round,round,tail,tail,round,round}
+                :new float[]{round,round,round,round,round,round,tail,tail});
+        d.setStroke(dp(1),mine?0xFFC9E6D2:0xFFE2EAE6);
+        return d;
+    }
+    private GradientDrawable composerSurface(){
+        GradientDrawable d=new GradientDrawable();
+        d.setColor(Color.WHITE);d.setCornerRadius(dp(28));d.setStroke(dp(1),0xFFDCE8E1);
         return d;
     }
     private TextView label(String value,int size,int color,boolean bold){
@@ -244,8 +266,8 @@ public final class PrimeNativeChatView extends LinearLayout {
                 LinearLayout tile=row();tile.setPadding(dp(11),dp(11),dp(11),dp(11));tile.setBackground(surface(Color.WHITE,BORDER));
                 LinearLayout.LayoutParams tileLp=lp(-1,-2);tileLp.bottomMargin=dp(8);list.addView(tile,tileLp);
                 TextView avatar=label("group".equals(type)?"✦":initials(name),13,Color.WHITE,true);
-                avatar.setGravity(Gravity.CENTER);avatar.setBackground(surface("group".equals(type)?0xFF94703C:0xFF1B6F68,0));
-                tile.addView(avatar,lp(43,43));
+                avatar.setGravity(Gravity.CENTER);avatar.setBackground(avatarSurface("group".equals(type)?0xFF94703C:0xFF1B6F68));avatar.setElevation(dp(2));
+                tile.addView(avatar,lp(46,46));
                 LinearLayout copy=column();copy.setPadding(dp(10),0,dp(4),0);
                 LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);tile.addView(copy,copyLp);
                 copy.addView(label(name,12,NAVY,true));
@@ -414,21 +436,24 @@ public final class PrimeNativeChatView extends LinearLayout {
         boolean restoreComposerFocus=composer!=null&&composer.hasFocus();
         int draftCursor=composer==null?0:composer.getSelectionStart();
         showConversation=true;removeAllViews();
-        LinearLayout header=row();header.setPadding(dp(7),dp(8),dp(7),dp(8));header.setBackground(surface(0xFFF8FBFA,BORDER));
-        Button back=button("‹ Chats",false);header.addView(back,lp(78,42));
+        LinearLayout header=row();header.setPadding(dp(8),dp(8),dp(8),dp(8));
+        header.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFF0B2937,0xFF145A56,0xFF173C3A}));
+        Button back=button("‹ Chats",false);back.setTextColor(Color.WHITE);
+        back.setBackground(surface(0xFF245564,0x557FE0D1));header.addView(back,lp(78,42));
         LinearLayout titleBox=column();titleBox.setPadding(dp(9),0,dp(3),0);
-        TextView name=label(currentTitle,13,NAVY,true);name.setMaxLines(1);name.setEllipsize(TextUtils.TruncateAt.END);
+        TextView name=label(currentTitle,14,Color.WHITE,true);name.setMaxLines(1);name.setEllipsize(TextUtils.TruncateAt.END);
         StringBuilder sub=new StringBuilder();
         for(int i=0;i<participants.length();i++){JSONObject p=participants.optJSONObject(i);if(p!=null){if(sub.length()>0)sub.append(" · ");sub.append(p.optString("display_name","Employee"));}}
-        titleBox.addView(name);titleBox.addView(label(sub.toString(),8,MUTED,false));
+        titleBox.addView(name);titleBox.addView(label(sub.toString(),9,0xFFD0E3DC,false));
         header.addView(titleBox,new LinearLayout.LayoutParams(0,-2,1));
         JSONObject me=null;boolean admin=false;
         for(int i=0;i<participants.length();i++){JSONObject p=participants.optJSONObject(i);if(p!=null&&p.optBoolean("is_me"))admin=p.optBoolean("is_admin");}
         if("group".equals(currentType)&&admin){
-            Button add=button("+",false);header.addView(add,lp(42,42));add.setOnClickListener(v->loadDirectory(true,currentConversationId));
+            Button add=button("+",false);add.setTextColor(Color.WHITE);add.setBackground(surface(0xFF245564,0x557FE0D1));header.addView(add,lp(42,42));add.setOnClickListener(v->loadDirectory(true,currentConversationId));
         }
         if("group".equals(currentType)){
-            Button leave=button("Leave",false);header.addView(leave,lp(60,42));
+            Button leave=button("Leave",false);leave.setTextColor(Color.WHITE);leave.setBackground(surface(0xFF245564,0x557FE0D1));header.addView(leave,lp(60,42));
             leave.setOnClickListener(v->new AlertDialog.Builder(context).setTitle("Leave group?")
                     .setMessage("You will no longer receive this group's messages.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Leave",(d,w)->{
@@ -445,12 +470,14 @@ public final class PrimeNativeChatView extends LinearLayout {
         addView(older,lp(-1,38));
 
         messageScroll=new ScrollView(context);messageScroll.setFillViewport(true);
-        messageList=column();messageList.setPadding(dp(6),dp(10),dp(6),dp(14));messageScroll.addView(messageList);
+        messageScroll.setBackgroundColor(0xFFEDF3EE);messageScroll.setClipToPadding(false);
+        messageList=column();messageList.setPadding(dp(10),dp(12),dp(10),dp(16));
+        messageList.setBackgroundColor(0xFFEDF3EE);messageScroll.addView(messageList);
         for(int i=0;i<messages.length();i++){
             JSONObject m=messages.optJSONObject(i);if(m==null)continue;
             boolean mine=m.optBoolean("is_mine");LinearLayout bubble=column();
             bubble.setPadding(dp(11),dp(8),dp(11),dp(7));
-            bubble.setBackground(surface(mine?0xFFE5F4ED:Color.WHITE,mine?0xFFC5E1D7:BORDER));
+            bubble.setBackground(messageBubbleSurface(mine));bubble.setElevation(dp(2));bubble.setClipToOutline(true);
             String attachmentType=m.optString("attachment_type","");
             if("group".equals(currentType)&&!mine)bubble.addView(label(m.optString("sender_name","Employee"),9,TEAL,true));
             if(m.optLong("reply_to",0)>0){
@@ -471,13 +498,13 @@ public final class PrimeNativeChatView extends LinearLayout {
                 voice.setOnClickListener(v->PrimeNativeChatMedia.openVoice(context,currentConversationId,voiceId));
             }else{
                 TextView text=label(m.optString("body",""),12,mine?0xFF174B4A:0xFF2D4950,false);
-                text.setGravity(Gravity.TOP);text.setMaxWidth(dp(290));text.setMaxLines(14);
+                text.setGravity(Gravity.TOP);text.setMaxWidth(dp(310));text.setMaxLines(16);text.setLineSpacing(dp(2),1.02f);
                 if(m.optString("body","").isEmpty()&& !m.isNull("deleted_at"))text.setText("Message deleted");
                 bubble.addView(text);
             }
             TextView stamp=label(time(m.optString("created_at",""))+(mine?" · You":"")+
-                    (m.optString("edited_at","").isEmpty()?"":" · edited"),8,MUTED,false);
-            bubble.addView(stamp);
+                    (m.optString("edited_at","").isEmpty()?"":" · edited"),8,0xFF7D9189,false);
+            stamp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);bubble.addView(stamp);
             JSONObject reactions=m.optJSONObject("reactions");
             if(reactions!=null&&reactions.length()>0){
                 LinearLayout reactionRow=row();
@@ -496,8 +523,9 @@ public final class PrimeNativeChatView extends LinearLayout {
             }
             bubble.setOnLongClickListener(v->{showMessageActions(m);return true;});
             LinearLayout line=row();line.setGravity(mine?Gravity.RIGHT:Gravity.LEFT);
+            line.setPadding(dp(3),0,dp(3),0);
             LinearLayout.LayoutParams bubbleLp=new LinearLayout.LayoutParams(-2,-2);
-            bubbleLp.setMargins(dp(mine?36:0),dp(3),dp(mine?0:36),dp(3));
+            bubbleLp.setMargins(dp(mine?42:3),dp(3),dp(mine?3:42),dp(3));
             line.addView(bubble,bubbleLp);messageList.addView(line,lp(-1,-2));
         }
         LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,dp(330));scrollLp.topMargin=dp(5);
@@ -522,8 +550,8 @@ public final class PrimeNativeChatView extends LinearLayout {
             cancelReply.setOnClickListener(v->{replyToId=0L;replyPreview="";renderConversation();});
             addView(replyBar,lp(-1,-2));
         }
-        LinearLayout compose=row();compose.setPadding(dp(3),dp(8),dp(3),dp(6));
-        Button attach=button("＋",false);LinearLayout.LayoutParams attachLp=lp(46,48);attachLp.rightMargin=dp(5);compose.addView(attach,attachLp);
+        LinearLayout compose=row();compose.setPadding(dp(7),dp(8),dp(7),dp(8));compose.setBackground(surface(0xFFF0F5F1,0xFFDCE8E1));
+        Button attach=button("＋",false);attach.setTextColor(TEAL);attach.setBackground(avatarSurface(0xFFE3F0E9));LinearLayout.LayoutParams attachLp=lp(44,44);attachLp.rightMargin=dp(5);compose.addView(attach,attachLp);
         attach.setOnClickListener(v->{
             attach.setEnabled(false);
             PrimeNativeChatMedia.pickAndUpload(context,currentConversationId,(message,error)->post(()->{
@@ -533,8 +561,8 @@ public final class PrimeNativeChatView extends LinearLayout {
                 loadMessages(true,()->loadConversations());
             }));
         });
-        Button voice=button("🎙",false);voice.setContentDescription("Record and send voice message");
-        LinearLayout.LayoutParams voiceLp=lp(42,48);voiceLp.rightMargin=dp(4);compose.addView(voice,voiceLp);
+        Button voice=button("🎙",false);voice.setContentDescription("Record and send voice message");voice.setTextColor(TEAL);voice.setBackground(avatarSurface(0xFFE3F0E9));
+        LinearLayout.LayoutParams voiceLp=lp(44,44);voiceLp.rightMargin=dp(4);compose.addView(voice,voiceLp);
         voice.setOnClickListener(v->{
             voice.setEnabled(false);
             PrimeNativeChatVoice.request(context,currentConversationId,(message,error)->post(()->{
@@ -548,10 +576,10 @@ public final class PrimeNativeChatView extends LinearLayout {
         composer.setTextColor(NAVY);composer.setHintTextColor(MUTED);
         composer.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setMinLines(1);composer.setMaxLines(4);
-        composer.setBackground(surface(Color.WHITE,BORDER));composer.setPadding(dp(12),dp(8),dp(12),dp(8));
+        composer.setBackground(composerSurface());composer.setPadding(dp(14),dp(8),dp(14),dp(8));
         composer.setText(draft);
         compose.addView(composer,new LinearLayout.LayoutParams(0,dp(50),1));
-        Button send=button("➤",true);LinearLayout.LayoutParams sendLp=lp(48,48);sendLp.leftMargin=dp(5);compose.addView(send,sendLp);
+        Button send=button("➤",true);send.setBackground(avatarSurface(TEAL));send.setMinWidth(dp(46));LinearLayout.LayoutParams sendLp=lp(46,46);sendLp.leftMargin=dp(5);compose.addView(send,sendLp);
         send.setOnClickListener(v->sendMessage());
         addView(compose,lp(-1,-2));
         TextView privacy=label("Private to current chat members · HTTPS · Not end-to-end encrypted",8,MUTED,false);
