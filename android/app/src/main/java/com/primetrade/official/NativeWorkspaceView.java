@@ -3101,7 +3101,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void renderGameZone() {
-        heading("PRIME ARCADE · COMMAND DECK", "A premium native arcade with seventeen games, personal-best records and a dedicated player centre.");
+        heading("PRIME ARCADE · OFFICIAL GAME ZONE", "The live Official Game Zone is available inside the APK with the same graphics, games, multiplayer, community and cloud progress. Native games remain available as an offline fallback.");
         PrimeArcadeHubHero arcadeHero = new PrimeArcadeHubHero(activity);
         LinearLayout.LayoutParams arcadeLp = new LinearLayout.LayoutParams(-1, dp(172));
         arcadeLp.topMargin = dp(6);
@@ -3116,6 +3116,9 @@ public class NativeWorkspaceView extends LinearLayout {
         intro.setPadding(dp(10), dp(9), dp(10), dp(9));
         intro.setBackground(gradient(0xFF123846, 0xFF0A2534, 12, 0x66D8B675));
         body.addView(intro);
+        addGameUtilityCard("OFFICIAL GAME ZONE · FULL EXPERIENCE",
+                "Open the live Official Web Game Zone inside this APK. It uses the same games, 3D/WebGL graphics, multiplayer, tournaments, analytics and cloud progress.",
+                "game_official_web", "globe");
         addGameEvolutionDeck();
         addGamePlayerIdentityCard();
         addGameUtilityCard("AI GAME COACH",
@@ -3124,9 +3127,9 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameUtilityCard("LIVE MULTIPLAYER ARENA",
                 "Resume your saved match or find an opponent in Chess, Checkers, Connect Four or Tic-Tac-Toe.",
                 "game_online", "game");
-        addGameUtilityCard("GAMING FRIENDS CHAT",
-                "Private player-tag friendships, accepted friend requests and one-to-one social messages. Separate from Employee Messages.",
-                "game_friends", "message-circle");
+        addGameUtilityCard("FRIENDS, INVITES & GROUPS",
+                "Use the same Official PT Player ID as the Web Game Zone. Send and accept friend requests, share invitations and manage private gaming groups.",
+                "game_official_web_community", "users");
         addGameConnectivityBanner();
         addPrimeCoreRuntimeUnit("GAME ZONE");
 
@@ -3318,7 +3321,7 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x44FFFFFF),utilityFace,null));
         card.setElevation(dp(4));card.setClipToOutline(true);
-        TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"game".equals(icon)?"♟":"chart".equals(icon)?"▥":"⚙");
+        TextView emblem=new TextView(activity);emblem.setText("bell".equals(icon)?"🔔":"file".equals(icon)?"▣":"game".equals(icon)?"♟":"chart".equals(icon)?"▥":"globe".equals(icon)?"◎":"users".equals(icon)?"♧":"⚙");
         emblem.setTextSize(21);emblem.setTextColor(0xFF3B2B1B);emblem.setGravity(Gravity.CENTER);
         emblem.setBackground(gradient(0xFFFFF0C9,0xFFC89452,11,0xFFFFEBC1));
         emblem.setElevation(dp(3));card.addView(emblem,new LinearLayout.LayoutParams(dp(44),dp(44)));
@@ -3329,7 +3332,11 @@ public class NativeWorkspaceView extends LinearLayout {
         card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         TextView arrow=new TextView(activity);arrow.setText("›");arrow.setTextColor(0xFFFFD987);arrow.setTextSize(25);
         card.addView(arrow,new LinearLayout.LayoutParams(dp(22),-2));card.setContentDescription(title+". "+description+". Open.");
-        card.setOnClickListener(v->render(destination));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
+        card.setOnClickListener(v->{
+            if("game_official_web".equals(destination))openOfficialGameZone(false);
+            else if("game_official_web_community".equals(destination))openOfficialGameZone(true);
+            else render(destination);
+        });LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
     }
     private void addGameConnectivityBanner() {
         boolean online = androidOnline();
@@ -3695,17 +3702,39 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(chat,chatLp);
     }
 
-    private void renderGameFriendsChat() {
-        heading("GAME ZONE · FRIENDS CHAT",
-                "A separate player-to-player social space. Friends are found only by a Gaming Player Tag; employee directories and business messages are not included.");
-        if(remoteAction==null||!androidOnline()){
-            empty("Connect to PRIME TRADE Official to use private Gaming Friends Chat. Your business Employee Messenger remains a separate feature.");
+    private void openOfficialGameZone(boolean openCommunity) {
+        if(!androidOnline()){
+            Toast.makeText(activity,"An internet connection is required for the live Official Game Zone.",Toast.LENGTH_LONG).show();
             return;
         }
-        PrimeNativeGameFriendsChatView friends=new PrimeNativeGameFriendsChatView(activity,remoteAction);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.topMargin=dp(5);
-        body.addView(friends,lp);
+        if(!AuthVault.hasCredentials(activity)){
+            Toast.makeText(activity,"Your secure PRIME TRADE sign-in is not available. Please sign in again.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        try{
+            Intent intent=new Intent(activity,PrimeOfficialGameZoneActivity.class);
+            intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_COMMUNITY,openCommunity);
+            activity.startActivity(intent);
+        }catch(RuntimeException error){
+            Toast.makeText(activity,"The Official Game Zone could not be opened on this device.",Toast.LENGTH_LONG).show();
+            android.util.Log.e("PRIME TRADE","Could not launch the shared Official Game Zone.",error);
+        }
+    }
+
+    private void renderGameFriendsChat() {
+        heading("GAME ZONE · FRIENDS & COMMUNITY",
+                "This opens the same Official Game Zone community on the Web and Android. One shared PT Player ID, friend-request list and private-group records are used on both platforms.");
+        addListRow("Shared player identity","Use your official PT-XXXXXXXX Player ID. PTG legacy tags are not used for this shared Web Game Zone community.","SAME OFFICIAL PLAYER ID");
+        Button open=primaryButton("OPEN FRIENDS, INVITES & GROUPS");
+        open.setOnClickListener(v->openOfficialGameZone(true));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(50));
+        lp.topMargin=dp(8);
+        body.addView(open,lp);
+        Button back=actionButton("←  RETURN TO GAME ZONE");
+        back.setOnClickListener(v->render("game"));
+        LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(46));
+        backLp.topMargin=dp(7);
+        body.addView(back,backLp);
     }
 
     private void renderLudoArena() {

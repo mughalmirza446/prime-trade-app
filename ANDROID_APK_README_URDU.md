@@ -1,12 +1,12 @@
 # PRIME TRADE Official — Android App Guide
 
-یہ دستاویز موجودہ Android source code کے مطابق ہے۔ Android app، PRIME TRADE Official Web App کا صرف WebView wrapper نہیں ہے؛ signed-in business workspace native Android screens میں چلتا ہے۔ ایک restricted hidden WebView صرف approved email/OTP authentication bridge کے لیے استعمال ہوتا ہے۔
+یہ دستاویز موجودہ Android source code کے مطابق ہے۔ PRIME TRADE کا business workspace، POS، ریکارڈز اور native tools Android میں native screens پر چلتے ہیں۔ Game Zone کے لیے اب الگ محفوظ same-origin WebView ہے جو عین Official Web Game Zone استعمال کرتا ہے، اس لیے Web اور APK میں ایک ہی گیم UI، 3D/WebGL graphics، multiplayer، community، invitations، tournaments، analytics اور cloud progress رہتے ہیں۔ باقی business workspace native ہی رہتا ہے۔
 
 ## 1. Current build information
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.13.45` (versionCode 149; Android API 36; JDK 17)
+- Current source version: `1.13.46` (versionCode 150; Android API 36; JDK 17)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -25,11 +25,21 @@
 - Business Reports، date range، permission-aware CSV summary
 - Notifications/Sync status، failed queue actions، profile، security settings، safe diagnostics اور چھ گیمز والا Native Game Zone
 
-**Native Game Zone میں چھ گیمز** شامل ہیں: Prime Snake (20 levels)، Block Puzzle (20 missions)، Sort Puzzle (20 levels)، Word Connect (20 levels)، Chess 360° (35 ranked levels، 360° rotating 3D board اور computer opponent)، اور Tap Rush Reflex (5 rounds، reaction-time average، false-start penalty اور local best score)۔
+**Native offline Game Zone fallback میں 18 game titles** شامل ہیں: Prime Snake (20 levels)، Block Puzzle (20 missions)، Sort Puzzle (20 levels)، Word Connect (20 levels)، Chess 360° (35 ranked levels، 360° rotating 3D board اور computer opponent)، اور Tap Rush Reflex (5 rounds، reaction-time average، false-start penalty اور local best score)۔
 
 Prime Snake Dashboard کے **Play** button اور More menu دونوں سے کھلتا ہے۔ اس میں swipe steering، بڑا on-screen D-pad، centre pause key، Start/Pause/Restart، تین speed levels اور device-local best score ہے۔ Snake مکمل offline ہے اور اپنی gameplay کے لیے ads/network call یا نئی Android permission استعمال نہیں کرتا۔ Game Zone کے scores/achievements کاروباری records سے الگ اور device-local رہتے ہیں۔
 
 Role-based navigation signed-in employee کی saved permissions کے مطابق business modules دکھاتی ہے۔ Official backend ہر online operation پر اپنی permission check بھی کرتا ہے؛ app-side menu filtering کو server security کا متبادل نہیں سمجھنا چاہیے۔
+
+
+## 3B. Official Web Game Zone inside Android · version 1.13.46
+
+- Game Zone now opens the exact production Official Game Zone page inside a dedicated Android WebView. It is not a second fork of the game interface.
+- The Android launch uses the signed-in WebView cookie session; the official page and authenticated same-origin APIs provide the same current graphics, games, multiplayer rooms, PT Player ID friends, friend requests, private groups, tournaments, analytics and cloud-saved progress as the Web App.
+- The Friends, Invites & Groups shortcut opens the shared Official Community panel. Both platforms therefore use the same PT-XXXXXXXX player identity and friend/group records; the legacy native PTG-XXXXXXXX social list is no longer the shortcut for the Official Game Zone community.
+- Navigation is restricted to the exact HTTPS Official origin. TLS errors stop loading, file/content access is disabled, external navigation and pop-up windows are blocked, no JavaScript-to-native bridge is exposed, and no new sensitive Android permission is added.
+- The prior native games remain in the APK as an offline/fallback experience; business modules, employee Messenger, role permissions and financial records remain native and separate.
+- A physical-device sign-in/session and two-account friend-request acceptance test is still required after installing this release.
 
 ## 3. Online and offline behaviour
 
@@ -50,7 +60,7 @@ Role-based navigation signed-in employee کی saved permissions کے مطابق 
 
 Supplier account snapshots offline view ہو سکتے ہیں، مگر online-only supplier operations کو offline success ظاہر نہیں کیا جاتا۔
 
-## 3A. Native employee Messenger · version 1.13.45
+## 3A. Native employee Messenger · version 1.13.46
 
 Native Android Messages now supports:
 - Private employee chats and team groups using the signed-in Official session.

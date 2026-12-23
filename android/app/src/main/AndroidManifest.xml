@@ -28,6 +28,12 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${ptAdmobAppId}" />
         <activity
+            android:name=".PrimeOfficialGameZoneActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:hardwareAccelerated="true"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize"
