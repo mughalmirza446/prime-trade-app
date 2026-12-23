@@ -27,8 +27,17 @@ public final class PrimeNativeFrameMetricsMonitor {
     private int droppedFrameCount;
     private boolean running;
 
-    private final Window.OnFrameMetricsAvailableListener listener =
-            (source, metrics, droppedSinceLastCallback) -> {
+    private final Window.OnFrameMetricsAvailableListener listener;
+
+
+    public PrimeNativeFrameMetricsMonitor(Window window, Handler handler, SampleListener callback) {
+        if (window == null || handler == null || callback == null) {
+            throw new IllegalArgumentException("Window, Handler and callback are required.");
+        }
+        this.window = window;
+        this.handler = handler;
+        this.callback = callback;
+        this.listener = (source, metrics, droppedSinceLastCallback) -> {
         if (!running) return;
         long frameDuration = metrics.getMetric(FrameMetrics.TOTAL_DURATION);
         if (frameDuration > 0L) {
@@ -47,15 +56,7 @@ public final class PrimeNativeFrameMetricsMonitor {
             callback.onSample(fps, frameMs, frameCount, droppedFrameCount);
         }
         resetWindow(now);
-    };
-
-    public PrimeNativeFrameMetricsMonitor(Window window, Handler handler, SampleListener callback) {
-        if (window == null || handler == null || callback == null) {
-            throw new IllegalArgumentException("Window, Handler and callback are required.");
-        }
-        this.window = window;
-        this.handler = handler;
-        this.callback = callback;
+        };
     }
 
     public void start() {
