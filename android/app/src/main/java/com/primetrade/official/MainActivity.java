@@ -2151,6 +2151,7 @@ public class MainActivity extends FragmentActivity {
     // Authentication system UI is excluded so biometric / device-PIN prompts
     // do not cause a re-lock loop.
     @Override protected void onPause(){
+        PrimeNativeChatMedia.stopAudioPlayback();
         PrimeNativeChatVoice.onHostPause(this);
         stopAuthorizationProfileHeartbeat();
         // A Google interstitial temporarily pauses this activity; keep the game gate only for that ad.
