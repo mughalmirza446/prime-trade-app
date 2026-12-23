@@ -1058,7 +1058,17 @@ final class PrimeNativeChatMedia {
         MAIN.post(()->{
             stopAudioPlayback();
             // External document viewers are closed before their temporary grants/copies are cleared.
-            for(File file:new ArrayList<>(externalPreviewFiles))deleteFile(file);
+            CacheStats externalRemoved=new CacheStats();
+            for(File file:new ArrayList<>(externalPreviewFiles)) {
+                if(file!=null&&file.exists()) {
+                    long size=Math.max(0L,file.length());
+                    deleteFile(file);
+                    if(!file.exists()) {
+                        externalRemoved.bytes+=size;
+                        externalRemoved.files++;
+                    }
+                }
+            }
             externalPreviewFiles.clear();
             Context app=context.getApplicationContext();
             new Thread(()->{
@@ -1066,8 +1076,9 @@ final class PrimeNativeChatMedia {
                 CacheStats removed=new CacheStats();
                 mergeCacheStats(removed,deleteCacheTree(new File(app.getCacheDir(),"chat-preview")));
                 mergeCacheStats(removed,deleteCacheTree(new File(app.getCacheDir(),"reports/chat")));
-                long freed=Math.max(removed.bytes,Math.max(0L,before.bytes-getTemporaryPreviewCacheStats(app).bytes));
-                int count=Math.max(removed.files,before.files-getTemporaryPreviewCacheStats(app).files);
+                long remaining=Math.max(0L,before.bytes-getTemporaryPreviewCacheStats(app).bytes);
+                long freed=externalRemoved.bytes+Math.max(removed.bytes,remaining);
+                int count=externalRemoved.files+Math.max(removed.files,before.files-getTemporaryPreviewCacheStats(app).files);
                 MAIN.post(()->{if(callback!=null)callback.complete(freed,count);});
             },"PrimeTradeChatCacheCleanup").start();
         });
