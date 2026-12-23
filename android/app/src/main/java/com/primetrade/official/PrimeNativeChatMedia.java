@@ -336,7 +336,8 @@ final class PrimeNativeChatMedia {
 
         AudioControls controls=new AudioControls(play,remove,speed,seek,elapsed,state);
         String key=conversationId+":"+messageId;
-        if(activeAudio!=null&&!activeAudio.key.equals(key))stopAudioPlayback();
+        // Rendering the message list must not stop a different note that is currently playing.
+        // A user tap on another note will explicitly replace the active player in toggleVoice().
         AudioSession session=activeAudio;
         if(session!=null&&session.key.equals(key)) {
             session.controls=controls;
