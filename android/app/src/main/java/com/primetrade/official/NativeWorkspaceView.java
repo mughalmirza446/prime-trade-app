@@ -2333,7 +2333,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
 
-    /** Premium, functional arena launcher designed to visually match the Official Web Game World. */
+    /** Premium, functional arena launcher for the independent native Android Game Zone. */
     private void addGameEvolutionDeck() {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(VERTICAL);
@@ -2407,7 +2407,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 "game_chess", "♞", 0xFFEBCB8A);
 
         TextView note = new TextView(activity);
-        note.setText("The Android sports renderers are native 2.5D experiences. True WebGL 3D scenes currently run in the Official Web Game Zone.");
+        note.setText("The Android sports renderers use native 2.5D perspective, device-adaptive lighting, local physics and touch controls. Every game tile stays inside the Android-native arcade.");
         note.setTextColor(0xFF9CB8CA);
         note.setTextSize(8);
         note.setLineSpacing(dp(2), 1f);
@@ -3375,7 +3375,7 @@ public class NativeWorkspaceView extends LinearLayout {
     private void renderGameOnline(){
         if (!androidOnline()) {
             heading("ONLINE FRIENDLY ARENA · INTERNET REQUIRED",
-                    "Live multiplayer needs a connection. Your fifteen single-player games continue to work offline.");
+                    "Live multiplayer needs a connection. All 18 native Android games continue to work offline.");
             addListRow("Offline play is ready",
                     "Chess, Checkers, Connect Four and Tic-Tac-Toe remain available against the device or in local pass-and-play modes. Only remote rooms, chat and live opponent sync need internet.",
                     "LOCAL GAMES AVAILABLE");
@@ -3697,7 +3697,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderGameFriendsChat() {
         heading("GAME ZONE · ANDROID PLAYER FRIENDS",
-                "This is the separate Android Game Zone social area. It does not open or embed the Official Web Game Zone. Friend lookup and private player messages need internet; native solo games remain offline.");
+                "This is the separate Android Game Zone social area. Friend lookup and private player messages need internet; native solo games remain offline.");
         if(remoteAction==null||!androidOnline()){
             empty("Game Friends is an online social feature. Your native Android games remain available offline.");
         }else{
