@@ -2373,8 +2373,10 @@ public class NativeWorkspaceView extends LinearLayout {
             card.setBackground(gradient(0xFF143B50,0xFF09283A,14,0x66D7B36F));card.setElevation(dp(3));
             TextView emblem=new TextView(activity);
             String art=itemCode.endsWith("signature_theme")?"✦":itemCode.endsWith("pro_kit")?"♜":itemCode.endsWith("victory_effect")?"⚡":itemCode.endsWith("arena_equipment")?"◈":itemCode.endsWith("avatar_frame")?"⬡":itemCode.endsWith("victory_trail")?"✧":"◆";
-            emblem.setText(art);emblem.setTextColor(0xFFFFD58B);emblem.setTextSize(27);emblem.setGravity(Gravity.CENTER);
-            emblem.setBackground(gradient(0xFF21536A,0xFF0C2A43,13,0x66A8D7DA));
+            emblem.setText(art);emblem.setTextColor(0xFFFFD58B);emblem.setTextSize(item.optBoolean("is_featured",false)?30:27);emblem.setGravity(Gravity.CENTER);
+            emblem.setBackground(item.optBoolean("is_featured",false)
+                    ?gradient(0xFF6C5B32,0xFF15394B,13,0x99E4C77F)
+                    :gradient(0xFF21536A,0xFF0C2A43,13,0x66A8D7DA));
             LinearLayout.LayoutParams emblemLp=new LinearLayout.LayoutParams(dp(56),dp(48));emblemLp.bottomMargin=dp(8);card.addView(emblem,emblemLp);
             TextView title=new TextView(activity);title.setText(name);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             card.addView(title);
@@ -5461,6 +5463,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 + "\nAVAILABLE SYSTEM RAM   " + primeCoreFormatGb(snapshot.availableRamMb)
                 + "\nPRIME TRADE APP MEMORY " + snapshot.appPssMb + " MB"
                 + "\nRECOMMENDED TIER       " + snapshot.recommendedTier
+                + "\nGRAPHICS PROFILE      " + PrimeGamePerformanceProfile.selectedLabel(activity)
                 + (snapshot.lowMemory ? "\nANDROID LOW-MEMORY SIGNAL IS ACTIVE" : "");
     }
 
