@@ -652,23 +652,23 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_training": renderNexusTrainingCircuit(); break;
                 case "game_files": renderGameFiles(); break;
                 case "game_settings": renderGameSettings(); break;
-                case "game_snake": renderPrimeSnake(); break;
-                case "game_block": renderBlockPuzzle(); break;
-                case "game_sort": renderSortPuzzle(); break;
-                case "game_word": renderWordConnect(); break;
-                case "game_chess": renderChess(); break;
-                case "game_reflex": renderTapRushReflex(); break;
-                case "game_merge": renderExpandedGame("merge"); break;
-                case "game_memory": renderExpandedGame("memory"); break;
-                case "game_sudoku": renderExpandedGame("sudoku"); break;
-                case "game_tetris": renderExpandedGame("tetris"); break;
-                case "game_connect": renderExpandedGame("connect"); break;
-                case "game_checkers": renderExpandedGame("checkers"); break;
-                case "game_tictactoe": renderNativeNewGame("tictactoe"); break;
-                case "game_mines": renderNativeNewGame("mines"); break;
-                case "game_lights": renderNativeNewGame("lights"); break;
-                case "game_snooker": renderSportsGame("snooker"); break;
-                case "game_racing": renderSportsGame("racing"); break;
+                case "game_snake": openOfficialGameZoneGame("snake",this::renderPrimeSnake); break;
+                case "game_block": openOfficialGameZoneGame("block",this::renderBlockPuzzle); break;
+                case "game_sort": openOfficialGameZoneGame("sort",this::renderSortPuzzle); break;
+                case "game_word": openOfficialGameZoneGame("word",this::renderWordConnect); break;
+                case "game_chess": openOfficialGameZoneGame("chess",this::renderChess); break;
+                case "game_reflex": openOfficialGameZoneGame("reflex",this::renderTapRushReflex); break;
+                case "game_merge": openOfficialGameZoneGame("merge",()->renderExpandedGame("merge")); break;
+                case "game_memory": openOfficialGameZoneGame("memory",()->renderExpandedGame("memory")); break;
+                case "game_sudoku": openOfficialGameZoneGame("sudoku",()->renderExpandedGame("sudoku")); break;
+                case "game_tetris": openOfficialGameZoneGame("tetris",()->renderExpandedGame("tetris")); break;
+                case "game_connect": openOfficialGameZoneGame("connect",()->renderExpandedGame("connect")); break;
+                case "game_checkers": openOfficialGameZoneGame("checkers",()->renderExpandedGame("checkers")); break;
+                case "game_tictactoe": openOfficialGameZoneGame("tictactoe",()->renderNativeNewGame("tictactoe")); break;
+                case "game_mines": openOfficialGameZoneGame("mines",()->renderNativeNewGame("mines")); break;
+                case "game_lights": openOfficialGameZoneGame("lights",()->renderNativeNewGame("lights")); break;
+                case "game_snooker": openOfficialGameZoneGame("snooker",()->renderSportsGame("snooker")); break;
+                case "game_racing": openOfficialGameZoneGame("racing",()->renderSportsGame("racing")); break;
                 default: renderDashboard();
             }
             if(!gameMode)appendNativeSectionAnalytics(requestedSection);
@@ -3703,11 +3703,24 @@ public class NativeWorkspaceView extends LinearLayout {
         body.addView(chat,chatLp);
     }
 
+    private void openOfficialGameZoneGame(String gameCode,Runnable offlineFallback) {
+        if(androidOnline()&&AuthVault.hasCredentials(activity)){
+            openOfficialGameZone(false,false,gameCode);
+            return;
+        }
+        if(offlineFallback!=null)offlineFallback.run();
+        else Toast.makeText(activity,"Connect to PRIME TRADE to open the live Official Game Zone.",Toast.LENGTH_LONG).show();
+    }
+
     private void openOfficialGameZone(boolean openCommunity) {
-        openOfficialGameZone(openCommunity,false);
+        openOfficialGameZone(openCommunity,false,"");
     }
 
     private void openOfficialGameZone(boolean openCommunity, boolean openLudo) {
+        openOfficialGameZone(openCommunity,openLudo,"");
+    }
+
+    private void openOfficialGameZone(boolean openCommunity, boolean openLudo,String openGame) {
         if(!androidOnline()){
             Toast.makeText(activity,"An internet connection is required for the live Official Game Zone.",Toast.LENGTH_LONG).show();
             return;
@@ -3720,6 +3733,7 @@ public class NativeWorkspaceView extends LinearLayout {
             Intent intent=new Intent(activity,PrimeOfficialGameZoneActivity.class);
             intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_COMMUNITY,openCommunity);
             intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_LUDO,openLudo);
+            intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_GAME,openGame==null?"":openGame);
             activity.startActivity(intent);
         }catch(RuntimeException error){
             Toast.makeText(activity,"The Official Game Zone could not be opened on this device.",Toast.LENGTH_LONG).show();
