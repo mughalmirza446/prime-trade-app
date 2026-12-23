@@ -7,8 +7,10 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -72,6 +74,11 @@ public final class PrimeNativeChatView extends LinearLayout {
     private int previousContentHeight=0;
     private long replyToId=0L;
     private String replyPreview="";
+    private Button unreadFilterButton;
+    private LinearLayout conversationRows;
+    private TextView conversationNoMatches;
+    private String conversationSearchText="";
+    private boolean unreadOnlyFilter=false;
 
     public PrimeNativeChatView(Context context,NativeWorkspaceView.RemoteAction remote){
         super(context);
@@ -239,6 +246,7 @@ public final class PrimeNativeChatView extends LinearLayout {
         PrimeNativeChatMedia.stopAudioPlayback();
         showConversation=false;currentConversationId="";composer=null;
         hasMoreMessages=false;loadingOlderMessages=false;preserveScrollOnRender=false;
+        unreadFilterButton=null;conversationRows=null;conversationNoMatches=null;
         removeAllViews();
         LinearLayout head=column();
         head.setPadding(dp(14),dp(14),dp(14),dp(12));
@@ -260,6 +268,24 @@ public final class PrimeNativeChatView extends LinearLayout {
         groupLp.leftMargin=dp(6);
         controls.addView(newGroup,groupLp);
         addView(controls,lp(-1,-2));
+
+        LinearLayout searchRow=row();
+        searchRow.setPadding(dp(1),dp(2),dp(1),dp(7));
+        EditText searchField=new EditText(context);
+        searchField.setSingleLine(true);
+        searchField.setTextSize(11);
+        searchField.setTextColor(NAVY);
+        searchField.setHintTextColor(MUTED);
+        searchField.setHint("Search employee, group or recent message…");
+        searchField.setPadding(dp(13),dp(5),dp(13),dp(5));
+        searchField.setBackground(surface(Color.WHITE,BORDER));
+        searchField.setText(conversationSearchText);
+        searchRow.addView(searchField,new LinearLayout.LayoutParams(0,dp(44),1));
+        unreadFilterButton=button(unreadOnlyFilter?"Show all":"Unread only",unreadOnlyFilter);
+        LinearLayout.LayoutParams unreadLp=lp(104,44);
+        unreadLp.leftMargin=dp(7);
+        searchRow.addView(unreadFilterButton,unreadLp);
+        addView(searchRow,lp(-1,-2));
 
         status=label("",10,0xFF9A7040,false);
         addView(status,lp(-1,-2));
@@ -287,6 +313,7 @@ public final class PrimeNativeChatView extends LinearLayout {
                 if(!c.optString("last_sender_name","").isEmpty())preview=c.optString("last_sender_name")+": "+preview;
                 int unread=c.optInt("unread_count",0);
                 LinearLayout tile=row();tile.setPadding(dp(11),dp(11),dp(11),dp(11));tile.setBackground(surface(Color.WHITE,BORDER));
+                tile.setTag(c);
                 LinearLayout.LayoutParams tileLp=lp(-1,-2);tileLp.bottomMargin=dp(8);list.addView(tile,tileLp);
                 TextView avatar=label("group".equals(type)?"✦":initials(name),13,Color.WHITE,true);
                 avatar.setGravity(Gravity.CENTER);avatar.setBackground(avatarSurface("group".equals(type)?0xFF94703C:0xFF1B6F68));avatar.setElevation(dp(2));
@@ -303,8 +330,65 @@ public final class PrimeNativeChatView extends LinearLayout {
         LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,dp(350));
         scrollLp.topMargin=dp(2);addView(listScroll,scrollLp);
 
+        conversationRows=list;
+        TextView noMatches=label("No conversations match this search.",10,MUTED,false);
+        noMatches.setGravity(Gravity.CENTER);
+        noMatches.setPadding(dp(12),dp(18),dp(12),dp(18));
+        noMatches.setVisibility(View.GONE);
+        list.addView(noMatches,lp(-1,-2));
+        conversationNoMatches=noMatches;
+        searchField.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){
+                conversationSearchText=s==null?"":s.toString();
+                applyConversationFilter();
+            }
+            @Override public void afterTextChanged(Editable s){}
+        });
+        unreadFilterButton.setOnClickListener(v->{
+            unreadOnlyFilter=!unreadOnlyFilter;
+            applyConversationFilter();
+        });
+        applyConversationFilter();
+
         newChat.setOnClickListener(v->loadDirectory(false,""));
         newGroup.setOnClickListener(v->loadDirectory(true,""));
+    }
+
+    private void applyConversationFilter(){
+        if(conversationRows==null)return;
+        int visible=0,totalUnread=0;
+        for(int i=0;i<conversations.length();i++){
+            JSONObject c=conversations.optJSONObject(i);
+            if(c!=null)totalUnread+=Math.max(0,c.optInt("unread_count",0));
+        }
+        for(int i=0;i<conversationRows.getChildCount();i++){
+            View child=conversationRows.getChildAt(i);
+            Object tag=child.getTag();
+            if(!(tag instanceof JSONObject))continue;
+            boolean match=PrimeNativeChatSearch.matchesConversation(
+                    (JSONObject)tag,conversationSearchText,unreadOnlyFilter);
+            child.setVisibility(match?View.VISIBLE:View.GONE);
+            if(match)visible++;
+        }
+        if(conversationNoMatches!=null){
+            boolean noRows=conversations.length()>0&&visible==0;
+            conversationNoMatches.setVisibility(noRows?View.VISIBLE:View.GONE);
+            if(noRows)conversationNoMatches.setText(unreadOnlyFilter
+                    ?"No unread conversations right now."
+                    :"No conversations match this search. Try another name or keyword.");
+        }
+        if(unreadFilterButton!=null){
+            unreadFilterButton.setText(unreadOnlyFilter?"Show all":"Unread only");
+            unreadFilterButton.setTextColor(unreadOnlyFilter?Color.WHITE:NAVY);
+            unreadFilterButton.setBackground(surface(unreadOnlyFilter?TEAL:Color.WHITE,
+                    unreadOnlyFilter?TEAL:BORDER));
+        }
+        if(status!=null){
+            String suffix=totalUnread==1?" unread message":" unread messages";
+            status.setText(conversations.length()+" conversation(s) · "+totalUnread+suffix
+                    +(visible<conversations.length()?" · "+visible+" shown":""));
+        }
     }
 
     private void loadDirectory(boolean group,String conversationId){
@@ -454,6 +538,100 @@ public final class PrimeNativeChatView extends LinearLayout {
         });
     }
 
+    private void showMessageSearchDialog(){
+        LinearLayout root=column();
+        root.setPadding(dp(8),dp(4),dp(8),dp(4));
+        EditText query=new EditText(context);
+        query.setSingleLine(true);
+        query.setTextSize(12);
+        query.setHint("Search text, sender or attachment name…");
+        query.setPadding(dp(12),dp(7),dp(12),dp(7));
+        query.setBackground(surface(Color.WHITE,BORDER));
+        root.addView(query,lp(-1,46));
+        TextView hint=label("Searches the "+messages.length()+" messages currently loaded on this phone.",9,MUTED,false);
+        hint.setPadding(dp(2),dp(6),dp(2),dp(6));
+        root.addView(hint,lp(-1,-2));
+        ScrollView resultsScroll=new ScrollView(context);
+        configureMessengerScrollBar(resultsScroll);
+        LinearLayout results=column();
+        results.setPadding(0,dp(3),0,dp(8));
+        resultsScroll.addView(results);
+        root.addView(resultsScroll,lp(-1,dp(270)));
+
+        AlertDialog dialog=new AlertDialog.Builder(context)
+                .setTitle("Find a message")
+                .setView(root)
+                .setNegativeButton("Close",null)
+                .create();
+        Runnable refreshResults=()->{
+            results.removeAllViews();
+            String value=query.getText()==null?"":query.getText().toString().trim();
+            if(value.isEmpty()){
+                TextView empty=label("Enter a word, employee name or file name to search.",10,MUTED,false);
+                empty.setPadding(dp(8),dp(16),dp(8),dp(16));
+                results.addView(empty,lp(-1,-2));
+                return;
+            }
+            int matches=0;
+            for(int i=messages.length()-1;i>=0;i--){
+                JSONObject message=messages.optJSONObject(i);
+                if(message==null||!PrimeNativeChatSearch.matchesMessage(message,value))continue;
+                matches++;
+                if(matches>30)continue;
+                long messageId=message.optLong("id",0L);
+                String sender=message.optString("sender_name",
+                        message.optBoolean("is_mine")?"You":"Employee");
+                String body=message.optString("body","");
+                if("audio".equals(message.optString("attachment_type","")))body="🎙 Voice note";
+                else if("file".equals(message.optString("attachment_type","")))
+                    body="📎 "+message.optString("file_name","Attachment");
+                if(body.trim().isEmpty())body="Message";
+                if(body.length()>110)body=body.substring(0,107)+"…";
+                Button result=button(sender+"  ·  "+time(message.optString("created_at",""))+"\n"+body,false);
+                result.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+                result.setTextSize(9);
+                result.setMaxLines(2);
+                LinearLayout.LayoutParams resultLp=lp(-1,54);
+                resultLp.bottomMargin=dp(5);
+                results.addView(result,resultLp);
+                result.setOnClickListener(v->{
+                    dialog.dismiss();
+                    scrollToMessage(messageId);
+                });
+            }
+            if(matches==0){
+                TextView empty=label(hasMoreMessages
+                        ?"No match in the loaded messages. Load earlier messages in the chat, then search again."
+                        :"No messages match this search.",10,MUTED,false);
+                empty.setPadding(dp(8),dp(16),dp(8),dp(16));
+                results.addView(empty,lp(-1,-2));
+            }else{
+                hint.setText("Found "+matches+" match(es) in the loaded history."
+                        +(matches>30?" Showing the newest 30.":"")
+                        +(hasMoreMessages?" Load earlier messages to extend the search.":""));
+            }
+        };
+        query.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){refreshResults.run();}
+            @Override public void afterTextChanged(Editable s){}
+        });
+        dialog.show();
+        refreshResults.run();
+    }
+
+    private void scrollToMessage(long messageId){
+        if(messageId<=0||messageScroll==null||messageList==null)return;
+        View target=messageList.findViewWithTag("pt-chat-message-"+messageId);
+        if(target==null||!(target.getParent() instanceof View)){
+            say("That message is no longer in the visible chat history.");
+            return;
+        }
+        View row=(View)target.getParent();
+        int scrollY=Math.max(0,row.getTop()+target.getTop()-dp(42));
+        messageScroll.post(()->messageScroll.smoothScrollTo(0,scrollY));
+    }
+
     private void renderConversation(){
         String draft=composer==null?"":composer.getText().toString();
         boolean restoreComposerFocus=composer!=null&&composer.hasFocus();
@@ -470,6 +648,11 @@ public final class PrimeNativeChatView extends LinearLayout {
         for(int i=0;i<participants.length();i++){JSONObject p=participants.optJSONObject(i);if(p!=null){if(sub.length()>0)sub.append(" · ");sub.append(p.optString("display_name","Employee"));}}
         titleBox.addView(name);titleBox.addView(label(sub.toString(),9,0xFFD0E3DC,false));
         header.addView(titleBox,new LinearLayout.LayoutParams(0,-2,1));
+        Button findMessages=button("Find",false);
+        findMessages.setTextSize(9);
+        findMessages.setContentDescription("Search currently loaded chat messages");
+        header.addView(findMessages,lp(48,40));
+        findMessages.setOnClickListener(v->showMessageSearchDialog());
         JSONObject me=null;boolean admin=false;
         for(int i=0;i<participants.length();i++){JSONObject p=participants.optJSONObject(i);if(p!=null&&p.optBoolean("is_me"))admin=p.optBoolean("is_admin");}
         if("group".equals(currentType)&&admin){
@@ -508,6 +691,7 @@ public final class PrimeNativeChatView extends LinearLayout {
             bubble.setPadding(dp(11),dp(8),dp(11),dp(7));
             bubble.setBackground(messageBubbleSurface(mine));bubble.setElevation(dp(2));bubble.setClipToOutline(true);
             String attachmentType=m.optString("attachment_type","");
+            bubble.setTag("pt-chat-message-"+m.optLong("id",0L));
             if("group".equals(currentType)&&!mine)bubble.addView(label(m.optString("sender_name","Employee"),9,TEAL,true));
             if(m.optLong("reply_to",0)>0){
                 TextView quoted=label("↪ "+m.optString("reply_preview","Replied message"),9,TEAL,true);
