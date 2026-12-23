@@ -8,7 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 public final class PrimeNativeChatSearchTest {
     @Test
-    public void conversationSearchMatchesEmployeeAndRecentPreview(){
+    public void conversationSearchMatchesEmployeeAndRecentPreview() throws Exception{
         JSONObject conversation=new JSONObject()
                 .put("type","direct")
                 .put("peer_names","Ayesha Khan")
@@ -23,7 +23,7 @@ public final class PrimeNativeChatSearchTest {
     }
 
     @Test
-    public void unreadFilterExcludesReadConversations(){
+    public void unreadFilterExcludesReadConversations() throws Exception{
         JSONObject conversation=new JSONObject()
                 .put("type","group")
                 .put("title","Warehouse Team")
@@ -34,7 +34,7 @@ public final class PrimeNativeChatSearchTest {
     }
 
     @Test
-    public void messageSearchMatchesTextSenderAndAttachmentNameCaseInsensitively(){
+    public void messageSearchMatchesTextSenderAndAttachmentNameCaseInsensitively() throws Exception{
         JSONObject textMessage=new JSONObject()
                 .put("body","Payment received in full")
                 .put("sender_name","Imran Nadeem");
@@ -49,7 +49,7 @@ public final class PrimeNativeChatSearchTest {
     }
 
     @Test
-    public void blankSearchMatchesAllNonNullRows(){
+    public void blankSearchMatchesAllNonNullRows() throws Exception{
         assertTrue(PrimeNativeChatSearch.matchesMessage(new JSONObject(),"  "));
         assertFalse(PrimeNativeChatSearch.matchesMessage(null,""));
         assertTrue(PrimeNativeChatSearch.matchesConversation(new JSONObject(),"",false));
