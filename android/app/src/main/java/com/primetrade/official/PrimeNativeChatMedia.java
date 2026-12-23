@@ -806,6 +806,86 @@ final class PrimeNativeChatMedia {
         }
     }
 
+    static final class CacheStats {
+        long bytes;
+        int files;
+    }
+
+    interface StorageClearCallback {
+        void complete(long freedBytes,int removedFiles);
+    }
+
+    /** Measures only private, temporary Messenger preview copies; never business/offline records. */
+    static CacheStats getTemporaryPreviewCacheStats(Context context) {
+        CacheStats stats=new CacheStats();
+        if(context==null)return stats;
+        collectCacheStats(new File(context.getCacheDir(),"chat-preview"),stats);
+        // Older attachment previews from previous app versions used this private cache path.
+        collectCacheStats(new File(context.getCacheDir(),"reports/chat"),stats);
+        return stats;
+    }
+
+    private static void collectCacheStats(File file,CacheStats stats) {
+        if(file==null||!file.exists())return;
+        if(file.isDirectory()) {
+            File[] children=file.listFiles();
+            if(children!=null)for(File child:children)collectCacheStats(child,stats);
+            return;
+        }
+        stats.bytes+=Math.max(0L,file.length());
+        stats.files++;
+    }
+
+    /** Stops an active voice note and clears only temporary private chat-preview files. */
+    static void clearTemporaryPreviewCache(Context context,StorageClearCallback callback) {
+        if(context==null) {
+            if(callback!=null)callback.complete(0L,0);
+            return;
+        }
+        MAIN.post(()->{
+            stopAudioPlayback();
+            // External document viewers are closed before their temporary grants/copies are cleared.
+            for(File file:new ArrayList<>(externalPreviewFiles))deleteFile(file);
+            externalPreviewFiles.clear();
+            Context app=context.getApplicationContext();
+            new Thread(()->{
+                CacheStats before=getTemporaryPreviewCacheStats(app);
+                CacheStats removed=new CacheStats();
+                mergeCacheStats(removed,deleteCacheTree(new File(app.getCacheDir(),"chat-preview")));
+                mergeCacheStats(removed,deleteCacheTree(new File(app.getCacheDir(),"reports/chat")));
+                long freed=Math.max(removed.bytes,Math.max(0L,before.bytes-getTemporaryPreviewCacheStats(app).bytes));
+                int count=Math.max(removed.files,before.files-getTemporaryPreviewCacheStats(app).files);
+                MAIN.post(()->{if(callback!=null)callback.complete(freed,count);});
+            },"PrimeTradeChatCacheCleanup").start();
+        });
+    }
+
+    private static void mergeCacheStats(CacheStats target,CacheStats source) {
+        if(target==null||source==null)return;
+        target.bytes+=source.bytes;
+        target.files+=source.files;
+    }
+
+    private static CacheStats deleteCacheTree(File file) {
+        CacheStats removed=new CacheStats();
+        if(file==null||!file.exists())return removed;
+        if(file.isDirectory()) {
+            File[] children=file.listFiles();
+            if(children!=null)for(File child:children)mergeCacheStats(removed,deleteCacheTree(child));
+            // Remove empty private cache folders only; a failed removal is harmless.
+            try { file.delete(); } catch(Exception ignored) {}
+        } else {
+            long size=Math.max(0L,file.length());
+            try {
+                if(file.delete()) {
+                    removed.bytes=size;
+                    removed.files=1;
+                }
+            } catch(Exception ignored) {}
+        }
+        return removed;
+    }
+
     /** Called when MainActivity returns from an external document viewer. */
     static void onHostResume(Context context) {
         Iterator<File> iterator=externalPreviewFiles.iterator();
