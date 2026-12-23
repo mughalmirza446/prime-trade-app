@@ -477,6 +477,7 @@ final class PrimeNativeChatMedia {
     private static void removeAudioCopy(String key) {
         AudioSession session=activeAudio;
         if(session==null||!session.key.equals(key))return;
+        MAIN.removeCallbacks(audioTicker);
         releaseAudioPlayer(session);
         deleteFile(session.file);
         session.file=null;
@@ -520,6 +521,9 @@ final class PrimeNativeChatMedia {
         session.file=null;
         session.playing=false;
         session.loading=false;
+        session.prepared=false;
+        session.status="Playback stopped · temporary audio removed";
+        updateAudioControls(session,0);
     }
 
     private static int safePosition(MediaPlayer player) {
@@ -808,11 +812,18 @@ final class PrimeNativeChatMedia {
             deleteFile(file);
             iterator.remove();
         }
-        File folder=new File(context.getCacheDir(),"chat-preview");
-        File[] cached=folder.listFiles();
-        if(cached!=null) {
-            long cutoff=System.currentTimeMillis()-12L*60L*60L*1000L;
-            for(File file:cached)if(file.isFile()&&file.lastModified()<cutoff)deleteFile(file);
+        long cutoff=System.currentTimeMillis()-30L*60L*1000L;
+        cleanOldCacheFiles(new File(context.getCacheDir(),"chat-preview"),cutoff);
+        // Remove stale copies created by the older attachment opener in prior app versions.
+        cleanOldCacheFiles(new File(context.getCacheDir(),"reports/chat"),cutoff);
+    }
+
+    private static void cleanOldCacheFiles(File folder,long cutoff) {
+        File[] files=folder.listFiles();
+        if(files==null)return;
+        for(File file:files) {
+            if(file.isDirectory())cleanOldCacheFiles(file,cutoff);
+            else if(file.lastModified()<cutoff)deleteFile(file);
         }
     }
 
