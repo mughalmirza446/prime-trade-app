@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.13.49` (versionCode 153; Android API 36; JDK 17)
+- Current source version: `1.13.50` (versionCode 154; Android API 36; JDK 17)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -32,11 +32,12 @@ Prime Snake Dashboard کے **Play** button اور More menu دونوں سے کھ
 Role-based navigation signed-in employee کی saved permissions کے مطابق business modules دکھاتی ہے۔ Official backend ہر online operation پر اپنی permission check بھی کرتا ہے؛ app-side menu filtering کو server security کا متبادل نہیں سمجھنا چاہیے۔
 
 
-## 3B. Official Web Game Zone inside Android · version 1.13.47
+## 3B. Official Web Game Zone inside Android · version 1.13.50
 
 - Game Zone now opens the exact production Official Game Zone page inside a dedicated Android WebView. It is not a second fork of the game interface.
 - The Android launch uses the signed-in WebView cookie session; the official page and authenticated same-origin APIs provide the same current graphics, games, multiplayer rooms, PT Player ID friends, friend requests, private groups, tournaments, analytics and cloud-saved progress as the Web App.
 - The Friends, Invites & Groups shortcut opens the shared Official Community panel. Both platforms therefore use the same PT-XXXXXXXX player identity and friend/group records; the legacy native PTG-XXXXXXXX social list is no longer the shortcut for the Official Game Zone community.
+- The Ludo tile in the Android Game Zone opens the exact Official Ludo Arena overlay directly. The Web and Android therefore use the same 1v1, 3-player, 4-player and PRIME TRADE AI room creation, board, dice, turns and match-result service.
 - Navigation is restricted to the exact HTTPS Official origin. TLS errors stop loading, file/content access is disabled, external navigation and pop-up windows are blocked, no JavaScript-to-native bridge is exposed, and no new sensitive Android permission is added.
 - The prior native games remain in the APK as an offline/fallback experience; business modules, employee Messenger, role permissions and financial records remain native and separate.
 - A physical-device sign-in/session and two-account friend-request acceptance test is still required after installing this release.
@@ -60,7 +61,7 @@ Role-based navigation signed-in employee کی saved permissions کے مطابق 
 
 Supplier account snapshots offline view ہو سکتے ہیں، مگر online-only supplier operations کو offline success ظاہر نہیں کیا جاتا۔
 
-## 3A. Native employee Messenger · version 1.13.49
+## 3A. Native employee Messenger · version 1.13.50
 
 Native Android Messages now supports:
 - Private employee chats and team groups using the signed-in Official session.

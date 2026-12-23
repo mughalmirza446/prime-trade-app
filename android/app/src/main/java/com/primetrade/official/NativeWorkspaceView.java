@@ -3108,7 +3108,7 @@ public class NativeWorkspaceView extends LinearLayout {
         arcadeLp.bottomMargin = dp(10);
         body.addView(arcadeHero, arcadeLp);
         TextView intro = new TextView(activity);
-        intro.setText("18 GAMES   ·   3–4 PLAYER LUDO   ·   LIVE MULTIPLAYER ARENA   ·   PERSONAL BESTS");
+        intro.setText("18 GAMES   ·   1v1 / 3–4 / AI LUDO   ·   LIVE MULTIPLAYER ARENA   ·   PERSONAL BESTS");
         intro.setTextColor(0xFFEBD6A8);
         intro.setTextSize(8.5f);
         intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -3146,7 +3146,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addGameCard("TETRIS PRO", "100 arcade stages · Faster falling speed · Combo clears", "BLOCK ARENA 09", "game_tetris", 0xFF6EA8FF);
         addGameCard("CONNECT FOUR", "100 AI campaign levels · Challenge mode or two players", "STRATEGY 10", "game_connect", 0xFFFF8E9A);
         addGameCard("CHECKERS PRO", "100 strategy levels · Mandatory captures · Kings & multi-jumps", "TACTICS LAB 11", "game_checkers", 0xFF43D4A5);
-        addGameCard("LUDO PRO · 3–4 PLAYERS", "Private room codes · Server dice · Captures · Online arena & tournament tables", "BOARD ARENA 12", "game_ludo", 0xFFFFC76C);
+        addGameCard("LUDO ARENA · 1v1 / 3–4 / AI", "Shared Official Ludo board · 1 vs 1 · 3–4 players · PRIME TRADE AI · Private rooms", "BOARD ARENA 12", "game_ludo", 0xFFFFC76C);
         cardTitle("REACTION & LOGIC CHALLENGES");
         addGameCard("TAP RUSH REFLEX", "5 rounds · Reaction speed · Personal best · Offline", "REFLEX LAB 12", "game_reflex", 0xFF42D9B7);
         addGameCard("TIC-TAC-TOE ARENA", "20 levels · Smart AI · Local two-player mode", "TACTICAL ARENA 13", "game_tictactoe", 0xFF64D9E8);
@@ -3335,6 +3335,7 @@ public class NativeWorkspaceView extends LinearLayout {
         card.setOnClickListener(v->{
             if("game_official_web".equals(destination))openOfficialGameZone(false);
             else if("game_official_web_community".equals(destination))openOfficialGameZone(true);
+            else if("game_ludo".equals(destination))openOfficialGameZone(false,true);
             else render(destination);
         });LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(card,lp);
     }
@@ -3703,6 +3704,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private void openOfficialGameZone(boolean openCommunity) {
+        openOfficialGameZone(openCommunity,false);
+    }
+
+    private void openOfficialGameZone(boolean openCommunity, boolean openLudo) {
         if(!androidOnline()){
             Toast.makeText(activity,"An internet connection is required for the live Official Game Zone.",Toast.LENGTH_LONG).show();
             return;
@@ -3714,6 +3719,7 @@ public class NativeWorkspaceView extends LinearLayout {
         try{
             Intent intent=new Intent(activity,PrimeOfficialGameZoneActivity.class);
             intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_COMMUNITY,openCommunity);
+            intent.putExtra(PrimeOfficialGameZoneActivity.EXTRA_OPEN_LUDO,openLudo);
             activity.startActivity(intent);
         }catch(RuntimeException error){
             Toast.makeText(activity,"The Official Game Zone could not be opened on this device.",Toast.LENGTH_LONG).show();
