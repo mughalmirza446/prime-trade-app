@@ -3374,7 +3374,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
     private void renderGameOnline(){
         if (!androidOnline()) {
-            heading("ONLINE ARENA · INTERNET REQUIRED",
+            heading("ONLINE FRIENDLY ARENA · INTERNET REQUIRED",
                     "Live opponents and room synchronisation need internet. Native solo games remain available offline.");
             cardTitle("MULTIPLAYER GAME LIST");
             addListRow("LUDO PRO · 2–4 PLAYERS",
@@ -3391,7 +3391,7 @@ public class NativeWorkspaceView extends LinearLayout {
             body.addView(back);
             return;
         }
-        heading("ONLINE ARENA","Choose Ludo for 2, 3 or 4-player tables, or open the head-to-head arena for Chess, Checkers, Connect Four and Tic-Tac-Toe.");
+        heading("ONLINE FRIENDLY ARENA · MULTIPLAYER GAME LIST","Choose Ludo for 2, 3 or 4-player tables, or open the head-to-head arena for Chess, Checkers, Connect Four and Tic-Tac-Toe.");
         cardTitle("MULTIPLAYER GAME LIST");
         addListRow("LUDO PRO · 2–4 PLAYER ARENA",
                 "Create a private two-player duel or a 3 / 4-seat table. Share a six-character invite code, wait for all seats, then start the live server-verified Ludo board.",

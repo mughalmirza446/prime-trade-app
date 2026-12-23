@@ -154,6 +154,10 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             containsText(workspace, "ONLINE FRIENDLY ARENA"));
                     assertFalse("Online Friendly Arena must not show a render-failure panel",
                             containsText(workspace, "This section could not be opened"));
+                    assertNotNull("Online Arena must list Ludo Pro as a multiplayer game",
+                            findText(workspace, "LUDO PRO · 2–4 PLAYER ARENA"));
+                    assertNotNull("Online Arena must open Ludo's dedicated 2/3/4-player rooms",
+                            findText(workspace, "OPEN LUDO PRO ARENA · 2 / 3 / 4 PLAYERS"));
                     View fullBoard = findByDescription(workspace,
                             "Full-size PRIME TRADE head-to-head chess and board-game arena. The board scales to the phone screen width.");
                     assertNotNull("Online Friendly Arena must provide its full-size scalable board", fullBoard);
@@ -168,6 +172,13 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             findByDescription(workspace, "Write a private message to your match opponent."));
                     assertNotNull("Private chat must provide a secure Send action",
                             findByDescription(workspace, "Send a private message to the opponent in this match."));
+                    workspace.render("game_ludo");
+                    assertNotNull("Ludo Arena must offer a two-player private room",
+                            findText(workspace, "CREATE 2-PLAYER ARENA"));
+                    assertNotNull("Ludo Arena must offer a three-player private room",
+                            findText(workspace, "CREATE 3-PLAYER ARENA"));
+                    assertNotNull("Ludo Arena must offer a four-player private room",
+                            findText(workspace, "CREATE 4-PLAYER ARENA"));
                     workspace.render("game");
                     assertNotNull("Game Zone must show Snake", findText(workspace, "PRIME SNAKE"));
                     assertNotNull("Game Zone must show Block Puzzle", findText(workspace, "BLOCK PUZZLE"));
