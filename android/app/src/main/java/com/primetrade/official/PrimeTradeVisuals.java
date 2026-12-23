@@ -1,5 +1,6 @@
 package com.primetrade.official;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -11,10 +12,14 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.LinearLayout;
+
+import java.util.WeakHashMap;
 
 /**
  * PRIME TRADE native visual finish.
@@ -22,33 +27,97 @@ import android.widget.LinearLayout;
  * It never replaces view backgrounds, click listeners, Canvas game boards or business data.
  */
 final class PrimeTradeVisuals {
+    private static final WeakHashMap<View, Boolean> POINTER_TILT_ATTACHED = new WeakHashMap<>();
+    private static final WeakHashMap<View, Boolean> ENTRANCE_ANIMATED = new WeakHashMap<>();
+
     private PrimeTradeVisuals() { }
+
+    private static boolean motionEnabled(Context context) {
+        return !PrimeGameUi.reducedMotionEnabled(context)
+                && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
+    }
+
+    /** Subtle 3D hover response for mouse / stylus; touch input is never intercepted. */
+    private static void attachPointerTilt(View view, float density, boolean animate) {
+        if (!animate || POINTER_TILT_ATTACHED.containsKey(view)) return;
+        POINTER_TILT_ATTACHED.put(view, Boolean.TRUE);
+        if (Build.VERSION.SDK_INT >= 21) view.setCameraDistance(5600f * density);
+        view.setOnHoverListener((target, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE) {
+                float width = Math.max(1f, target.getWidth());
+                float height = Math.max(1f, target.getHeight());
+                float x = Math.max(-1f, Math.min(1f, (event.getX() / width - .5f) * 2f));
+                float y = Math.max(-1f, Math.min(1f, (event.getY() / height - .5f) * 2f));
+                target.animate().cancel();
+                target.animate()
+                        .rotationX(-y * 1.05f)
+                        .rotationY(x * 1.25f)
+                        .setDuration(95L)
+                        .setInterpolator(new DecelerateInterpolator(1.5f))
+                        .start();
+            } else if (action == MotionEvent.ACTION_HOVER_EXIT) {
+                target.animate().cancel();
+                target.animate()
+                        .rotationX(0f)
+                        .rotationY(0f)
+                        .setDuration(220L)
+                        .setInterpolator(new DecelerateInterpolator(1.5f))
+                        .start();
+            }
+            return false;
+        });
+    }
 
     static Drawable createWorkspaceBackdrop(Context context) {
         return new WorkspaceBackdrop(context);
     }
 
-    /** Adds depth only to the section's existing top-level card surfaces. */
+    /** Adds premium material depth to existing section cards without replacing their content or actions. */
     static void applyWorkspaceFinish(ViewGroup sectionBody, boolean gameMode) {
         if (sectionBody == null) return;
         Context context = sectionBody.getContext();
         float density = context.getResources().getDisplayMetrics().density;
+        boolean animate = motionEnabled(context);
         for (int i = 0; i < sectionBody.getChildCount(); i++) {
             View child = sectionBody.getChildAt(i);
-            if (!(child instanceof LinearLayout) && !(child instanceof FrameLayout)) continue;
+            if (child.getVisibility() != View.VISIBLE
+                    || (!(child instanceof LinearLayout) && !(child instanceof FrameLayout))) continue;
             ViewGroup group = (ViewGroup) child;
             if (group.getChildCount() < 2 || child.getBackground() == null
                     || child.isClickable() || child.isFocusable()) continue;
 
-            float targetElevation = (gameMode ? 3.5f : 3.0f) * density;
+            float targetElevation = (gameMode ? 4.8f : 3.8f) * density;
             child.setElevation(Math.max(child.getElevation(), targetElevation));
+            if (Build.VERSION.SDK_INT >= 21) {
+                child.setCameraDistance(5600f * density);
+                child.setTranslationZ(Math.max(child.getTranslationZ(), .45f * density));
+            }
+            if (Build.VERSION.SDK_INT >= 28) {
+                child.setOutlineAmbientShadowColor(0x33405C69);
+                child.setOutlineSpotShadowColor(gameMode ? 0x5540A5AD : 0x443C7B83);
+            }
             if (Build.VERSION.SDK_INT >= 23 && child.getForeground() == null) {
                 GradientDrawable rim = new GradientDrawable();
                 rim.setColor(Color.TRANSPARENT);
-                rim.setCornerRadius((gameMode ? 17f : 15f) * density);
-                rim.setStroke(Math.max(1, Math.round(.8f * density)),
-                        gameMode ? 0x5578C7D5 : 0x4483A79F);
+                rim.setCornerRadius((gameMode ? 18f : 16f) * density);
+                rim.setStroke(Math.max(1, Math.round(.9f * density)),
+                        gameMode ? 0x6678C7D5 : 0x5583A79F);
                 child.setForeground(rim);
+            }
+            attachPointerTilt(child, density, animate);
+            if (animate && !ENTRANCE_ANIMATED.containsKey(child)) {
+                ENTRANCE_ANIMATED.put(child, Boolean.TRUE);
+                child.animate().cancel();
+                child.setAlpha(.975f);
+                child.setTranslationY(7f * density);
+                child.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setStartDelay(Math.min(i * 17L, 102L))
+                        .setDuration(gameMode ? 315L : 285L)
+                        .setInterpolator(new DecelerateInterpolator(1.45f))
+                        .start();
             }
         }
     }
