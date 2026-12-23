@@ -1,8 +1,10 @@
 package com.primetrade.official;
 
 import android.content.Context;
+import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.StateListAnimator;
+import android.animation.ValueAnimator;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.graphics.Color;
@@ -144,27 +146,61 @@ final class PrimeGameUi {
         if (view != null && hapticsEnabled(view.getContext())) view.performHapticFeedback(effect);
     }
 
-    /** Adds a native Android Z-axis lift to every clickable game control without intercepting input. */
+    /** Smooth native 3D press / focus / hover states for every clickable control. */
     static void applyArcadeDepth(View root) {
         if (root == null) return;
         if (root.isClickable() || root.isLongClickable()) {
             if (android.os.Build.VERSION.SDK_INT >= 21) {
                 Context context = root.getContext();
-                root.setElevation(Math.max(root.getElevation(), dp(context, 2.5f)));
-                StateListAnimator states = new StateListAnimator();
-                ObjectAnimator pressed = ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 7f));
-                pressed.setDuration(105L);
-                pressed.setInterpolator(new DecelerateInterpolator());
-                ObjectAnimator focused = ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 4.5f));
-                focused.setDuration(130L);
-                focused.setInterpolator(new DecelerateInterpolator());
-                ObjectAnimator idle = ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, 0f);
-                idle.setDuration(150L);
-                idle.setInterpolator(new DecelerateInterpolator());
-                states.addState(new int[]{android.R.attr.state_pressed}, pressed);
-                states.addState(new int[]{android.R.attr.state_focused}, focused);
-                states.addState(new int[]{}, idle);
-                root.setStateListAnimator(states);
+                float density = context.getResources().getDisplayMetrics().density;
+                root.setElevation(Math.max(root.getElevation(), dp(context, 2.8f)));
+                root.setCameraDistance(5600f * density);
+                boolean motionAllowed = !reducedMotionEnabled(context)
+                        && (android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
+                if (!motionAllowed) {
+                    root.setStateListAnimator(null);
+                } else {
+                    StateListAnimator states = new StateListAnimator();
+                    DecelerateInterpolator easing = new DecelerateInterpolator(1.55f);
+
+                    AnimatorSet pressed = new AnimatorSet();
+                    pressed.playTogether(
+                            ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 6f)),
+                            ObjectAnimator.ofFloat(root, View.SCALE_X, .986f),
+                            ObjectAnimator.ofFloat(root, View.SCALE_Y, .986f));
+                    pressed.setDuration(105L);
+                    pressed.setInterpolator(easing);
+
+                    AnimatorSet hovered = new AnimatorSet();
+                    hovered.playTogether(
+                            ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 4.8f)),
+                            ObjectAnimator.ofFloat(root, View.SCALE_X, 1.012f),
+                            ObjectAnimator.ofFloat(root, View.SCALE_Y, 1.012f));
+                    hovered.setDuration(185L);
+                    hovered.setInterpolator(easing);
+
+                    AnimatorSet focused = new AnimatorSet();
+                    focused.playTogether(
+                            ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, dp(context, 3.8f)),
+                            ObjectAnimator.ofFloat(root, View.SCALE_X, 1.006f),
+                            ObjectAnimator.ofFloat(root, View.SCALE_Y, 1.006f));
+                    focused.setDuration(150L);
+                    focused.setInterpolator(easing);
+
+                    AnimatorSet idle = new AnimatorSet();
+                    idle.playTogether(
+                            ObjectAnimator.ofFloat(root, View.TRANSLATION_Z, 0f),
+                            ObjectAnimator.ofFloat(root, View.SCALE_X, 1f),
+                            ObjectAnimator.ofFloat(root, View.SCALE_Y, 1f));
+                    idle.setDuration(175L);
+                    idle.setInterpolator(easing);
+
+                    states.addState(new int[]{android.R.attr.state_pressed}, pressed);
+                    states.addState(new int[]{android.R.attr.state_hovered}, hovered);
+                    states.addState(new int[]{android.R.attr.state_focused}, focused);
+                    states.addState(new int[]{}, idle);
+                    root.setStateListAnimator(states);
+                }
             }
         }
         if (root instanceof ViewGroup) {
