@@ -18,6 +18,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.util.Xml;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,7 +33,9 @@ import android.widget.Toast;
 import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
+import org.xmlpull.v1.XmlPullParser;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -43,9 +46,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
  * Native Messenger media handling.
@@ -649,6 +656,8 @@ final class PrimeNativeChatMedia {
                 showPdfPreview(activity,file,fileName);
             } else if(type.startsWith("text/")||type.contains("csv")||type.contains("json")||type.contains("xml")) {
                 showTextPreview(activity,file,fileName);
+            } else if(isModernOfficeDocument(fileName)) {
+                showOfficePreview(activity,file,fileName);
             } else {
                 openWithExternalViewer(activity,file,fileName,type);
             }
@@ -656,6 +665,210 @@ final class PrimeNativeChatMedia {
             deleteFile(file);
             Toast.makeText(activity,"Preview could not be opened: "+safeMessage(error),Toast.LENGTH_LONG).show();
         }
+    }
+
+    private static boolean isModernOfficeDocument(String fileName) {
+        String ext=extension(fileName);
+        return "docx".equals(ext)||"xlsx".equals(ext)||"pptx".equals(ext);
+    }
+
+    /**
+     * Read-only text extraction for modern Office Open XML files.
+     * This is a private, temporary preview: macros are never executed and original layout is not changed.
+     */
+    private static void showOfficePreview(Activity activity,File file,String fileName) throws Exception {
+        String content=extractOfficePreview(file,fileName);
+        if(content==null||content.trim().isEmpty())throw new IllegalStateException("No readable text was found in this Office document.");
+        ScrollView scroll=new ScrollView(activity);
+        TextView text=new TextView(activity);
+        text.setText(content);
+        text.setTextColor(NAVY);
+        text.setTextSize(12);
+        text.setLineSpacing(dp(activity,3),1f);
+        text.setTextIsSelectable(true);
+        text.setPadding(dp(activity,14),dp(activity,12),dp(activity,14),dp(activity,12));
+        scroll.addView(text);
+        LinearLayout root=new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView note=new TextView(activity);
+        note.setText("Private read-only Office text preview · original formatting and formulas are not edited · temporary copy is removed when closed");
+        note.setTextColor(MUTED);
+        note.setTextSize(8);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(activity,7),0,dp(activity,7),0);
+        root.addView(note,new LinearLayout.LayoutParams(-1,dp(activity,38)));
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(fileName+" · Preview").setView(root).setNegativeButton("Close",null).create();
+        dialog.setOnDismissListener(d->deleteFile(file));
+        dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private static String extractOfficePreview(File file,String fileName) throws Exception {
+        String ext=extension(fileName);
+        try(ZipFile zip=new ZipFile(file)) {
+            if("docx".equals(ext)) {
+                ZipEntry document=zip.getEntry("word/document.xml");
+                if(document==null)throw new IllegalStateException("This Word file has no readable document body.");
+                return extractXmlParagraphText(readZipEntry(zip,document,2*1024*1024),"p","t");
+            }
+            if("xlsx".equals(ext)) {
+                List<String> shared=readXlsxSharedStrings(zip);
+                List<ZipEntry> sheets=new ArrayList<>();
+                Enumeration<? extends ZipEntry> entries=zip.entries();
+                while(entries.hasMoreElements()) {
+                    ZipEntry entry=entries.nextElement();
+                    String name=entry.getName();
+                    if(name.matches("xl/worksheets/sheet[0-9]+\\.xml"))sheets.add(entry);
+                }
+                Collections.sort(sheets,(a,b)->officeEntryNumber(a.getName())-officeEntryNumber(b.getName()));
+                if(sheets.isEmpty())throw new IllegalStateException("This Excel workbook has no readable sheets.");
+                StringBuilder result=new StringBuilder();
+                int count=Math.min(12,sheets.size());
+                for(int i=0;i<count;i++) {
+                    ZipEntry sheet=sheets.get(i);
+                    result.append("SHEET ").append(officeEntryNumber(sheet.getName())).append("\n");
+                    result.append(extractXlsxSheet(readZipEntry(zip,sheet,1024*1024),shared)).append("\n\n");
+                    if(result.length()>200000)break;
+                }
+                if(sheets.size()>count)result.append("\nPreview limited to the first ").append(count).append(" sheets.");
+                return result.toString();
+            }
+            if("pptx".equals(ext)) {
+                List<ZipEntry> slides=new ArrayList<>();
+                Enumeration<? extends ZipEntry> entries=zip.entries();
+                while(entries.hasMoreElements()) {
+                    ZipEntry entry=entries.nextElement();
+                    if(entry.getName().matches("ppt/slides/slide[0-9]+\\.xml"))slides.add(entry);
+                }
+                Collections.sort(slides,(a,b)->officeEntryNumber(a.getName())-officeEntryNumber(b.getName()));
+                if(slides.isEmpty())throw new IllegalStateException("This PowerPoint file has no readable slides.");
+                StringBuilder result=new StringBuilder();
+                int count=Math.min(30,slides.size());
+                for(int i=0;i<count;i++) {
+                    ZipEntry slide=slides.get(i);
+                    result.append("SLIDE ").append(officeEntryNumber(slide.getName())).append("\n");
+                    result.append(extractXmlParagraphText(readZipEntry(zip,slide,512*1024),"p","t")).append("\n\n");
+                    if(result.length()>200000)break;
+                }
+                if(slides.size()>count)result.append("\nPreview limited to the first ").append(count).append(" slides.");
+                return result.toString();
+            }
+        }
+        throw new IllegalStateException("This Office file format does not support native text preview.");
+    }
+
+    private static byte[] readZipEntry(ZipFile zip,ZipEntry entry,int maxBytes) throws Exception {
+        if(entry.getSize()>maxBytes)throw new IllegalStateException("This document section is too large for a safe in-app preview.");
+        try(InputStream input=zip.getInputStream(entry);ByteArrayOutputStream output=new ByteArrayOutputStream()) {
+            byte[] buffer=new byte[8192];
+            int count;
+            while((count=input.read(buffer))!=-1) {
+                if(output.size()+count>maxBytes)throw new IllegalStateException("This document section is too large for a safe in-app preview.");
+                output.write(buffer,0,count);
+            }
+            return output.toByteArray();
+        }
+    }
+
+    private static String localXmlName(String name) {
+        if(name==null)return "";
+        int colon=name.indexOf(':');
+        return colon>=0?name.substring(colon+1):name;
+    }
+
+    private static String extractXmlParagraphText(byte[] xml,String paragraphTag,String textTag) throws Exception {
+        XmlPullParser parser=Xml.newPullParser();
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES,true);
+        parser.setInput(new ByteArrayInputStream(xml),"UTF-8");
+        StringBuilder output=new StringBuilder();
+        int event;
+        while((event=parser.next())!=XmlPullParser.END_DOCUMENT) {
+            if(event==XmlPullParser.START_TAG&&textTag.equals(localXmlName(parser.getName()))) {
+                output.append(parser.nextText());
+                if(output.length()>200000) {
+                    output.append("\n\n[Preview text limit reached.]");
+                    break;
+                }
+            } else if(event==XmlPullParser.END_TAG&&paragraphTag.equals(localXmlName(parser.getName()))) {
+                output.append('\n');
+            }
+        }
+        return output.toString();
+    }
+
+    private static List<String> readXlsxSharedStrings(ZipFile zip) throws Exception {
+        List<String> shared=new ArrayList<>();
+        ZipEntry entry=zip.getEntry("xl/sharedStrings.xml");
+        if(entry==null)return shared;
+        byte[] xml=readZipEntry(zip,entry,1024*1024);
+        XmlPullParser parser=Xml.newPullParser();
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES,true);
+        parser.setInput(new ByteArrayInputStream(xml),"UTF-8");
+        StringBuilder current=null;
+        int event;
+        while((event=parser.next())!=XmlPullParser.END_DOCUMENT) {
+            String tag=localXmlName(parser.getName());
+            if(event==XmlPullParser.START_TAG&&"si".equals(tag))current=new StringBuilder();
+            else if(event==XmlPullParser.START_TAG&&"t".equals(tag)&&current!=null)current.append(parser.nextText());
+            else if(event==XmlPullParser.END_TAG&&"si".equals(tag)&&current!=null) {
+                shared.add(current.toString());
+                current=null;
+                if(shared.size()>50000)throw new IllegalStateException("This workbook contains too many text entries for a safe preview.");
+            }
+        }
+        return shared;
+    }
+
+    private static String extractXlsxSheet(byte[] xml,List<String> shared) throws Exception {
+        XmlPullParser parser=Xml.newPullParser();
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES,true);
+        parser.setInput(new ByteArrayInputStream(xml),"UTF-8");
+        StringBuilder output=new StringBuilder();
+        String cellRef="",cellType="";
+        StringBuilder cellValue=null;
+        int event;
+        while((event=parser.next())!=XmlPullParser.END_DOCUMENT) {
+            String tag=localXmlName(parser.getName());
+            if(event==XmlPullParser.START_TAG&&"c".equals(tag)) {
+                cellRef=parser.getAttributeValue(null,"r");
+                cellType=parser.getAttributeValue(null,"t");
+                cellValue=new StringBuilder();
+            } else if(event==XmlPullParser.START_TAG&&cellValue!=null&&("v".equals(tag)||("t".equals(tag)&&"inlineStr".equals(cellType)))) {
+                String value=parser.nextText();
+                if("v".equals(tag)&&"s".equals(cellType)) {
+                    try {
+                        int index=Integer.parseInt(value.trim());
+                        if(index>=0&&index<shared.size())cellValue.append(shared.get(index));
+                    } catch(NumberFormatException ignored) {}
+                } else cellValue.append(value);
+            } else if(event==XmlPullParser.END_TAG&&"c".equals(tag)&&cellValue!=null) {
+                if(cellValue.length()>0) {
+                    if(output.length()>0&&output.charAt(output.length()-1)!='\n')output.append("   ");
+                    if(cellRef!=null&&!cellRef.isEmpty())output.append(cellRef).append(": ");
+                    output.append(cellValue);
+                }
+                cellValue=null;
+            } else if(event==XmlPullParser.END_TAG&&"row".equals(tag)) {
+                output.append('\n');
+            }
+            if(output.length()>200000) {
+                output.append("\n[Preview text limit reached.]");
+                break;
+            }
+        }
+        return output.toString();
+    }
+
+    private static int officeEntryNumber(String path) {
+        int start=path.lastIndexOf("sheet");
+        if(start<0)start=path.lastIndexOf("slide");
+        if(start<0)return Integer.MAX_VALUE;
+        start+=path.startsWith("xl/")?5:5;
+        int end=start;
+        while(end<path.length()&&Character.isDigit(path.charAt(end)))end++;
+        try { return Integer.parseInt(path.substring(start,end)); }
+        catch(Exception ignored) { return Integer.MAX_VALUE; }
     }
 
     private static void showImagePreview(Activity activity,File file,String fileName) {
