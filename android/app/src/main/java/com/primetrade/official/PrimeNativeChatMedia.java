@@ -367,13 +367,15 @@ final class PrimeNativeChatMedia {
 
     private static void toggleVoice(Context context,String conversationId,long messageId,int duration,AudioControls controls) {
         String key=conversationId+":"+messageId;
-        AudioSession session=activeAudio;
-        if(session==null||!session.key.equals(key)) {
+        AudioSession active=activeAudio;
+        if(active==null||!active.key.equals(key)) {
             stopAudioPlayback();
-            session=new AudioSession(key,conversationId,messageId,duration);
-            session.controls=controls;
-            activeAudio=session;
-        } else session.controls=controls;
+            active=new AudioSession(key,conversationId,messageId,duration);
+            active.controls=controls;
+            activeAudio=active;
+        } else active.controls=controls;
+        // The async private-stream callback must capture one stable match identity.
+        final AudioSession session=active;
 
         if(session.loading)return;
         if(session.prepared&&session.player!=null) {
