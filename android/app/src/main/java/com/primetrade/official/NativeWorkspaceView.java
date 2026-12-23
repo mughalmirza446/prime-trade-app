@@ -2380,6 +2380,11 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams emblemLp=new LinearLayout.LayoutParams(dp(56),dp(48));emblemLp.bottomMargin=dp(8);card.addView(emblem,emblemLp);
             TextView title=new TextView(activity);title.setText(name);title.setTextColor(Color.WHITE);title.setTextSize(12);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             card.addView(title);
+            TextView category=new TextView(activity);
+            category.setText((item.optBoolean("is_featured",false)?"✦ FEATURED  ·  ":"")
+                    +item.optString("item_group","cosmetic").replace("_"," ").toUpperCase(Locale.ROOT));
+            category.setTextColor(0xFFFFD58B);category.setTextSize(7);category.setTypeface(Typeface.DEFAULT,Typeface.BOLD);category.setLetterSpacing(.08f);
+            LinearLayout.LayoutParams categoryLp=new LinearLayout.LayoutParams(-1,-2);categoryLp.topMargin=dp(4);card.addView(category,categoryLp);
             TextView detail=new TextView(activity);detail.setText(description+"\n"+price+" Game Credits");detail.setTextColor(0xFFD5E4E9);detail.setTextSize(9);detail.setLineSpacing(dp(2),1f);
             LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-1,-2);detailLp.topMargin=dp(5);card.addView(detail,detailLp);
             Button action;
