@@ -10,6 +10,7 @@ import android.graphics.Path;
 import android.graphics.PointF;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.os.SystemClock;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -20,6 +21,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -99,6 +101,10 @@ final class PrimeLudoArenaView extends LinearLayout {
     private boolean myTurn;
     private boolean requestBusy;
     private boolean attached;
+    private DiceView diceView;
+    private Integer lastDiceValue;
+    private boolean animateNextDice;
+    private final int[][] lastPawnProgress={{-2,-2,-2,-2},{-2,-2,-2,-2},{-2,-2,-2,-2},{-2,-2,-2,-2}};
 
     PrimeLudoArenaView(Context context, NativeWorkspaceView.RemoteAction remote) {
         super(context);
@@ -392,7 +398,11 @@ final class PrimeLudoArenaView extends LinearLayout {
 
         LinearLayout diceRow = new LinearLayout(context);
         diceRow.setGravity(Gravity.CENTER_VERTICAL);
-        diceLabel = text("Dice · waiting",12,0xFF153C55,true);
+        diceView = new DiceView(context);
+        diceView.setValue(pendingDie!=null?pendingDie:lastDiceValue,animateNextDice);
+        animateNextDice=false;
+        diceRow.addView(diceView,new LayoutParams(dp(58),dp(58)));
+        diceLabel = text("Dice · waiting",11,0xFF153C55,true);
         diceRow.addView(diceLabel,new LayoutParams(0,dp(45),1));
         rollButton = button("ROLL DICE",true);
         diceRow.addView(rollButton,new LayoutParams(dp(120),dp(45)));
@@ -414,11 +424,30 @@ final class PrimeLudoArenaView extends LinearLayout {
         root.addView(players,playerLp);
         for(int i=0;i<currentPlayers.length();i++) {
             JSONObject p=currentPlayers.optJSONObject(i); if(p==null)continue;
+            int seat=p.optInt("seat",i),playerColor=colorFor(p.optString("color",""));
+            boolean isTurn=seat==currentTurnSeat&&"active".equals(currentRoom.optString("status",""));
+            int finished=Math.max(0,Math.min(4,p.optInt("finished_count",0)));
+            LinearLayout playerCard=new LinearLayout(context);
+            playerCard.setOrientation(VERTICAL);
+            playerCard.setPadding(dp(9),dp(7),dp(9),dp(7));
+            playerCard.setBackground(rounded(isTurn?0xFFE8F3F1:0xFFF8FAFB,10,isTurn?playerColor:0xFFDCE6EC));
             String label = p.optString("color","PLAYER")+"  ·  "+p.optString("display_name","Player")
-                    +"  ·  FINISHED "+p.optInt("finished_count",0)+"/4";
-            TextView row=text(label,8.5f,colorFor(p.optString("color","")),true);
-            row.setPadding(dp(7),dp(5),dp(7),dp(5));
-            players.addView(row);
+                    +(seat==mySeat?"  ·  YOU":"")+(isTurn?"  ·  TURN":"")
+                    +"  ·  FINISHED "+finished+"/4";
+            TextView row=text(label,8.5f,playerColor,true);
+            playerCard.addView(row,new LayoutParams(-1,-2));
+            ProgressBar progress=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);
+            progress.setMax(4);progress.setProgress(finished);
+            if(android.os.Build.VERSION.SDK_INT>=21){
+                progress.setProgressTintList(android.content.res.ColorStateList.valueOf(playerColor));
+                progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE1E8EA));
+            }
+            LayoutParams progressLp=new LayoutParams(-1,dp(4));
+            progressLp.topMargin=dp(6);
+            playerCard.addView(progress,progressLp);
+            LayoutParams playerCardLp=new LayoutParams(-1,-2);
+            playerCardLp.topMargin=dp(4);
+            players.addView(playerCard,playerCardLp);
         }
         Button refresh=button("REFRESH ROOM",false);
         LayoutParams refreshLp=new LayoutParams(-1,dp(39));
@@ -443,6 +472,9 @@ final class PrimeLudoArenaView extends LinearLayout {
         if(currentRoom==null||!myTurn||pendingDie!=null)return;
         JSONObject body=baseAction("roll");
         runAction(body,data->{
+            int rolled=data.optInt("dice",0);
+            if(rolled>=1&&rolled<=6)lastDiceValue=rolled;
+            animateNextDice=true;
             JSONObject room=data.optJSONObject("room");
             if(room!=null)openRoom(room,true);
         });
@@ -566,6 +598,83 @@ final class PrimeLudoArenaView extends LinearLayout {
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;if(roomInProgress())handler.postDelayed(poll,3500L);}
     @Override protected void onDetachedFromWindow(){attached=false;handler.removeCallbacks(poll);super.onDetachedFromWindow();}
 
+    private final class DiceView extends View {
+        private final Paint diePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int value;
+        private boolean rolling;
+        private long startedAt;
+
+        DiceView(Context context){super(context);setLayerType(View.LAYER_TYPE_HARDWARE,null);setContentDescription("PRIME TRADE Ludo dice");}
+
+        void setValue(Integer next,boolean animate){
+            value=next==null?0:Math.max(0,Math.min(6,next));
+            rolling=animate;
+            startedAt=SystemClock.uptimeMillis();
+            setContentDescription(value>0?"Ludo dice result "+value:"Ludo dice ready");
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float side=Math.min(getWidth(),getHeight())*.62f;
+            float cx=getWidth()*.5f,cy=getHeight()*.5f;
+            long elapsed=SystemClock.uptimeMillis()-startedAt;
+            float phase=rolling?Math.min(1f,elapsed/820f):1f;
+            float lift=rolling?(float)Math.sin(phase*Math.PI)*dp(7):0f;
+            float angle=rolling?(1f-phase)*520f-8f:-8f;
+            canvas.save();
+            canvas.translate(cx,cy-lift);
+            canvas.rotate(angle);
+            canvas.scale(rolling?(.88f+.12f*phase):1f,rolling?(.88f+.12f*phase):1f);
+            float half=side*.5f,depth=side*.17f;
+            RectF face=new RectF(-half,-half,half,half);
+            diePaint.setColor(0x44000000);
+            canvas.drawOval(-half*.9f,half*.78f,half*.9f,half*1.12f,diePaint);
+
+            Path top=new Path();
+            top.moveTo(-half,-half);top.lineTo(half,-half);top.lineTo(half+depth,-half-depth*.62f);top.lineTo(-half+depth,-half-depth*.62f);top.close();
+            diePaint.setShader(new LinearGradient(-half,-half,half+depth,-half-depth,
+                    new int[]{0xFFFFFFFF,0xFFDCE7E2},null,Shader.TileMode.CLAMP));
+            canvas.drawPath(top,diePaint);diePaint.setShader(null);
+
+            Path right=new Path();
+            right.moveTo(half,-half);right.lineTo(half+depth,-half-depth*.62f);right.lineTo(half+depth,half-depth*.62f);right.lineTo(half,half);right.close();
+            diePaint.setShader(new LinearGradient(half,-half,half+depth,half,
+                    new int[]{0xFFC2D1CC,0xFF8EA9A2},null,Shader.TileMode.CLAMP));
+            canvas.drawPath(right,diePaint);diePaint.setShader(null);
+
+            diePaint.setShader(new LinearGradient(-half,-half,half,half,
+                    new int[]{0xFFFFFFFF,0xFFE6EEEA,0xFFC7D8D1},null,Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(face,side*.14f,side*.14f,diePaint);diePaint.setShader(null);
+            diePaint.setStyle(Paint.Style.STROKE);diePaint.setStrokeWidth(dp(1.1f));diePaint.setColor(0xFFFDFEFF);
+            canvas.drawRoundRect(face,side*.14f,side*.14f,diePaint);diePaint.setStyle(Paint.Style.FILL);
+
+            if(value>=1&&value<=6){
+                boolean[][] dots=new boolean[3][3];
+                if(value==1)dots[1][1]=true;
+                if(value==2){dots[0][0]=true;dots[2][2]=true;}
+                if(value==3){dots[0][0]=true;dots[1][1]=true;dots[2][2]=true;}
+                if(value==4){dots[0][0]=true;dots[0][2]=true;dots[2][0]=true;dots[2][2]=true;}
+                if(value==5){dots[0][0]=true;dots[0][2]=true;dots[1][1]=true;dots[2][0]=true;dots[2][2]=true;}
+                if(value==6){for(int col=0;col<3;col++){dots[0][col]=true;dots[2][col]=true;}}
+                diePaint.setColor(0xFF17384D);
+                float[] grid={-.27f,0f,.27f};
+                for(int row=0;row<3;row++)for(int col=0;col<3;col++)if(dots[row][col]){
+                    float x=grid[col]*side,y=grid[row]*side,r=side*.055f;
+                    canvas.drawCircle(x,y,r,diePaint);
+                    diePaint.setColor(0x66FFFFFF);canvas.drawCircle(x-r*.27f,y-r*.3f,r*.3f,diePaint);
+                    diePaint.setColor(0xFF17384D);
+                }
+            }else{
+                diePaint.setColor(0xFF345468);diePaint.setTypeface(Typeface.DEFAULT_BOLD);
+                diePaint.setTextAlign(Paint.Align.CENTER);diePaint.setTextSize(side*.42f);
+                canvas.drawText("·",0,side*.14f,diePaint);diePaint.setTextAlign(Paint.Align.LEFT);diePaint.setTypeface(Typeface.DEFAULT);
+            }
+            canvas.restore();
+            if(rolling&&elapsed<820L)postInvalidateDelayed(16L);else rolling=false;
+        }
+    }
+
     private final class BoardView extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private JSONObject state;
@@ -578,7 +687,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         private float cell;
         private float boardLeft,boardTop,boardSize;
 
-        BoardView(Context context){super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setMinimumHeight(dp(280));}
+        BoardView(Context context){super(context);setLayerType(View.LAYER_TYPE_HARDWARE,null);setMinimumHeight(dp(280));}
 
         void setOnPawnTap(PawnTapListener listener){this.pawnTapListener=listener;}
 
@@ -723,7 +832,7 @@ final class PrimeLudoArenaView extends LinearLayout {
                     int progress=pawns.optInt(index,-1);
                     PointF point=tokenPoint(seat,index,progress);
                     boolean selected=seat==self && containsLegal(index);
-                    drawToken(canvas,point.x,point.y,cell*.34f,color,selected,progress==57);
+                    drawToken(canvas,point.x,point.y,cell*.34f,color,selected,progress==57,index+1);
                 }
             }
         }
@@ -748,25 +857,38 @@ final class PrimeLudoArenaView extends LinearLayout {
             return new PointF(cx+spread,cy+spread*.75f);
         }
 
-        private void drawToken(Canvas canvas,float x,float y,float radius,int color,boolean legal,boolean finished){
+        private void drawToken(Canvas canvas,float x,float y,float radius,int color,boolean legal,boolean finished,int pawnNumber){
+            canvas.drawOval(x-radius*.78f,y+radius*.58f,x+radius*.78f,y+radius*1.02f,paint);
             if(legal){
-                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.10f);paint.setColor(0xFFFFE7A3);
-                canvas.drawCircle(x,y,radius*1.42f,paint);paint.setStyle(Paint.Style.FILL);
+                float pulse=.94f+.16f*(.5f+.5f*(float)Math.sin(SystemClock.uptimeMillis()/190.0));
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.095f);paint.setColor(0xFFFFE7A3);
+                canvas.drawCircle(x,y,radius*1.42f*pulse,paint);paint.setStyle(Paint.Style.FILL);
+                postInvalidateDelayed(48L);
             }
+            paint.setColor(blend(color,Color.BLACK,.38f));
+            canvas.drawCircle(x,y+radius*.12f,radius*.96f,paint);
             paint.setShader(new LinearGradient(x-radius,y-radius,x+radius,y+radius,
-                    new int[]{blend(color,Color.WHITE,.5f),color,blend(color,Color.BLACK,.36f)},null,Shader.TileMode.CLAMP));
-            canvas.drawCircle(x,y,radius,paint);
+                    new int[]{blend(color,Color.WHITE,.56f),blend(color,Color.WHITE,.08f),blend(color,Color.BLACK,.34f)},null,Shader.TileMode.CLAMP));
+            canvas.drawCircle(x,y,radius*.91f,paint);
             paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.045f);paint.setColor(blend(color,Color.BLACK,.5f));
-            canvas.drawCircle(x,y,radius,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.045f);paint.setColor(0xDFFFFFFF);
+            canvas.drawCircle(x,y,radius*.91f,paint);
+            paint.setStrokeWidth(cell*.025f);paint.setColor(blend(color,Color.BLACK,.42f));
+            canvas.drawCircle(x,y,radius*.72f,paint);
             paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new LinearGradient(x-radius*.5f,y-radius*.7f,x+radius*.5f,y,
-                    new int[]{0xBFFFFFFF,0x00FFFFFF},null,Shader.TileMode.CLAMP));
-            canvas.drawCircle(x-radius*.18f,y-radius*.22f,radius*.54f,paint);
+            paint.setShader(new LinearGradient(x-radius*.5f,y-radius*.72f,x+radius*.5f,y,
+                    new int[]{0xDFFFFFFF,0x22FFFFFF,0x00FFFFFF},null,Shader.TileMode.CLAMP));
+            canvas.drawOval(x-radius*.55f,y-radius*.7f,x+radius*.12f,y-radius*.12f,paint);
             paint.setShader(null);
+            paint.setTypeface(Typeface.create("sans-serif-rounded",Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(radius*.93f);
+            paint.setColor(Color.WHITE);paint.setShadowLayer(radius*.07f,0,radius*.05f,0x99000000);
+            canvas.drawText(String.valueOf(pawnNumber),x,y+radius*.34f,paint);
+            paint.clearShadowLayer();paint.setTypeface(Typeface.DEFAULT);paint.setTextAlign(Paint.Align.LEFT);
             if(finished){
-                paint.setColor(0xFFFFE3A0);
-                canvas.drawCircle(x,y,radius*.28f,paint);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.075f);paint.setColor(0xFFFFE3A0);
+                canvas.drawCircle(x,y,radius*1.06f,paint);paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFFFFE3A0);canvas.drawCircle(x,y,radius*.17f,paint);
             }
         }
 
