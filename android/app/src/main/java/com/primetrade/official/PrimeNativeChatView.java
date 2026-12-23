@@ -366,8 +366,15 @@ public final class PrimeNativeChatView extends LinearLayout {
             View child=conversationRows.getChildAt(i);
             Object tag=child.getTag();
             if(!(tag instanceof JSONObject))continue;
+            JSONObject conversation=(JSONObject)tag;
             boolean match=PrimeNativeChatSearch.matchesConversation(
-                    (JSONObject)tag,conversationSearchText,unreadOnlyFilter);
+                    conversation.optString("title",""),
+                    conversation.optString("peer_names",""),
+                    conversation.optString("last_sender_name",""),
+                    conversation.optString("last_message",""),
+                    conversation.optString("type",""),
+                    conversation.optInt("unread_count",0),
+                    conversationSearchText,unreadOnlyFilter);
             child.setVisibility(match?View.VISIBLE:View.GONE);
             if(match)visible++;
         }
@@ -575,7 +582,12 @@ public final class PrimeNativeChatView extends LinearLayout {
             int matches=0;
             for(int i=messages.length()-1;i>=0;i--){
                 JSONObject message=messages.optJSONObject(i);
-                if(message==null||!PrimeNativeChatSearch.matchesMessage(message,value))continue;
+                if(message==null||!PrimeNativeChatSearch.matchesMessage(
+                        message.optString("body",""),
+                        message.optString("sender_name",""),
+                        message.optString("file_name",""),
+                        message.optString("attachment_type",""),
+                        message.optString("reply_preview",""),value))continue;
                 matches++;
                 if(matches>30)continue;
                 long messageId=message.optLong("id",0L);

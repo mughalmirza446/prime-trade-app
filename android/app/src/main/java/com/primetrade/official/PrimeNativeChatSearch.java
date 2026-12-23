@@ -1,33 +1,21 @@
 package com.primetrade.official;
 
-import org.json.JSONObject;
-
 import java.text.Normalizer;
 import java.util.Locale;
 
-/** Small, local-only search helpers for the native employee Messenger. */
+/** Local-only, platform-independent search helpers for the native employee Messenger. */
 final class PrimeNativeChatSearch {
     private PrimeNativeChatSearch() {}
 
-    static boolean matchesConversation(JSONObject conversation,String query,boolean unreadOnly){
-        if(conversation==null)return false;
-        if(unreadOnly&&conversation.optInt("unread_count",0)<=0)return false;
-        return contains(query,
-                conversation.optString("title",""),
-                conversation.optString("peer_names",""),
-                conversation.optString("last_sender_name",""),
-                conversation.optString("last_message",""),
-                conversation.optString("type",""));
+    static boolean matchesConversation(String title,String peerNames,String lastSender,
+            String lastMessage,String type,int unreadCount,String query,boolean unreadOnly){
+        if(unreadOnly&&unreadCount<=0)return false;
+        return contains(query,title,peerNames,lastSender,lastMessage,type);
     }
 
-    static boolean matchesMessage(JSONObject message,String query){
-        if(message==null)return false;
-        return contains(query,
-                message.optString("body",""),
-                message.optString("sender_name",""),
-                message.optString("file_name",""),
-                message.optString("attachment_type",""),
-                message.optString("reply_preview",""));
+    static boolean matchesMessage(String body,String senderName,String fileName,
+            String attachmentType,String replyPreview,String query){
+        return contains(query,body,senderName,fileName,attachmentType,replyPreview);
     }
 
     private static boolean contains(String query,String... values){

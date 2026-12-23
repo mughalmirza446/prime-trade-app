@@ -36,7 +36,7 @@ import java.util.Locale;
 import java.util.Random;
 
 /**
- * Native 3–4 player Ludo room. Dice rolls, turns, captures and exact finishes
+ * Native 2–4 player Ludo room. Dice rolls, turns, captures and exact finishes
  * are accepted only when the Official Game Zone server validates them.
  * The board is a native Canvas renderer with layered gradients and tactile tokens.
  */
@@ -133,7 +133,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         LayoutParams titleLp = new LayoutParams(-1, -2);
         titleLp.topMargin = dp(6);
         hero.addView(title, titleLp);
-        TextView sub = text("Offline PRIME TRADE AI · Native board · Optional live private rooms", 9, 0xFFC9DBE3, false);
+        TextView sub = text("Offline PRIME TRADE AI · Live 2 / 3 / 4-player private rooms", 9, 0xFFC9DBE3, false);
         LayoutParams subLp = new LayoutParams(-1, -2);
         subLp.topMargin = dp(5);
         hero.addView(sub, subLp);
@@ -145,7 +145,7 @@ final class PrimeLudoArenaView extends LinearLayout {
 
         LinearLayout offlineCard=panel();
         offlineCard.addView(text("OFFLINE QUICK PLAY",9,0xFF1E6670,true));
-        TextView offlineNote=text("No internet or sign-in required. Play a complete local match against PRIME TRADE AI.",9,0xFF718691,false);
+        TextView offlineNote=text("No internet or sign-in required. Play a complete local match against PRIME TRADE AI. Live private rooms support 2, 3 or 4 approved players.",9,0xFF718691,false);
         LayoutParams offlineNoteLp=new LayoutParams(-1,-2);offlineNoteLp.topMargin=dp(4);
         offlineCard.addView(offlineNote,offlineNoteLp);
         Button offlineStart=button("▶  PLAY OFFLINE · 1 VS PRIME TRADE AI",true);
@@ -157,6 +157,7 @@ final class PrimeLudoArenaView extends LinearLayout {
 
         LinearLayout createCard = panel();
         createCard.addView(text("CREATE A PRIVATE TABLE", 9, 0xFF1E6670, true));
+        addCreateButton(createCard, "CREATE 2-PLAYER ARENA", 2, false);
         addCreateButton(createCard, "CREATE 3-PLAYER ARENA", 3, false);
         addCreateButton(createCard, "CREATE 4-PLAYER ARENA", 4, false);
         addCreateButton(createCard, "CREATE 3-PLAYER TOURNAMENT TABLE", 3, true);
@@ -190,7 +191,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         LinearLayout listCard = panel();
         LinearLayout top = new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView roomsTitle = text("YOUR ACTIVE LUDO TABLES", 9, 0xFF1E6670, true);
+        TextView roomsTitle = text("YOUR ACTIVE LUDO ROOMS · 2 / 3 / 4 PLAYERS", 9, 0xFF1E6670, true);
         top.addView(roomsTitle, new LayoutParams(0, -2, 1));
         refreshButton = button("REFRESH", false);
         top.addView(refreshButton, new LayoutParams(dp(90), dp(36)));
@@ -234,6 +235,10 @@ final class PrimeLudoArenaView extends LinearLayout {
     }
 
     private void createRoom(int players, boolean tournament, String title) {
+        if(!PrimeLudoArenaRules.supportsPlayerCount(players)){
+            setStatus("Choose a 2, 3 or 4-player Ludo table.",true);
+            return;
+        }
         JSONObject body = new JSONObject();
         try {
             body.put("action", tournament ? "create_tournament" : "create_room");
@@ -710,7 +715,9 @@ final class PrimeLudoArenaView extends LinearLayout {
         if(offlineMatch&&"active".equals(currentRoom.optString("status",""))){
             turnLabel.setText(myTurn?(pendingDie==null?"YOUR TURN · ROLL THE DICE":"YOUR TURN · SELECT A GLOWING PAWN"):"PRIME TRADE AI · THINKING / MOVING");
         } else if("waiting".equals(currentRoom.optString("status",""))) {
-            turnLabel.setText("WAITING FOR "+Math.max(0,currentRoom.optInt("max_players")-currentPlayers.length())+" MORE PLAYER(S) · NEED 3 MINIMUM");
+            int capacity=currentRoom.optInt("max_players",3);
+            int remaining=PrimeLudoArenaRules.seatsRemaining(currentPlayers.length(),capacity);
+            turnLabel.setText("WAITING FOR "+remaining+" MORE PLAYER(S) · "+currentPlayers.length()+"/"+capacity+" SEATS");
         } else if("completed".equals(currentRoom.optString("status",""))) {
             turnLabel.setText("🏆 WINNER · "+currentRoom.optString("winner_color","LUDO PLAYER"));
         } else {
@@ -720,8 +727,14 @@ final class PrimeLudoArenaView extends LinearLayout {
         diceLabel.setText(pendingDie==null?"DICE · "+(myTurn?"Ready to roll":"Waiting for turn"):
                 "DICE RESULT · "+pendingDie+" · SELECT A LEGAL PAWN");
         rollButton.setEnabled("active".equals(currentRoom.optString("status",""))&&myTurn&&pendingDie==null&&!requestBusy);
-        startButton.setVisibility(!offlineMatch&&"waiting".equals(currentRoom.optString("status",""))
-                && mySeat==0&&currentRoom.optInt("player_count",currentPlayers.length())>=3?View.VISIBLE:View.GONE);
+        boolean fullPrivateRoom=PrimeLudoArenaRules.canHostStart(
+                offlineMatch,
+                "waiting".equals(currentRoom.optString("status","")),
+                mySeat,
+                currentRoom.optInt("player_count",currentPlayers.length()),
+                currentRoom.optInt("max_players",3));
+        startButton.setVisibility(fullPrivateRoom?View.VISIBLE:View.GONE);
+        startButton.setEnabled(fullPrivateRoom&&!requestBusy);
         rollButton.setText(myTurn?(pendingDie==null?"ROLL DICE":"SELECT PAWN"):(offlineMatch?"AI TURN":"WAIT"));
     }
 
