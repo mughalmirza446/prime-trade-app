@@ -2212,6 +2212,7 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(PrimeNativeChatMedia.handleActivityResult(requestCode,resultCode,data))return;
         if(requestCode==PROFILE_PHOTO_REQUEST){
             NativeWorkspaceView.ProfilePhotoCallback callback=pendingProfilePhotoCallback;
             pendingProfilePhotoCallback=null;
