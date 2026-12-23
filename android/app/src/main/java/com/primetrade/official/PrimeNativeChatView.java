@@ -87,6 +87,26 @@ public final class PrimeNativeChatView extends LinearLayout {
     private int dp(float value){
         return (int)(value*getResources().getDisplayMetrics().density+0.5f);
     }
+    private void configureMessengerScrollBar(ScrollView scroll){
+        if(scroll==null)return;
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setScrollbarFadingEnabled(false);
+        scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            GradientDrawable thumb=new GradientDrawable();
+            thumb.setColor(TEAL);
+            thumb.setCornerRadius(dp(4));
+            scroll.setVerticalScrollbarThumbDrawable(thumb);
+            GradientDrawable track=new GradientDrawable();
+            track.setColor(0x1F18776F);
+            track.setCornerRadius(dp(4));
+            scroll.setVerticalScrollbarTrackDrawable(track);
+            scroll.setScrollBarSize(dp(4));
+        }
+    }
+
     private GradientDrawable surface(int color,int stroke){
         GradientDrawable d=new GradientDrawable();
         d.setColor(color);d.setCornerRadius(dp(16));
@@ -244,6 +264,7 @@ public final class PrimeNativeChatView extends LinearLayout {
 
         ScrollView listScroll=new ScrollView(context);
         listScroll.setFillViewport(true);
+        configureMessengerScrollBar(listScroll);
         LinearLayout list=column();
         list.setPadding(dp(2),dp(6),dp(2),dp(18));
         listScroll.addView(list);
@@ -463,16 +484,22 @@ public final class PrimeNativeChatView extends LinearLayout {
         }
         addView(header,lp(-1,-2));
         status=label("",9,0xFF9A7040,false);addView(status,lp(-1,26));
-        Button older=button("Load earlier messages",false);
+        Button older=button("↑  LOAD EARLIER MESSAGES",false);
         older.setVisibility(hasMoreMessages?View.VISIBLE:View.GONE);
         older.setEnabled(!loadingOlderMessages);
         older.setOnClickListener(v->loadOlderMessages());
         addView(older,lp(-1,38));
 
         messageScroll=new ScrollView(context);messageScroll.setFillViewport(true);
+        configureMessengerScrollBar(messageScroll);
         messageScroll.setBackgroundColor(0xFFEDF3EE);messageScroll.setClipToPadding(false);
         messageList=column();messageList.setPadding(dp(10),dp(12),dp(10),dp(16));
         messageList.setBackgroundColor(0xFFEDF3EE);messageScroll.addView(messageList);
+        messageScroll.setOnScrollChangeListener((View v,int scrollX,int scrollY,int oldScrollX,int oldScrollY)->{
+            if(scrollY<=dp(10)&&oldScrollY>scrollY&&hasMoreMessages&&!loadingOlderMessages){
+                messageScroll.post(this::loadOlderMessages);
+            }
+        });
         for(int i=0;i<messages.length();i++){
             JSONObject m=messages.optJSONObject(i);if(m==null)continue;
             boolean mine=m.optBoolean("is_mine");LinearLayout bubble=column();

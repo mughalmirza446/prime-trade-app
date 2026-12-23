@@ -682,7 +682,7 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private String nativeAnalyticsSection(String value){
-        if("chat".equals(value))return "messages";
+        if("chat".equals(value))return "";
         if("smart_inventory".equals(value))return "warehouse";
         if("update_required".equals(value)||"profile".equals(value)||"notifications".equals(value)
                 ||"sync_center".equals(value)||"game".equals(value)||isGameSection(value))return "";
