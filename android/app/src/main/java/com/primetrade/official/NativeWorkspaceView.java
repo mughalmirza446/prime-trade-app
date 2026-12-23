@@ -883,7 +883,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 canvas.drawText(String.format(Locale.US,"%.1f%%",pct),w-dp(48),startY+dp(8),paint);
                 RectF track=new RectF(barX,startY+dp(13),barX+barW,startY+dp(19));
                 paint.setColor(0xFFE1ECE7);canvas.drawRoundRect(track,dp(4),dp(4),paint);
-                float[] colors={0xFF2E9B88,0xFFD6AA61,0xFF6691D2,0xFFC57EA5,0xFF7EA65C,0xFFD17E69,0xFF5AADC2};
+                int[] colors={0xFF2E9B88,0xFFD6AA61,0xFF6691D2,0xFFC57EA5,0xFF7EA65C,0xFFD17E69,0xFF5AADC2};
                 paint.setColor(colors[i%colors.length]);
                 RectF fill=new RectF(barX,startY+dp(13),barX+barW*(float)pct/100f,startY+dp(19));
                 canvas.drawRoundRect(fill,dp(4),dp(4),paint);
