@@ -645,7 +645,7 @@ public class NativeWorkspaceView extends LinearLayout {
                 case "game_notifications": renderGameNotifications(); break;
                 case "game_online": renderGameOnline(); break;
                 case "game_friends": renderGameFriendsChat(); break;
-                case "game_ludo": renderLudoArena(); break;
+                case "game_ludo": openOfficialGameZoneGame("ludo",this::renderLudoArena); break;
                 case "game_store": renderGameStore(); break;
                 case "game_tournaments": renderNativeTournamentCenter(); break;
                 case "game_analytics": renderNativeGameAnalytics(); break;
