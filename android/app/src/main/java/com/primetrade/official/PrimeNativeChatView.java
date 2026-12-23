@@ -54,7 +54,7 @@ public final class PrimeNativeChatView extends LinearLayout {
     private JSONArray directory=new JSONArray();
     private JSONArray messages=new JSONArray();
     private JSONArray participants=new JSONArray();
-    private long currentConversationId=0;
+    private String currentConversationId="";
     private String currentType="direct";
     private String currentTitle="";
     private boolean refreshing=false;
@@ -163,7 +163,7 @@ public final class PrimeNativeChatView extends LinearLayout {
         if(refreshing)return;
         refreshing=true;
         loadConversations(()->{
-            if(showConversation&&currentConversationId>0)loadMessages(false,()->{});
+            if(showConversation&&!TextUtils.isEmpty(currentConversationId))loadMessages(false,()->{});
             refreshing=false;
         },error->{refreshing=false;if(status!=null)status.setText(error);});
     }
@@ -182,7 +182,7 @@ public final class PrimeNativeChatView extends LinearLayout {
     }
 
     private void showList(){
-        showConversation=false;currentConversationId=0;
+        showConversation=false;currentConversationId="";
         removeAllViews();
         LinearLayout head=column();
         head.setPadding(dp(14),dp(14),dp(14),dp(12));
@@ -224,7 +224,7 @@ public final class PrimeNativeChatView extends LinearLayout {
             section.setPadding(dp(7),dp(5),dp(7),dp(7));list.addView(section);
             for(int i=0;i<conversations.length();i++){
                 JSONObject c=conversations.optJSONObject(i);if(c==null)continue;
-                long id=c.optLong("id",0);String type=c.optString("type","direct");
+                String id=c.optString("id","");if(id.isEmpty())continue;String type=c.optString("type","direct");
                 String name="group".equals(type)?c.optString("title","PRIME TRADE Group"):c.optString("peer_names","PRIME TRADE Employee");
                 String preview=c.optString("last_message","Start a conversation");
                 if(!c.optString("last_sender_name","").isEmpty())preview=c.optString("last_sender_name")+": "+preview;
@@ -246,11 +246,11 @@ public final class PrimeNativeChatView extends LinearLayout {
         LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,dp(350));
         scrollLp.topMargin=dp(2);addView(listScroll,scrollLp);
 
-        newChat.setOnClickListener(v->loadDirectory(false,0));
-        newGroup.setOnClickListener(v->loadDirectory(true,0));
+        newChat.setOnClickListener(v->loadDirectory(false,""));
+        newGroup.setOnClickListener(v->loadDirectory(true,""));
     }
 
-    private void loadDirectory(boolean group,long conversationId){
+    private void loadDirectory(boolean group,String conversationId){
         say("Loading active PRIME TRADE employees…");
         call("/api/chat?action=directory","GET",null,(data,error)->{
             if(error!=null||data==null){say(error==null?"Employee directory unavailable.":error);return;}
@@ -278,11 +278,11 @@ public final class PrimeNativeChatView extends LinearLayout {
         try{body.put("user_id",userId);}catch(Exception ignored){}
         call("/api/chat","POST",body,(data,error)->{
             if(error!=null||data==null){say(error==null?"Could not create private chat.":error);return;}
-            loadConversations(()->openConversation(data.optLong("conversation_id",0)),this::say);
+            loadConversations(()->openConversation(data.optString("conversation_id","")),this::say);
         });
     }
 
-    private void showGroupDialog(boolean addMembers,long conversationId){
+    private void showGroupDialog(boolean addMembers,String conversationId){
         Set<String> already=new HashSet<>();
         if(addMembers){
             for(int i=0;i<participants.length();i++){
@@ -329,18 +329,18 @@ public final class PrimeNativeChatView extends LinearLayout {
                     call("/api/chat","POST",body,(data,error)->{
                         if(error!=null||data==null){say(error==null?"Group action failed.":error);return;}
                         if(addMembers){say("Group members added.");loadMessages(false,()->{});}
-                        else loadConversations(()->openConversation(data.optLong("conversation_id",0)),this::say);
+                        else loadConversations(()->openConversation(data.optString("conversation_id","")),this::say);
                     });
                 }).show();
     }
 
-    private void openConversation(long id){
-        if(id<=0)return;
+    private void openConversation(String id){
+        if(TextUtils.isEmpty(id))return;
         currentConversationId=id;showConversation=true;
         loadMessages(true,()->{});
     }
     private void loadMessages(boolean markRead,Runnable done){
-        if(currentConversationId<=0)return;
+        if(TextUtils.isEmpty(currentConversationId))return;
         String path="/api/chat?action=messages&conversation_id="+currentConversationId;
         call(path,"GET",null,(data,error)->{
             if(error!=null||data==null){say(error==null?"Could not load messages.":error);return;}
@@ -360,10 +360,10 @@ public final class PrimeNativeChatView extends LinearLayout {
             if(done!=null)done.run();
         });
     }
-    private String peerName(JSONArray rows,long id){
+    private String peerName(JSONArray rows,String id){
         for(int i=0;i<rows.length();i++){
             JSONObject c=rows.optJSONObject(i);
-            if(c!=null&&c.optLong("id")==id)return c.optString("peer_names","PRIME TRADE Employee");
+            if(c!=null&&id.equals(c.optString("id","")))return c.optString("peer_names","PRIME TRADE Employee");
         }
         return "PRIME TRADE Employee";
     }
@@ -389,7 +389,7 @@ public final class PrimeNativeChatView extends LinearLayout {
                     .setMessage("You will no longer receive this group's messages.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Leave",(d,w)->{
                         JSONObject body=payload("leave_group");try{body.put("conversation_id",currentConversationId);}catch(Exception ignored){}
-                        call("/api/chat","POST",body,(data,error)->{if(error!=null)say(error);else{currentConversationId=0;showList();loadConversations();}});
+                        call("/api/chat","POST",body,(data,error)->{if(error!=null)say(error);else{currentConversationId="";showList();loadConversations();}});
                     }).show());
         }
         addView(header,lp(-1,-2));
@@ -425,11 +425,11 @@ public final class PrimeNativeChatView extends LinearLayout {
         Button send=button("➤",true);LinearLayout.LayoutParams sendLp=lp(54,48);sendLp.leftMargin=dp(7);compose.addView(send,sendLp);
         send.setOnClickListener(v->sendMessage());
         addView(compose,lp(-1,-2));
-        back.setOnClickListener(v->{currentConversationId=0;showList();loadConversations();});
+        back.setOnClickListener(v->{currentConversationId="";showList();loadConversations();});
     }
 
     private void sendMessage(){
-        if(sending||currentConversationId<=0||composer==null)return;
+        if(sending||TextUtils.isEmpty(currentConversationId)||composer==null)return;
         String text=composer.getText().toString().trim();
         if(text.isEmpty())return;
         if(text.length()>4000){say("Message must be under 4,000 characters.");return;}
