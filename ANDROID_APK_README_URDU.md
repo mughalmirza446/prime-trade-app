@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.13.48` (versionCode 152; Android API 36; JDK 17)
+- Current source version: `1.13.49` (versionCode 153; Android API 36; JDK 17)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -60,7 +60,7 @@ Role-based navigation signed-in employee کی saved permissions کے مطابق 
 
 Supplier account snapshots offline view ہو سکتے ہیں، مگر online-only supplier operations کو offline success ظاہر نہیں کیا جاتا۔
 
-## 3A. Native employee Messenger · version 1.13.48
+## 3A. Native employee Messenger · version 1.13.49
 
 Native Android Messages now supports:
 - Private employee chats and team groups using the signed-in Official session.

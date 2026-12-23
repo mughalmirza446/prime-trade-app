@@ -107,7 +107,7 @@ final class PrimeNativeChatVoice {
     /** Stop and discard any recording immediately when the host Activity leaves the foreground. */
     static void onHostPause(Activity activity) {
         if (pendingActivity != activity || recorder == null || uploadInProgress) return;
-        cancelRecording(false);
+        cancelRecording(true);
     }
 
     private static void showRecorderDialog(Activity activity) {
