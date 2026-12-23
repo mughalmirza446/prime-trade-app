@@ -38,6 +38,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.FrameMetrics;
+import android.view.Window;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -134,6 +136,7 @@ public class MainActivity extends FragmentActivity {
     private String gameZoneSessionId;
     private String lastAuditedGameCode="";
     private boolean gameZoneSessionStarted=false;
+    private PrimeNativeFrameMetricsMonitor gameZoneFrameMetrics;
     private OfflineStore offlineStore;
     private NativeWorkspaceView nativeWorkspace;
     private NativeSignInView nativeSignIn;
@@ -553,6 +556,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void scheduleGameZoneHeartbeat(){
+        startNativeGameFrameMetrics();
         if(gameZoneHeartbeat!=null)presenceHandler.removeCallbacks(gameZoneHeartbeat);
         gameZoneHeartbeat=new Runnable(){
             @Override public void run(){
@@ -574,8 +578,42 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void stopGameZoneHeartbeat(){
+        stopNativeGameFrameMetrics();
         if(gameZoneHeartbeat!=null)presenceHandler.removeCallbacks(gameZoneHeartbeat);
         gameZoneHeartbeat=null;
+    }
+
+    private void startNativeGameFrameMetrics(){
+        if(Build.VERSION.SDK_INT<24||gameZoneFrameMetrics!=null||!nativeMode||locked
+                ||!gameZoneSessionStarted||!AuthVault.hasCredentials(this))return;
+        gameZoneFrameMetrics=new PrimeNativeFrameMetricsMonitor(getWindow(),presenceHandler,
+                (fps,frameMs,frames,dropped)->{
+            if(!gameZoneSessionStarted||!nativeMode||locked||!AuthVault.hasCredentials(this)||!internet())return;
+            JSONObject body=new JSONObject();
+            try{
+                body.put("action","diagnostics");
+                body.put("performance_profile","auto");
+                body.put("network_state","online");
+                body.put("reconnect_count",0);
+                body.put("fps_avg",Math.max(1,Math.min(240,fps)));
+                body.put("frame_ms_avg",Math.max(0.1,Math.min(1000.0,frameMs)));
+                body.put("renderer","android_native");
+                body.put("renderer_quality","auto");
+                body.put("game",lastAuditedGameCode.isEmpty()?"game_zone":lastAuditedGameCode);
+                body.put("label","Android window FrameMetrics · "+frames+" frames · "+dropped+" dropped");
+            }catch(Exception ignored){return;}
+            nativeApiRequest("/api/game-zone-activity","POST",body,(data,error)->{
+                if(error!=null)android.util.Log.w("PRIME TRADE","Native frame metrics sync deferred: "+error);
+            });
+        });
+        gameZoneFrameMetrics.start();
+    }
+
+    private void stopNativeGameFrameMetrics(){
+        if(gameZoneFrameMetrics!=null){
+            gameZoneFrameMetrics.stop();
+            gameZoneFrameMetrics=null;
+        }
     }
 
     private void trackGameZoneSection(String section){
