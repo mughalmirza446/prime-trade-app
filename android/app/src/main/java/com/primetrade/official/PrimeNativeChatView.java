@@ -206,6 +206,7 @@ public final class PrimeNativeChatView extends LinearLayout {
     }
     @Override protected void onDetachedFromWindow(){
         handler.removeCallbacks(refreshRunnable);
+        PrimeNativeChatMedia.stopAudioPlayback();
         super.onDetachedFromWindow();
     }
 
@@ -430,11 +431,6 @@ public final class PrimeNativeChatView extends LinearLayout {
         previousScrollY=messageScroll.getScrollY();
         previousContentHeight=messageList.getHeight();
         preserveScrollOnRender=true;
-    }
-
-    @Override protected void onDetachedFromWindow(){
-        PrimeNativeChatMedia.stopAudioPlayback();
-        super.onDetachedFromWindow();
     }
 
     private void loadOlderMessages(){
