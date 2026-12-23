@@ -39,6 +39,7 @@ import java.net.URI;
 public final class PrimeOfficialGameZoneActivity extends FragmentActivity {
     public static final String EXTRA_OPEN_COMMUNITY = "pt_open_game_zone_community";
     public static final String EXTRA_OPEN_LUDO = "pt_open_game_zone_ludo";
+    public static final String EXTRA_OPEN_GAME = "pt_open_game_zone_selected_game";
     private static final String BASE_URL = "https://prime-trade-v14.hatchable.site";
     private static final String GAME_ZONE_URL = BASE_URL + "/games.html";
     private static final String TRUSTED_HOST = "prime-trade-v14.hatchable.site";
@@ -55,8 +56,10 @@ public final class PrimeOfficialGameZoneActivity extends FragmentActivity {
     private WebChromeClient.CustomViewCallback customViewCallback;
     private boolean openCommunity;
     private boolean openLudo;
+    private String openGame = "";
     private boolean communityOpenRequested;
     private boolean ludoOpenRequested;
+    private boolean gameOpenRequested;
     private boolean destroyed;
 
     public static boolean isTrustedGameZoneUrl(String rawUrl) {
@@ -101,6 +104,8 @@ public final class PrimeOfficialGameZoneActivity extends FragmentActivity {
 
         openCommunity = getIntent().getBooleanExtra(EXTRA_OPEN_COMMUNITY, false);
         openLudo = getIntent().getBooleanExtra(EXTRA_OPEN_LUDO, false);
+        openGame = getIntent().getStringExtra(EXTRA_OPEN_GAME);
+        if(openGame==null)openGame="";
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.flush();
@@ -243,6 +248,7 @@ public final class PrimeOfficialGameZoneActivity extends FragmentActivity {
                 progress.setVisibility(View.GONE);
                 if (openCommunity && !communityOpenRequested) requestCommunityPanel(8);
                 else if (openLudo && !ludoOpenRequested) requestLudoArena(8);
+                else if (!openGame.isEmpty() && !gameOpenRequested) requestSelectedGame(8);
             }
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -338,6 +344,38 @@ public final class PrimeOfficialGameZoneActivity extends FragmentActivity {
                 ludoOpenRequested = true;
             } else {
                 mainHandler.postDelayed(() -> requestLudoArena(attemptsRemaining - 1), 450L);
+            }
+        });
+    }
+
+    private boolean isAllowedGameCode(String code) {
+        switch(code){
+            case "block": case "sort": case "merge": case "word": case "sudoku":
+            case "memory": case "snake": case "chess": case "tetris": case "connect":
+            case "checkers": case "reflex": case "tictactoe": case "mines":
+            case "lights": case "snooker": case "racing": case "ludo":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void requestSelectedGame(int attemptsRemaining) {
+        if(destroyed||webView==null||gameOpenRequested||attemptsRemaining<=0)return;
+        if(!isAllowedGameCode(openGame)){
+            showError("The selected Game Zone game is not in the approved game list.");
+            return;
+        }
+        final String script="(function(){"
+                +"var b=document.querySelector('[data-game=\\\""+openGame+"\\\"]');"
+                +"if(!b)return false;b.click();return true;"
+                +"})()";
+        webView.evaluateJavascript(script,value->{
+            if(destroyed)return;
+            if("true".equals(value)){
+                gameOpenRequested=true;
+            }else{
+                mainHandler.postDelayed(()->requestSelectedGame(attemptsRemaining-1),450L);
             }
         });
     }
