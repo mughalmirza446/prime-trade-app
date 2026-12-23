@@ -1,6 +1,7 @@
 package com.primetrade.official;
 
-import android.app.Activity;
+import androidx.activity.OnBackPressedCallback;
+import androidx.fragment.app.FragmentActivity;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -35,7 +36,7 @@ import java.net.URI;
  * Business screens remain native. No JavaScript-to-native bridge is exposed.
  * Top-level navigation is restricted to the exact production HTTPS origin.
  */
-public final class PrimeOfficialGameZoneActivity extends Activity {
+public final class PrimeOfficialGameZoneActivity extends FragmentActivity {
     public static final String EXTRA_OPEN_COMMUNITY = "pt_open_game_zone_community";
     private static final String BASE_URL = "https://prime-trade-v14.hatchable.site";
     private static final String GAME_ZONE_URL = BASE_URL + "/games.html";
@@ -75,6 +76,19 @@ public final class PrimeOfficialGameZoneActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(NAVY);
         getWindow().setNavigationBarColor(NAVY);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (customView != null) {
+                    hideCustomView();
+                    return;
+                }
+                if (webView != null && webView.canGoBack() && isTrustedGameZoneUrl(webView.getUrl())) {
+                    webView.goBack();
+                    return;
+                }
+                finish();
+            }
+        });
 
         if (!AuthVault.hasCredentials(this)) {
             Toast.makeText(this, "Please sign in to PRIME TRADE before opening Game Zone.", Toast.LENGTH_LONG).show();
@@ -168,6 +182,7 @@ public final class PrimeOfficialGameZoneActivity extends Activity {
         webView.setBackgroundColor(Color.BLACK);
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -309,6 +324,7 @@ public final class PrimeOfficialGameZoneActivity extends Activity {
         if (errorText == null) return;
         errorText.setText(message + "\n\nUse the refresh button to try again.");
         errorText.setVisibility(View.VISIBLE);
+        errorText.bringToFront();
     }
 
     private void hideCustomView() {
@@ -324,18 +340,6 @@ public final class PrimeOfficialGameZoneActivity extends Activity {
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    @Override public void onBackPressed() {
-        if (customView != null) {
-            hideCustomView();
-            return;
-        }
-        if (webView != null && webView.canGoBack() && isTrustedGameZoneUrl(webView.getUrl())) {
-            webView.goBack();
-            return;
-        }
-        finish();
     }
 
     @Override protected void onResume() {

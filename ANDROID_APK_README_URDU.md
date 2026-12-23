@@ -6,7 +6,7 @@
 
 - Application ID: `com.primetrade.official`
 - Debug test application ID: `com.primetrade.official.v162`
-- Current source version: `1.13.46` (versionCode 150; Android API 36; JDK 17)
+- Current source version: `1.13.47` (versionCode 151; Android API 36; JDK 17)
 - Minimum Android: API 24 (Android 7.0)
 - Target Android: API 36 (Android 16)
 - Java: 17
@@ -32,7 +32,7 @@ Prime Snake Dashboard کے **Play** button اور More menu دونوں سے کھ
 Role-based navigation signed-in employee کی saved permissions کے مطابق business modules دکھاتی ہے۔ Official backend ہر online operation پر اپنی permission check بھی کرتا ہے؛ app-side menu filtering کو server security کا متبادل نہیں سمجھنا چاہیے۔
 
 
-## 3B. Official Web Game Zone inside Android · version 1.13.46
+## 3B. Official Web Game Zone inside Android · version 1.13.47
 
 - Game Zone now opens the exact production Official Game Zone page inside a dedicated Android WebView. It is not a second fork of the game interface.
 - The Android launch uses the signed-in WebView cookie session; the official page and authenticated same-origin APIs provide the same current graphics, games, multiplayer rooms, PT Player ID friends, friend requests, private groups, tournaments, analytics and cloud-saved progress as the Web App.
