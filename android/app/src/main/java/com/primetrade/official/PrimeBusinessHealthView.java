@@ -213,6 +213,20 @@ public final class PrimeBusinessHealthView extends LinearLayout {
                     count(team,"awaiting_review")+" awaiting approval · "+count(team,"overdue_tasks")+" overdue");
         }
 
+        JSONObject daily=sections.optJSONObject("daily");
+        if(daily!=null){
+            LinearLayout dailyRow=new LinearLayout(context);
+            dailyRow.setOrientation(HORIZONTAL);
+            LinearLayout.LayoutParams dailyLp=new LinearLayout.LayoutParams(-1,-2);
+            dailyLp.topMargin=dp(2);
+            addView(dailyRow,dailyLp);
+            String salesGoal=daily.optDouble("sales_target",0)>0?percent(daily,"sales_progress"):"Not set";
+            String collectionsGoal=daily.optDouble("collections_target",0)>0?percent(daily,"collections_progress"):"Not set";
+            String salesNote="Sales "+money(daily.optDouble("sales_actual",0))+" / "+money(daily.optDouble("sales_target",0));
+            String collectionsNote="Collections "+money(daily.optDouble("collections_actual",0))+" / "+money(daily.optDouble("collections_target",0));
+            addSection(dailyRow,"DAILY GOALS","Sales "+salesGoal,salesNote+" · "+collectionsNote);
+        }
+
         TextView alertTitle=text("PRIORITY ACTIONS",0xFFB9D7D8,8,true);
         alertTitle.setLetterSpacing(.08f);
         LinearLayout.LayoutParams alertLp=new LinearLayout.LayoutParams(-1,-2);
