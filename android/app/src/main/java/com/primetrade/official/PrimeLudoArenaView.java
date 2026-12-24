@@ -125,7 +125,8 @@ final class PrimeLudoArenaView extends LinearLayout {
         LinearLayout hero = new LinearLayout(context);
         hero.setOrientation(VERTICAL);
         hero.setPadding(dp(15), dp(15), dp(15), dp(15));
-        hero.setBackground(rounded(0xFF081E31, 18, 0xFF2C736F));
+        hero.setBackground(PrimeGameUi.arcadeSurfaceDrawable(context,0xFF103A57,0xFF061A30,0xFF4ED3C4,18,0xFFFFC857));
+        hero.setElevation(dp(4));
         TextView tag = text("PRIME TRADE GAME ZONE  /  MULTIPLAYER CLASSICS", 8, 0xFF91DFD0, true);
         tag.setLetterSpacing(.13f);
         hero.addView(tag);
@@ -389,7 +390,8 @@ final class PrimeLudoArenaView extends LinearLayout {
         roomHost.setVisibility(VISIBLE);
         root.setOrientation(VERTICAL);
         root.setPadding(dp(10),dp(10),dp(10),dp(12));
-        root.setBackground(rounded(0xFFF5F8FB,15,0xFFD9E4E8));
+        root.setBackground(PrimeGameUi.arcadeSurfaceDrawable(context,0xFFFAFCFF,0xFFE8F1F7,0xFFC3DCE8,15,0xFF21B8B4));
+        root.setElevation(dp(3));
 
         LinearLayout top = new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -791,7 +793,8 @@ final class PrimeLudoArenaView extends LinearLayout {
         LinearLayout view=new LinearLayout(context);
         view.setOrientation(VERTICAL);
         view.setPadding(dp(12),dp(11),dp(12),dp(12));
-        view.setBackground(rounded(0xFFFFFFFF,13,0xFFDCE6EC));
+        view.setBackground(PrimeGameUi.arcadeSurfaceDrawable(context,0xFFFFFFFF,0xFFF0F7FC,0xFFC8DDE8,13,0xFF27B9B4));
+        view.setElevation(dp(2));
         return view;
     }
 
@@ -969,14 +972,21 @@ final class PrimeLudoArenaView extends LinearLayout {
         private void drawBoard(Canvas canvas){
             RectF boardRect=new RectF(boardLeft,boardTop,boardLeft+boardSize,boardTop+boardSize);
             paint.setShader(new LinearGradient(boardLeft,boardTop,boardLeft+boardSize,boardTop+boardSize,
-                    new int[]{0xFF123B50,0xFF061D31,0xFF173D4C},null,Shader.TileMode.CLAMP));
+                    new int[]{0xFF1C5872,0xFF092A43,0xFF061A30,0xFF174A5C},
+                    new float[]{0f,.36f,.72f,1f},Shader.TileMode.CLAMP));
             paint.setStyle(Paint.Style.FILL);
             canvas.drawRoundRect(boardRect,cell*.45f,cell*.45f,paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(cell*.06f);
-            paint.setColor(0xFFE3CA8F);
+            paint.setColor(0xFFFFD98A);
             canvas.drawRoundRect(boardRect,cell*.45f,cell*.45f,paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f,cell*.018f));
+            paint.setColor(0x77FFFFFF);
+            RectF innerRim=new RectF(boardRect);
+            innerRim.inset(cell*.10f,cell*.10f);
+            canvas.drawRoundRect(innerRim,cell*.35f,cell*.35f,paint);
             paint.setStyle(Paint.Style.FILL);
 
             // Seat order matches the server's clockwise track offsets:
@@ -991,17 +1001,18 @@ final class PrimeLudoArenaView extends LinearLayout {
                 boolean safe=isSafe(i);
                 RectF tile=cellRect(p[0],p[1],.04f);
                 paint.setShader(new LinearGradient(tile.left,tile.top,tile.right,tile.bottom,
-                        new int[]{safe?0xFFFFE9AE:TRACK_COLORS[i%TRACK_COLORS.length],0xFFE5EDF1},null,Shader.TileMode.CLAMP));
+                        new int[]{safe?0xFFFFF0C5:0xFFFFFFFF,
+                                TRACK_COLORS[i%TRACK_COLORS.length],0xFFDCE8F0},null,Shader.TileMode.CLAMP));
                 paint.setColor(Color.WHITE);
                 canvas.drawRoundRect(tile,cell*.13f,cell*.13f,paint);
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(cell*.025f);
-                paint.setColor(0xFFC4D2D8);
+                paint.setColor(0xFFAFC3D0);
                 canvas.drawRoundRect(tile,cell*.13f,cell*.13f,paint);
                 paint.setStyle(Paint.Style.FILL);
                 if(safe){
-                    paint.setColor(0xFFB98D3F);
+                    paint.setColor(0xFFD49A35);
                     drawStar(canvas,centerX(p[1]),centerY(p[0]),cell*.17f);
                 }
             }
