@@ -915,10 +915,11 @@ public final class PrimeNativeChatView extends LinearLayout {
                     String value=items[which];
                     int split=value.indexOf("  ");
                     String insert=split>0?value.substring(0,split):value;
+                    if(which>=12&&split>0)insert=insert+" "+value.substring(split+2).trim();
                     Editable target=composer.getText();
                     int cursor=composer.getSelectionStart();
                     if(cursor<0||cursor>target.length())cursor=target.length();
-                    target.insert(cursor,insert+(split>0&&which>=12?" ":""));
+                    target.insert(cursor,insert);
                     composer.requestFocus();
                 }).show();
     }
