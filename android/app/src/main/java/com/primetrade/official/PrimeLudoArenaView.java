@@ -42,8 +42,8 @@ import java.util.Random;
  */
 final class PrimeLudoArenaView extends LinearLayout {
     private static final String API = "/api/game-zone-ludo";
-    private static final int[] COLORS = {0xFFE04C55, 0xFF24A77A, 0xFFF0BE48, 0xFF4B8FEA};
-    private static final int[] TRACK_COLORS = {0xFFFFFDF4,0xFFF8FAFC,0xFFFDF8EA,0xFFF6FAFB};
+    private static final int[] COLORS = {0xFFEF476F, 0xFF00B889, 0xFFFFC857, 0xFF438DFF};
+    private static final int[] TRACK_COLORS = {0xFFFFFFFF,0xFFF0F7FF,0xFFFFF5DF,0xFFEAFBF4};
     private static final int[][] TRACK = {
             {6,1},{6,2},{6,3},{6,4},{6,5},
             {5,6},{4,6},{3,6},{2,6},{1,6},
@@ -286,8 +286,8 @@ final class PrimeLudoArenaView extends LinearLayout {
             return;
         }
         refreshButton.setEnabled(false);
-        remote.request(API + "?action=rooms", "GET", null, (data,error) -> {
-            refreshButton.setEnabled(true);
+        requestRemote(API + "?action=rooms", "GET", null, (data,error) -> {
+            if (refreshButton != null) refreshButton.setEnabled(true);
             if (error != null || data == null) {
                 setStatus("Ludo tables could not load · " + shortText(error), true);
                 return;
@@ -319,7 +319,7 @@ final class PrimeLudoArenaView extends LinearLayout {
     private void loadRoom(String code) {
         if(remote==null){setStatus("Live room lookup needs internet. Offline Quick Play is available.",true);return;}
         offlineMatch=false;
-        remote.request(API + "?action=room&room_code=" + android.net.Uri.encode(code), "GET", null, (data,error) -> {
+        requestRemote(API + "?action=room&room_code=" + android.net.Uri.encode(code), "GET", null, (data,error) -> {
             if (error != null || data == null) {
                 setStatus("This private Ludo table could not load · " + shortText(error), true);
                 return;
@@ -343,7 +343,7 @@ final class PrimeLudoArenaView extends LinearLayout {
 
     private void loadCurrentRoom(boolean quiet) {
         if (offlineMatch||remote==null||matchId.isEmpty()) return;
-        remote.request(API + "?action=room&match_id=" + android.net.Uri.encode(matchId), "GET", null, (data,error) -> {
+        requestRemote(API + "?action=room&match_id=" + android.net.Uri.encode(matchId), "GET", null, (data,error) -> {
             if (error != null || data == null) {
                 if (!quiet) setStatus("Ludo table refresh failed · " + shortText(error), true);
                 return;
@@ -696,7 +696,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         if(requestBusy)return;
         requestBusy=true;
         setStatus("Checking this move with the Ludo server…",false);
-        remote.request(API,"POST",body,(data,error)->{
+        requestRemote(API,"POST",body,(data,error)->{
             requestBusy=false;
             if(error!=null||data==null){
                 setStatus("Ludo action could not be completed · "+shortText(error),true);
@@ -736,6 +736,39 @@ final class PrimeLudoArenaView extends LinearLayout {
         startButton.setVisibility(fullPrivateRoom?View.VISIBLE:View.GONE);
         startButton.setEnabled(fullPrivateRoom&&!requestBusy);
         rollButton.setText(myTurn?(pendingDie==null?"ROLL DICE":"SELECT PAWN"):(offlineMatch?"AI TURN":"WAIT"));
+    }
+
+    /**
+     * The Android HTTP transport normally marshals callbacks to the UI thread, but this
+     * view is also used with local/test transports. Enforce one UI-thread boundary here
+     * so a callback from any transport can never mutate the board from a worker thread.
+     */
+    private void requestRemote(String path,String method,JSONObject body,NativeWorkspaceView.RemoteCallback callback) {
+        if (remote == null || callback == null) {
+            postUi(() -> callbackIfPresent(callback, null, "Live Ludo rooms need an internet connection."));
+            return;
+        }
+        try {
+            remote.request(path,method,body,(data,error) -> postUi(() -> callbackIfPresent(callback,data,error)));
+        } catch (RuntimeException requestError) {
+            String message=requestError.getMessage()==null?"The Ludo service could not be reached.":requestError.getMessage();
+            postUi(() -> callbackIfPresent(callback,null,message));
+        }
+    }
+
+    private void callbackIfPresent(NativeWorkspaceView.RemoteCallback callback,JSONObject data,String error) {
+        try {
+            callback.complete(data,error);
+        } catch (RuntimeException uiError) {
+            android.util.Log.e("PRIME TRADE","Ludo response could not be rendered safely.",uiError);
+            setStatus("Ludo is still open. Refresh the room list and try again.",true);
+        }
+    }
+
+    private void postUi(Runnable action) {
+        if (action == null) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) action.run();
+        else handler.post(action);
     }
 
     private void setStatus(String value,boolean error){
@@ -806,7 +839,12 @@ final class PrimeLudoArenaView extends LinearLayout {
         private boolean rolling;
         private long startedAt;
 
-        DiceView(Context context){super(context);setLayerType(View.LAYER_TYPE_HARDWARE,null);setContentDescription("PRIME TRADE Ludo dice");}
+        DiceView(Context context){
+            super(context);
+            int tier=PrimeGamePerformanceProfile.tier(context);
+            setLayerType(tier>=PrimeGamePerformanceProfile.HIGH?View.LAYER_TYPE_HARDWARE:View.LAYER_TYPE_NONE,null);
+            setContentDescription("PRIME TRADE Ludo dice");
+        }
 
         void setValue(Integer next,boolean animate){
             value=next==null?0:Math.max(0,Math.min(6,next));
@@ -889,7 +927,13 @@ final class PrimeLudoArenaView extends LinearLayout {
         private float cell;
         private float boardLeft,boardTop,boardSize;
 
-        BoardView(Context context){super(context);setLayerType(View.LAYER_TYPE_HARDWARE,null);setMinimumHeight(dp(280));}
+        BoardView(Context context){
+            super(context);
+            int tier=PrimeGamePerformanceProfile.tier(context);
+            setLayerType(tier>=PrimeGamePerformanceProfile.HIGH?View.LAYER_TYPE_HARDWARE:View.LAYER_TYPE_NONE,null);
+            setMinimumHeight(dp(280));
+            setContentDescription("PRIME TRADE Ludo 15 by 15 board. Tap a highlighted pawn to move it.");
+        }
 
         void setOnPawnTap(PawnTapListener listener){this.pawnTapListener=listener;}
 
@@ -906,13 +950,15 @@ final class PrimeLudoArenaView extends LinearLayout {
             int width=MeasureSpec.getSize(widthMeasureSpec);
             if(width<=0)width=dp(320);
             int desired=Math.min(width,dp(510));
-            setMeasuredDimension(width,resolveSize(desired,heightMeasureSpec));
+            int targetHeight=Math.max(dp(280),desired);
+            setMeasuredDimension(width,resolveSize(targetHeight,heightMeasureSpec));
         }
 
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
-            if(state==null)return;
+            if(state==null||getWidth()<=dp(8)||getHeight()<=dp(8))return;
             boardSize=Math.min(getWidth(),getHeight())-dp(8);
+            if(boardSize<=0f)return;
             boardLeft=(getWidth()-boardSize)/2f;
             boardTop=(getHeight()-boardSize)/2f;
             cell=boardSize/15f;
@@ -1026,7 +1072,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         }
 
         private void drawPlayers(Canvas canvas){
-            for(int seat=0;seat<players.length();seat++){
+            for(int seat=0;seat<Math.min(4,players.length());seat++){
                 JSONObject p=players.optJSONObject(seat);if(p==null)continue;
                 JSONArray pawns=p.optJSONArray("pawns");if(pawns==null)continue;
                 int color=colorFor(p.optString("color",""));
@@ -1040,6 +1086,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         }
 
         private PointF tokenPoint(int seat,int pawn,int progress){
+            if(seat<0||seat>=4||pawn<0||pawn>=4)return new PointF(centerX(7),centerY(7));
             if(progress==-1){
                 int baseRow=seat==0||seat==3?0:9;
                 int baseCol=seat==0||seat==1?0:9;
@@ -1137,7 +1184,7 @@ final class PrimeLudoArenaView extends LinearLayout {
             float x=event.getX(),y=event.getY();
             double best=Double.MAX_VALUE;
             int selected=-1;
-            if(self>=0&&self<players.length()){
+            if(self>=0&&self<Math.min(4,players.length())){
                 for(int i=0;i<legal.length();i++){
                     int pawn=legal.optInt(i,-1);
                     if(pawn<0||pawn>3)continue;
