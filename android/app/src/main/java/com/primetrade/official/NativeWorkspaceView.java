@@ -1728,7 +1728,12 @@ public class NativeWorkspaceView extends LinearLayout {
         boolean ownerAssistant="owner_assistant".equalsIgnoreCase(role)&&allowed("dashboard");
         if(!owner&&!ownerAssistant)return;
 
-        SharedPreferences preferences=activity.getSharedPreferences("pt_daily_goal_cache",Context.MODE_PRIVATE);
+        String cacheIdentity=profile.optString("workspace_owner_id",
+                profile.optString("user_id",profile.optString("email",""))).trim();
+        String cacheScope=cacheIdentity.isEmpty()?"unavailable":
+                java.util.UUID.nameUUIDFromBytes(cacheIdentity.getBytes(StandardCharsets.UTF_8)).toString();
+        SharedPreferences preferences=activity.getSharedPreferences(
+                "pt_daily_goal_cache_"+cacheScope,Context.MODE_PRIVATE);
         JSONObject cached=new JSONObject();
         try{cached=new JSONObject(preferences.getString("snapshot","{}"));}catch(Exception ignored){}
         final PrimeDailyTargetsView[] cardRef=new PrimeDailyTargetsView[1];
