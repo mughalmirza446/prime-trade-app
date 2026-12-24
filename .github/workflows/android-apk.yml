@@ -311,7 +311,10 @@ jobs:
           test -s "$RELEASE_APK"
           APK_SHA256=$(sha256sum "$RELEASE_APK" | awk '{print $1}')
           TAG="v$VERSION_NAME"
-          NOTES=$(printf 'PRIME TRADE Official Android update %s.\n\nPT_PACKAGE=com.primetrade.official\nPT_VERSION_CODE=%s\nPT_MIN_SUPPORTED_VERSION_CODE=%s\nPT_VERSION_NAME=%s\nPT_RELEASE_NOTES=Premium Native Snooker table and polished ball materials; professional 2.5D Racing night circuit and sculpted GT car rendering; enhanced shared arcade wood, gloss and ambient visual pipeline across puzzle games; adaptive device graphics budgets retained. Existing game physics, rules, progression, multiplayer and saved scores are preserved.\nPT_APK_SHA256=%s' "$VERSION_NAME" "$VERSION_CODE" "$VERSION_CODE" "$VERSION_NAME" "$APK_SHA256")
+          RELEASE_NOTES_FILE="android/RELEASE_NOTES_${VERSION_NAME}.md"
+          test -s "$RELEASE_NOTES_FILE" || { echo "::error::Missing release notes: $RELEASE_NOTES_FILE"; exit 1; }
+          RELEASE_NOTES_TEXT=$(tr '\n' ' ' < "$RELEASE_NOTES_FILE" | sed 's/[[:space:]][[:space:]]*/ /g' | cut -c1-2000)
+          NOTES=$(printf 'PRIME TRADE Official Android update %s.\n\nPT_PACKAGE=com.primetrade.official\nPT_VERSION_CODE=%s\nPT_MIN_SUPPORTED_VERSION_CODE=%s\nPT_VERSION_NAME=%s\nPT_RELEASE_NOTES=%s\nPT_APK_SHA256=%s' "$VERSION_NAME" "$VERSION_CODE" "$VERSION_CODE" "$VERSION_NAME" "$RELEASE_NOTES_TEXT" "$APK_SHA256")
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::warning::Release $TAG already exists; increase versionCode/versionName before publishing another APK."
             exit 0
