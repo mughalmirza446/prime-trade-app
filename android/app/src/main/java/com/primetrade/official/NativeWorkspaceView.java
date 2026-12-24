@@ -1996,6 +1996,157 @@ public class NativeWorkspaceView extends LinearLayout {
                 }));
             }
 
+            @Override public void createFollowUp(JSONObject alert) {
+                if(remoteAction==null||!androidOnline()) {
+                    Toast.makeText(activity,"Connect to assign a follow-up task.",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                remoteAction.request("/api/operations-tasks","GET",null,(taskData,taskError)->activity.runOnUiThread(()->{
+                    if(taskError!=null&&!taskError.trim().isEmpty()||taskData==null||!taskData.optBoolean("ok",false)) {
+                        Toast.makeText(activity,taskError==null?"Operations Desk is unavailable.":taskError,Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if(!taskData.optBoolean("can_manage",false)) {
+                        Toast.makeText(activity,"Your account can review alerts but cannot assign tasks.",Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    JSONArray branchRows=taskData.optJSONArray("branches");
+                    JSONArray assigneeRows=taskData.optJSONArray("assignees");
+                    final java.util.ArrayList<JSONObject> branchOptions=new java.util.ArrayList<>();
+                    final java.util.ArrayList<JSONObject> allAssignees=new java.util.ArrayList<>();
+                    if(branchRows!=null)for(int i=0;i<branchRows.length();i++){
+                        JSONObject item=branchRows.optJSONObject(i);if(item!=null)branchOptions.add(item);
+                    }
+                    if(assigneeRows!=null)for(int i=0;i<assigneeRows.length();i++){
+                        JSONObject item=assigneeRows.optJSONObject(i);if(item!=null)allAssignees.add(item);
+                    }
+                    if(branchOptions.isEmpty()||allAssignees.isEmpty()) {
+                        Toast.makeText(activity,"No active branch or eligible employee is available.",Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    LinearLayout form=new LinearLayout(activity);
+                    form.setOrientation(LinearLayout.VERTICAL);
+                    form.setPadding(dp(18),dp(8),dp(18),dp(3));
+                    TextView intro=new TextView(activity);
+                    intro.setText("Convert this verified Business Health alert into an assigned Operations Desk task. The original business record will remain unchanged.");
+                    intro.setTextColor(0xFF587078);intro.setTextSize(12);
+                    form.addView(intro);
+
+                    EditText taskTitle=new EditText(activity);
+                    taskTitle.setSingleLine(true);
+                    taskTitle.setText("Follow-up: "+alert.optString("title","Business alert"));
+                    taskTitle.setHint("Task title");
+                    taskTitle.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(140)});
+                    form.addView(taskTitle);
+
+                    EditText description=new EditText(activity);
+                    description.setGravity(Gravity.TOP);
+                    description.setMinLines(3);
+                    description.setMaxLines(5);
+                    description.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                            |android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                            |android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                    description.setText(alert.optString("message","Review the source record.")+
+                            "\nRecommended action: "+alert.optString("next_step","Review the source record.")+
+                            "\nSource: Business Health · "+alert.optString("id","alert"));
+                    description.setHint("Action details");
+                    description.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1500)});
+                    form.addView(description);
+
+                    TextView branchLabel=new TextView(activity);
+                    branchLabel.setText("ASSIGNMENT BRANCH");branchLabel.setTextColor(0xFF355660);
+                    branchLabel.setTextSize(10);branchLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                    form.addView(branchLabel);
+                    Spinner branchSpinner=new Spinner(activity);
+                    java.util.ArrayList<String> branchLabels=new java.util.ArrayList<>();
+                    for(JSONObject branch:branchOptions)branchLabels.add(branch.optString("branch_name",branch.optString("branch_code","Branch")));
+                    branchSpinner.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,branchLabels));
+                    form.addView(branchSpinner);
+
+                    TextView assigneeLabel=new TextView(activity);
+                    assigneeLabel.setText("ASSIGN TO EMPLOYEE");assigneeLabel.setTextColor(0xFF355660);
+                    assigneeLabel.setTextSize(10);assigneeLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+                    form.addView(assigneeLabel);
+                    Spinner assigneeSpinner=new Spinner(activity);
+                    final java.util.ArrayList<JSONObject> visibleAssignees=new java.util.ArrayList<>();
+                    form.addView(assigneeSpinner);
+
+                    Runnable updateAssignees=()->{
+                        int selected=branchSpinner.getSelectedItemPosition();
+                        if(selected<0||selected>=branchOptions.size())return;
+                        long branchId=branchOptions.get(selected).optLong("id",-1);
+                        visibleAssignees.clear();
+                        for(JSONObject person:allAssignees)
+                            if(person.optLong("branch_id",-2)==branchId)visibleAssignees.add(person);
+                        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+                        for(JSONObject person:visibleAssignees)
+                            labels.add(person.optString("display_name",person.optString("staff_code",person.optString("user_id")))+
+                                    " · "+person.optString("role","employee"));
+                        assigneeSpinner.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));
+                    };
+                    int preferredBranch=profile.optInt("branch_id",0),preferredIndex=0;
+                    for(int i=0;i<branchOptions.size();i++)if(branchOptions.get(i).optInt("id",0)==preferredBranch)preferredIndex=i;
+                    branchSpinner.setSelection(preferredIndex);
+                    updateAssignees.run();
+                    branchSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+                        @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){updateAssignees.run();}
+                        @Override public void onNothingSelected(AdapterView<?> parent){}
+                    });
+
+                    AlertDialog dialog=new AlertDialog.Builder(activity)
+                            .setTitle("Create Business Follow-up")
+                            .setView(new ScrollView(activity){{addView(form);}})
+                            .setNegativeButton("Cancel",(d,w)->{})
+                            .setPositiveButton("Create & assign",null)
+                            .create();
+                    dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                        String title=taskTitle.getText().toString().trim();
+                        String details=description.getText().toString().trim();
+                        int branchIndex=branchSpinner.getSelectedItemPosition();
+                        int assigneeIndex=assigneeSpinner.getSelectedItemPosition();
+                        if(title.length()<2||details.isEmpty()||branchIndex<0||assigneeIndex<0||assigneeIndex>=visibleAssignees.size()){
+                            Toast.makeText(activity,"Enter task details and choose an employee in the selected branch.",Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        JSONObject body=new JSONObject();
+                        String alertCategory=alert.optString("category","general");
+                        String category="general";
+                        if("inventory".equals(alertCategory))category="warehouse";
+                        else if("purchasing".equals(alertCategory))category="purchasing";
+                        else if("collections".equals(alertCategory))category="sales";
+                        else if("controls".equals(alertCategory))category="finance";
+                        String severity=alert.optString("severity","medium");
+                        String priority="critical".equals(severity)?"urgent":"high".equals(severity)?"high":"normal";
+                        try{
+                            body.put("title",title);body.put("description",details);
+                            body.put("category",category);body.put("priority",priority);
+                            body.put("branch_id",branchOptions.get(branchIndex).optLong("id"));
+                            body.put("assigned_to_user_id",visibleAssignees.get(assigneeIndex).optString("user_id"));
+                            body.put("due_at",JSONObject.NULL);
+                        }catch(Exception ignoredBuild){}
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                        remoteAction.request("/api/operations-tasks","POST",body,(created,error)->activity.runOnUiThread(()->{
+                            if(error!=null&&!error.trim().isEmpty()||created==null||!created.optBoolean("ok",false)){
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                                Toast.makeText(activity,error==null?"Task could not be created.":error,Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            dialog.dismiss();
+                            if(cardRef[0]!=null)cardRef[0].setConnection("FOLLOW-UP TASK CREATED · REFRESHING ALERTS",false);
+                            Toast.makeText(activity,"Follow-up task assigned and recorded in the audit history.",Toast.LENGTH_LONG).show();
+                            remoteAction.request("/api/business-health","GET",null,(fresh,freshError)->activity.runOnUiThread(()->{
+                                if("dashboard".equals(section)&&freshError==null&&fresh!=null&&fresh.optBoolean("ok",false)){
+                                    try{preferences.edit().putString("snapshot",LocalDataCipher.encrypt(fresh.toString())).apply();}catch(Exception ignoredCache){}
+                                    if(cardRef[0]!=null){cardRef[0].setData(fresh);cardRef[0].setConnection("SYNCED · FOLLOW-UP TASK ASSIGNED",false);}
+                                }
+                            }));
+                        }));
+                    }));
+                    dialog.show();
+                }));
+            }
+
             @Override public void openSection(String target) {
                 if(target==null||target.trim().isEmpty())return;
                 switch(target){
