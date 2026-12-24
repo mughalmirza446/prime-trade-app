@@ -17,6 +17,7 @@ import android.graphics.drawable.Drawable;
 final class PrimeArcadeSurfaceDrawable extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF face = new RectF();
+    private final RectF upperSheen = new RectF();
     private final Path clip = new Path();
     private final float density;
     private final int start, end, stroke, accent;
@@ -60,7 +61,7 @@ final class PrimeArcadeSurfaceDrawable extends Drawable {
         canvas.drawRoundRect(face, radius, radius, paint);
         paint.setShader(null);
 
-        RectF upperSheen = new RectF(face.left + density * 2f, face.top + density * 2f,
+        upperSheen.set(face.left + density * 2f, face.top + density * 2f,
                 face.right - density * 2f, face.top + Math.max(density * 8f, face.height() * .30f));
         paint.setShader(new LinearGradient(upperSheen.left, upperSheen.top,
                 upperSheen.left, upperSheen.bottom,
