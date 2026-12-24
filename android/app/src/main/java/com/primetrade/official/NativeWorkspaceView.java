@@ -1491,6 +1491,7 @@ public class NativeWorkspaceView extends LinearLayout {
         addNativeDailyActionCard(products,invoices,businessDay);
         addNativeDailyTargetsCard();
         addNativeOperationsDeskCard();
+        addNativeBusinessHealthCard();
         addNativeBusinessIntelligenceCard();
 
         if(allowed("game")){
@@ -1946,6 +1947,96 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     /** Owner-approved, read-only AI review. The Official API re-checks every permission server-side. */
+
+    /** Shared, read-only operational alerts and percentages from the Official Business Health API. */
+    private void addNativeBusinessHealthCard() {
+        JSONObject profile=currentStaffProfile();
+        String role=profile.optString("role","").trim();
+        if(role.isEmpty()||PrimeAccessPolicy.isGameOnly(role))return;
+        boolean visible=isOwner()||"owner_assistant".equals(role)||allowed("products")||allowed("warehouse")
+                ||allowed("cash_memos")||allowed("payments")||allowed("reports")||allowed("expenses")
+                ||allowed("tasks");
+        if(!visible)return;
+
+        String cacheIdentity=profile.optString("workspace_owner_id","").trim()+"|"+
+                profile.optString("user_id",profile.optString("email","")).trim()+"|"+role+"|"+
+                profile.optString("branch_id","").trim();
+        String cacheScope=java.util.UUID.nameUUIDFromBytes(cacheIdentity.getBytes(StandardCharsets.UTF_8)).toString();
+        SharedPreferences preferences=activity.getSharedPreferences(
+                "pt_business_health_cache_"+cacheScope,Context.MODE_PRIVATE);
+        JSONObject cached=new JSONObject();
+        try {
+            String protectedSnapshot=preferences.getString("snapshot","");
+            if(!protectedSnapshot.isEmpty())cached=new JSONObject(LocalDataCipher.decrypt(protectedSnapshot));
+        }catch(Exception ignored){cached=new JSONObject();}
+
+        final PrimeBusinessHealthView[] cardRef=new PrimeBusinessHealthView[1];
+        PrimeBusinessHealthView card=new PrimeBusinessHealthView(activity,cached,new PrimeBusinessHealthView.Actions(){
+            @Override public void refresh() {
+                if(remoteAction==null||!androidOnline()){
+                    if(cardRef[0]!=null)cardRef[0].setConnection("OFFLINE · ENCRYPTED SAVED BUSINESS SNAPSHOT",true);
+                    return;
+                }
+                if(cardRef[0]!=null)cardRef[0].setConnection("VERIFYING LIVE BUSINESS RECORDS",false);
+                remoteAction.request("/api/business-health","GET",null,(data,error)->activity.runOnUiThread(()->{
+                    if(!"dashboard".equals(section))return;
+                    if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)){
+                        if(cardRef[0]!=null)cardRef[0].setConnection("LIVE CHECK FAILED · SAVED SNAPSHOT KEPT",true);
+                        return;
+                    }
+                    try {
+                        preferences.edit().putString("snapshot",LocalDataCipher.encrypt(data.toString())).apply();
+                    }catch(Exception encryptionError){
+                        if(cardRef[0]!=null)cardRef[0].setConnection("LIVE DATA LOADED · OFFLINE CACHE NOT SAVED",true);
+                    }
+                    if(cardRef[0]!=null){
+                        cardRef[0].setData(data);
+                        cardRef[0].setConnection("SYNCED · OFFICIAL BUSINESS RECORDS",false);
+                    }
+                }));
+            }
+
+            @Override public void openSection(String target) {
+                if(target==null||target.trim().isEmpty())return;
+                switch(target){
+                    case "warehouse": if(canOpenSection("warehouse"))render("warehouse"); break;
+                    case "invoices": if(canOpenSection("invoices"))render("invoices"); break;
+                    case "cash": if(canOpenSection("invoices"))render("invoices"); break;
+                    case "suppliers": if(canOpenSection("suppliers"))render("suppliers"); break;
+                    case "reports": if(canOpenSection("reports"))render("reports"); break;
+                    case "operations": if(canOpenSection("dashboard"))render("dashboard"); break;
+                    case "tasks": if(canOpenSection("dashboard"))render("dashboard"); break;
+                    case "expenses": if(canOpenSection("expenses"))render("expenses"); break;
+                    default: break;
+                }
+            }
+        });
+        cardRef[0]=card;
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+        cardLp.topMargin=dp(12);
+        cardLp.bottomMargin=dp(5);
+        body.addView(card,cardLp);
+        if(androidOnline()&&remoteAction!=null){
+            card.setConnection("SAVED SNAPSHOT · REFRESHING OFFICIAL DATA",false);
+            remoteAction.request("/api/business-health","GET",null,(data,error)->activity.runOnUiThread(()->{
+                if(!"dashboard".equals(section))return;
+                if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)){
+                    card.setConnection("LIVE CHECK UNAVAILABLE · SAVED SNAPSHOT KEPT",true);
+                    return;
+                }
+                try{
+                    preferences.edit().putString("snapshot",LocalDataCipher.encrypt(data.toString())).apply();
+                }catch(Exception encryptionError){
+                    card.setConnection("LIVE DATA LOADED · OFFLINE CACHE NOT SAVED",true);
+                }
+                card.setData(data);
+                card.setConnection("SYNCED · OFFICIAL BUSINESS RECORDS",false);
+            }));
+        }else{
+            card.setConnection("OFFLINE · ENCRYPTED SAVED BUSINESS SNAPSHOT",true);
+        }
+    }
+
     private void addNativeBusinessIntelligenceCard() {
         JSONObject profile=currentStaffProfile();
         String role=profile.optString("role","");
