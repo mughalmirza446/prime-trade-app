@@ -109,9 +109,40 @@ public final class PrimeMiniGamesSmokeTest {
                     assertTrue(sportsCodes[i] + " canvas should have a visible touch area",
                             sportsBoard.getLayoutParams().height > 0);
                 }
+
+                // Ludo regression path: construct the native arena, tap Offline Quick Play,
+                // draw the 15x15 board, then tap Roll Dice without leaving the Activity.
+                PrimeLudoArenaView ludo = new PrimeLudoArenaView(activity, localFakeRemote);
+                activity.setContentView(ludo);
+                android.widget.TextView offlineStart = findTextContaining(ludo, "PLAY OFFLINE");
+                assertNotNull("Ludo must expose its offline start control", offlineStart);
+                offlineStart.performClick();
+                View ludoBoard = findByDescription(ludo,
+                        "PRIME TRADE Ludo 15 by 15 board. Tap a highlighted pawn to move it.");
+                assertNotNull("Ludo must create its native board after starting a match", ludoBoard);
+                android.widget.TextView rollDice = findTextContaining(ludo, "ROLL DICE");
+                assertNotNull("Ludo must expose its on-screen dice control", rollDice);
+                rollDice.performClick();
+                assertNotNull("Ludo must keep its dice visible after a touch action",
+                        findByDescription(ludo, "PRIME TRADE Ludo dice"));
             });
             scenario.onActivity(activity -> activity.setContentView(new View(activity)));
         }
+    }
+
+    private static android.widget.TextView findTextContaining(View view, String fragment) {
+        if (view instanceof android.widget.TextView) {
+            android.widget.TextView textView = (android.widget.TextView) view;
+            if (textView.getText() != null && textView.getText().toString().contains(fragment)) return textView;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.widget.TextView found = findTextContaining(group.getChildAt(i), fragment);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static View findByDescription(View view, String description) {
