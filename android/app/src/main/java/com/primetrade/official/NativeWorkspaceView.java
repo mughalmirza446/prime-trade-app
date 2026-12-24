@@ -1854,7 +1854,7 @@ public class NativeWorkspaceView extends LinearLayout {
                     setStatus("LIVE DATA LOADED · OFFLINE CACHE NOT SAVED",true);
                 }
                 if(cardRef[0]!=null)cardRef[0].setData(snapshot);
-                setStatus(successLabel+" · "+snapshot.optInt("summary")==0?"SYNCED":"SYNCED",false);
+                setStatus(successLabel,false);
             }
 
             @Override public void refresh() {
