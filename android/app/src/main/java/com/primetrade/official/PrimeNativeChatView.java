@@ -817,6 +817,12 @@ public final class PrimeNativeChatView extends LinearLayout {
                 loadMessages(true,()->loadConversations());
             }));
         });
+        Button emoji=button("☺",false);
+        emoji.setContentDescription("Open emoji and quick sticker picker");
+        emoji.setTextColor(TEAL);
+        emoji.setBackground(avatarSurface(0xFFE3F0E9));
+        LinearLayout.LayoutParams emojiLp=lp(42,44);emojiLp.rightMargin=dp(4);compose.addView(emoji,emojiLp);
+        emoji.setOnClickListener(v->showEmojiStickerPicker());
         composer=new EditText(context);composer.setHint("Type your message…");composer.setTextSize(12);
         composer.setTextColor(NAVY);composer.setHintTextColor(MUTED);
         composer.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -894,6 +900,27 @@ public final class PrimeNativeChatView extends LinearLayout {
         String[] emojis={"👍","❤️","😂","🎉","🔥","😮","🙏","😢","👏","✅"};
         new AlertDialog.Builder(context).setTitle("Choose a reaction")
                 .setItems(emojis,(dialog,which)->reactToMessage(messageId,emojis[which])).show();
+    }
+
+    private void showEmojiStickerPicker(){
+        final String[] items={
+                "😀  Smile","😂  Laugh","😊  Happy","😍  Love","😎  Cool","🤔  Thinking",
+                "😢  Sad","😮  Surprised","🙏  Thank you","👍  Agree","❤️  Heart","🔥  Excellent",
+                "🎉  Congratulations!","👏  Great work!","✅  Done","🤝  Deal","🚀  Let's go!",
+                "💪  Keep going!","🤗  Stay positive!","🫡  Respect","☕  Tea break","🌙  Good night"
+        };
+        new AlertDialog.Builder(context).setTitle("EMOJI & QUICK STICKERS")
+                .setItems(items,(dialog,which)->{
+                    if(composer==null||which<0||which>=items.length)return;
+                    String value=items[which];
+                    int split=value.indexOf("  ");
+                    String insert=split>0?value.substring(0,split):value;
+                    Editable target=composer.getText();
+                    int cursor=composer.getSelectionStart();
+                    if(cursor<0||cursor>target.length())cursor=target.length();
+                    target.insert(cursor,insert+(split>0&&which>=12?" ":""));
+                    composer.requestFocus();
+                }).show();
     }
 
     private void editMessage(JSONObject message){
