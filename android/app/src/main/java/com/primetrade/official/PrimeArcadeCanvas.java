@@ -81,10 +81,12 @@ final class PrimeArcadeCanvas {
         
         glow(canvas, paint, width * .17f, height * .18f,
                 Math.max(width, height) * .56f, accent,
-                currentTier == PrimeGamePerformanceProfile.LOW ? 24 : 34);
+                currentTier == PrimeGamePerformanceProfile.LOW ? 26
+                        : currentTier == PrimeGamePerformanceProfile.BALANCED ? 36 : 46);
         if (currentTier != PrimeGamePerformanceProfile.LOW) {
             glow(canvas, paint, width * .86f, height * .78f,
-                    Math.max(width, height) * .48f, secondAccent, 28);
+                    Math.max(width, height) * .48f, secondAccent,
+                    currentTier == PrimeGamePerformanceProfile.BALANCED ? 28 : 36);
         }
         
 
