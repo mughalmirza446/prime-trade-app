@@ -101,6 +101,19 @@ public final class PrimeNativeChatView extends LinearLayout {
         scroll.setScrollbarFadingEnabled(false);
         scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
         scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        // Messenger lives inside the workspace's outer ScrollView. Keep swipe gestures
+        // with the inner conversation/message list so the outer page cannot steal them.
+        scroll.setOnTouchListener((view,event)->{
+            int action=event.getActionMasked();
+            if(action==android.view.MotionEvent.ACTION_DOWN
+                    ||action==android.view.MotionEvent.ACTION_MOVE){
+                if(scroll.getParent()!=null)scroll.getParent().requestDisallowInterceptTouchEvent(true);
+            }else if(action==android.view.MotionEvent.ACTION_UP
+                    ||action==android.view.MotionEvent.ACTION_CANCEL){
+                if(scroll.getParent()!=null)scroll.getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false;
+        });
         if(android.os.Build.VERSION.SDK_INT>=29){
             GradientDrawable thumb=new GradientDrawable();
             thumb.setColor(TEAL);
@@ -705,11 +718,17 @@ public final class PrimeNativeChatView extends LinearLayout {
             String attachmentType=m.optString("attachment_type","");
             bubble.setTag("pt-chat-message-"+m.optLong("id",0L));
             if("group".equals(currentType)&&!mine)bubble.addView(label(m.optString("sender_name","Employee"),9,TEAL,true));
-            if(m.optLong("reply_to",0)>0){
+            boolean deleted=!m.isNull("deleted_at")&&!TextUtils.isEmpty(m.optString("deleted_at",""));
+            if(!deleted&&m.optLong("reply_to",0)>0){
                 TextView quoted=label("↪ "+m.optString("reply_preview","Replied message"),9,TEAL,true);
                 quoted.setMaxLines(2);quoted.setPadding(dp(2),dp(1),dp(2),dp(3));bubble.addView(quoted);
             }
-            if("file".equals(attachmentType)){
+            if(deleted){
+                TextView deletedText=label("This message was deleted",11,MUTED,false);
+                deletedText.setPadding(dp(2),dp(5),dp(2),dp(5));
+                deletedText.setContentDescription("Message content and attachments deleted for everyone");
+                bubble.addView(deletedText,lp(-1,-2));
+            }else if("file".equals(attachmentType)){
                 Button file=button("📎 "+m.optString("file_name","Attachment")+" · Preview",false);
                 file.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
                 bubble.addView(file,lp(-1,44));
@@ -731,7 +750,7 @@ public final class PrimeNativeChatView extends LinearLayout {
             TextView stamp=label(time(m.optString("created_at",""))+(mine?" · You":"")+
                     (m.optString("edited_at","").isEmpty()?"":" · edited"),8,0xFF7D9189,false);
             stamp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);bubble.addView(stamp);
-            JSONObject reactions=m.optJSONObject("reactions");
+            JSONObject reactions=deleted?null:m.optJSONObject("reactions");
             if(reactions!=null&&reactions.length()>0){
                 LinearLayout reactionRow=row();
                 java.util.Iterator<String> keys=reactions.keys();
@@ -897,13 +916,17 @@ public final class PrimeNativeChatView extends LinearLayout {
 
     private void confirmDeleteMessage(long messageId){
         new AlertDialog.Builder(context).setTitle("Delete this message?")
-                .setMessage("The message will be replaced with a deleted-message notice for this conversation.")
+                .setMessage("The message text and its attached voice/file will be removed for everyone. Only a deletion notice will remain in the chat.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,which)->{
                     JSONObject body=payload("delete_message");
                     try{body.put("conversation_id",currentConversationId);body.put("message_id",messageId);}
                     catch(Exception ignored){}
                     call("/api/chat","POST",body,(data,error)->{
-                        if(error!=null)say(error);else{say("Message deleted.");loadMessages(false,()->{});}
+                        if(error!=null)say(error);else{
+                            PrimeNativeChatMedia.stopAudioPlayback();
+                            say("Message and attachment deleted for everyone.");
+                            loadMessages(false,()->loadConversations());
+                        }
                     });
                 }).show();
     }
