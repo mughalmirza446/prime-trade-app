@@ -955,6 +955,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         private float boardLeft,boardTop,boardSize;
         private final boolean animateLegalHints;
         private final long legalHintFrameMs;
+        private boolean renderFailed;
 
         BoardView(Context context){
             super(context);
@@ -987,14 +988,44 @@ final class PrimeLudoArenaView extends LinearLayout {
 
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
+            if(renderFailed){
+                drawLowMemoryFallback(canvas);
+                return;
+            }
             if(state==null||getWidth()<=dp(8)||getHeight()<=dp(8))return;
-            boardSize=Math.min(getWidth(),getHeight())-dp(8);
-            if(boardSize<=0f)return;
-            boardLeft=(getWidth()-boardSize)/2f;
-            boardTop=(getHeight()-boardSize)/2f;
-            cell=boardSize/15f;
-            drawBoard(canvas);
-            drawPlayers(canvas);
+            try{
+                boardSize=Math.min(getWidth(),getHeight())-dp(8);
+                if(boardSize<=0f)return;
+                boardLeft=(getWidth()-boardSize)/2f;
+                boardTop=(getHeight()-boardSize)/2f;
+                cell=boardSize/15f;
+                drawBoard(canvas);
+                drawPlayers(canvas);
+            }catch(OutOfMemoryError|RuntimeException renderError){
+                renderFailed=true;
+                paint.reset();
+                android.util.Log.e("PRIME TRADE","Ludo board frame switched to the safe fallback renderer.",renderError);
+                drawLowMemoryFallback(canvas);
+                setContentDescription("Ludo board temporarily unavailable because this device is low on graphics memory.");
+                setStatus("Ludo graphics paused safely. PRIME TRADE is still open; close other apps before retrying.",true);
+            }
+        }
+
+        private void drawLowMemoryFallback(Canvas canvas){
+            paint.reset();
+            paint.setAntiAlias(true);
+            paint.setColor(0xFF0A263D);
+            canvas.drawColor(0xFF0A263D);
+            paint.setColor(0xFFFFD98A);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+            paint.setTextSize(dp(15));
+            canvas.drawText("LUDO SAFE MODE",getWidth()*.5f,getHeight()*.46f,paint);
+            paint.setColor(0xFFD8E7EF);
+            paint.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+            paint.setTextSize(dp(10));
+            canvas.drawText("Close other apps, then reopen Ludo.",getWidth()*.5f,getHeight()*.54f,paint);
+            paint.setTextAlign(Paint.Align.LEFT);
         }
 
         private void drawBoard(Canvas canvas){
