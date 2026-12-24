@@ -1489,6 +1489,7 @@ public class NativeWorkspaceView extends LinearLayout {
         }
 
         addNativeDailyActionCard(products,invoices,businessDay);
+        addNativeDailyTargetsCard();
         addNativeBusinessIntelligenceCard();
 
         if(allowed("game")){
@@ -1716,6 +1717,91 @@ public class NativeWorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams openLp=new LinearLayout.LayoutParams(-1,dp(42));
             openLp.bottomMargin=dp(10);
             body.addView(openSync,openLp);
+        }
+    }
+
+    /** Shared Official daily targets with a secure local snapshot for offline visibility. */
+    private void addNativeDailyTargetsCard() {
+        JSONObject profile=currentStaffProfile();
+        String role=profile.optString("role","").trim();
+        boolean owner="owner".equalsIgnoreCase(role);
+        boolean ownerAssistant="owner_assistant".equalsIgnoreCase(role)&&allowed("dashboard");
+        if(!owner&&!ownerAssistant)return;
+
+        SharedPreferences preferences=activity.getSharedPreferences("pt_daily_goal_cache",Context.MODE_PRIVATE);
+        JSONObject cached=new JSONObject();
+        try{cached=new JSONObject(preferences.getString("snapshot","{}"));}catch(Exception ignored){}
+        final PrimeDailyTargetsView[] cardRef=new PrimeDailyTargetsView[1];
+
+        PrimeDailyTargetsView card=new PrimeDailyTargetsView(activity,owner&&androidOnline(),cached,
+                new PrimeDailyTargetsView.Actions(){
+            private void setStatus(String value,boolean warning){
+                if(cardRef[0]!=null)cardRef[0].setConnectionState(value,warning);
+            }
+
+            @Override public void refresh(){
+                if(remoteAction==null||!androidOnline()){
+                    setStatus("OFFLINE · SAVED SNAPSHOT",true);
+                    return;
+                }
+                setStatus("SYNCING OFFICIAL GOALS",false);
+                remoteAction.request("/api/daily-targets","GET",null,(data,error)->activity.runOnUiThread(()->{
+                    if(!"dashboard".equals(section))return;
+                    if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)){
+                        setStatus("SYNC FAILED · SAVED SNAPSHOT",true);
+                        return;
+                    }
+                    preferences.edit().putString("snapshot",data.toString()).apply();
+                    cardRef[0].setData(data);
+                    setStatus("SYNCED · "+data.optString("date",today())+" · PKT",false);
+                }));
+            }
+
+            @Override public void save(JSONObject targets){
+                if(!owner){setStatus("OWNER APPROVAL REQUIRED",true);return;}
+                if(remoteAction==null||!androidOnline()){
+                    setStatus("CONNECT TO SAVE OWNER GOALS",true);
+                    return;
+                }
+                setStatus("SAVING OWNER GOALS",false);
+                remoteAction.request("/api/daily-targets","POST",targets,(data,error)->activity.runOnUiThread(()->{
+                    if(!"dashboard".equals(section))return;
+                    if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)){
+                        String message=error==null||error.trim().isEmpty()
+                                ?(data==null?"Daily goals could not be saved.":data.optString("error","Daily goals could not be saved."))
+                                :error;
+                        setStatus(message,true);
+                        Toast.makeText(activity,message,Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    preferences.edit().putString("snapshot",data.toString()).apply();
+                    cardRef[0].setData(data);
+                    setStatus("GOALS SAVED · "+data.optString("date",today())+" · PKT",false);
+                    Toast.makeText(activity,"Daily business goals saved. Transactions were not changed.",Toast.LENGTH_LONG).show();
+                }));
+            }
+        });
+        cardRef[0]=card;
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+        cardLp.topMargin=dp(12);
+        cardLp.bottomMargin=dp(5);
+        body.addView(card,cardLp);
+
+        if(!cached.optBoolean("ok",false))card.setConnectionState(
+                androidOnline()?"LOADING SIGNED GOALS":"OFFLINE · NO SAVED GOAL SNAPSHOT",true);
+        else card.setConnectionState(androidOnline()?"SAVED SNAPSHOT · REFRESHING":"OFFLINE · SAVED SNAPSHOT",!androidOnline());
+
+        if(androidOnline()&&remoteAction!=null){
+            remoteAction.request("/api/daily-targets","GET",null,(data,error)->activity.runOnUiThread(()->{
+                if(!"dashboard".equals(section))return;
+                if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)){
+                    card.setConnectionState("SYNC FAILED · SAVED SNAPSHOT",true);
+                    return;
+                }
+                preferences.edit().putString("snapshot",data.toString()).apply();
+                card.setData(data);
+                card.setConnectionState("SYNCED · "+data.optString("date",today())+" · PKT",false);
+            }));
         }
     }
 
