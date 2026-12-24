@@ -335,11 +335,31 @@ final class PrimeLudoArenaView extends LinearLayout {
         offlineAiPending=false;
         currentRoom = room;
         matchId = room.optString("match_id", "");
-        updateRoomModel();
-        renderCurrentRoom();
-        setStatus(offlineMatch?"OFFLINE MATCH · Playing locally on this phone.":"PRIVATE LUDO ROOM · " + room.optString("room_code",""), false);
-        handler.removeCallbacks(poll);
-        if (schedulePoll&&!offlineMatch) handler.postDelayed(poll, 3500L);
+        try {
+            updateRoomModel();
+            renderCurrentRoom();
+            setStatus(offlineMatch?"OFFLINE MATCH · Playing locally on this phone.":"PRIVATE LUDO ROOM · " + room.optString("room_code",""), false);
+            handler.removeCallbacks(poll);
+            if (schedulePoll&&!offlineMatch) handler.postDelayed(poll, 3500L);
+        } catch (OutOfMemoryError allocationError) {
+            android.util.Log.e("PRIME TRADE","Ludo board could not allocate its graphics surface.",allocationError);
+            handler.removeCallbacks(poll);
+            offlineMatch=false;
+            offlineAiPending=false;
+            currentRoom=null;
+            matchId="";
+            pendingDie=null;
+            root=null;
+            System.gc();
+            try {
+                roomHost.removeAllViews();
+                roomHost.setVisibility(GONE);
+            } catch (RuntimeException cleanupError) {
+                android.util.Log.w("PRIME TRADE","Ludo low-memory cleanup was incomplete.",cleanupError);
+            }
+            setStatus("Ludo entered low-memory safe mode. The PRIME TRADE workspace remains open; close other apps and retry.",true);
+            Toast.makeText(context,"Ludo graphics need more free memory. PRIME TRADE is still open.",Toast.LENGTH_LONG).show();
+        }
     }
 
     private void loadCurrentRoom(boolean quiet) {
@@ -524,6 +544,7 @@ final class PrimeLudoArenaView extends LinearLayout {
         roomHost.removeAllViews();roomHost.setVisibility(GONE);
         root=null;currentRoom=null;matchId="";
         openRoom(room,false);
+        if(currentRoom==null)return;
         setStatus("OFFLINE MATCH READY · No internet required. Moves are processed on this phone.",false);
         Toast.makeText(context,"Offline Ludo started · You play Red against PRIME TRADE AI.",Toast.LENGTH_LONG).show();
     }
