@@ -241,7 +241,7 @@ public final class PrimeBusinessHealthView extends LinearLayout {
             empty.setPadding(dp(3),dp(7),dp(3),dp(4));
             addView(empty);
         }else{
-            int count=Math.min(alerts.length(),4);
+            int count=Math.min(alerts.length(),8);
             for(int i=0;i<count;i++){
                 JSONObject alert=alerts.optJSONObject(i);
                 if(alert==null)continue;
