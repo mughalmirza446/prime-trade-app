@@ -1729,8 +1729,9 @@ public class NativeWorkspaceView extends LinearLayout {
         boolean ownerAssistant="owner_assistant".equalsIgnoreCase(role)&&allowed("dashboard");
         if(!owner&&!ownerAssistant)return;
 
-        String cacheIdentity=profile.optString("workspace_owner_id",
-                profile.optString("user_id",profile.optString("email",""))).trim();
+        String cacheIdentity=profile.optString("workspace_owner_id","").trim()+"|"+
+                profile.optString("user_id",profile.optString("email","")).trim()+"|"+role+"|"+
+                profile.optString("branch_id","").trim();
         String cacheScope=cacheIdentity.isEmpty()?"unavailable":
                 java.util.UUID.nameUUIDFromBytes(cacheIdentity.getBytes(StandardCharsets.UTF_8)).toString();
         SharedPreferences preferences=activity.getSharedPreferences(
