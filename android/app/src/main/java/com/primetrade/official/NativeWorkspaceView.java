@@ -22,6 +22,8 @@ import android.graphics.pdf.PdfRenderer;
 import android.os.ParcelFileDescriptor;
 import android.os.CancellationSignal;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintDocumentInfo;
@@ -129,6 +131,16 @@ public class NativeWorkspaceView extends LinearLayout {
     private final LinearLayout body;
     private final LinearLayout appBar;
     private final LinearLayout bottomNav;
+    private final Handler messengerBadgeHandler=new Handler(Looper.getMainLooper());
+    private TextView messengerUnreadBadge;
+    private boolean messengerBadgeLoading=false;
+    private final Runnable messengerBadgePoll=new Runnable(){
+        @Override public void run(){
+            if(!isAttachedToWindow())return;
+            refreshMessengerUnreadBadge();
+            messengerBadgeHandler.postDelayed(this,30_000L);
+        }
+    };
     private String section="dashboard";
     private String reportFrom="";
     private String reportTo="";
@@ -1072,12 +1084,34 @@ public class NativeWorkspaceView extends LinearLayout {
         return arena != null && arena.hasProtectedMatch();
     }
 
+    private void refreshMessengerUnreadBadge(){
+        if(remoteAction==null||messengerBadgeLoading||!androidOnline()||messengerUnreadBadge==null)return;
+        messengerBadgeLoading=true;
+        remoteAction.request("/api/chat?action=conversations","GET",null,(data,error)->{
+            messengerBadgeLoading=false;
+            if(error!=null||data==null||messengerUnreadBadge==null)return;
+            JSONArray rows=data.optJSONArray("conversations");
+            int unread=0;
+            if(rows!=null)for(int i=0;i<rows.length();i++){
+                JSONObject conversation=rows.optJSONObject(i);
+                if(conversation!=null)unread+=Math.max(0,conversation.optInt("unread_count",0));
+            }
+            messengerUnreadBadge.setText(unread>99?"99+":String.valueOf(unread));
+            messengerUnreadBadge.setVisibility(unread>0?View.VISIBLE:View.GONE);
+            messengerUnreadBadge.setContentDescription(unread+" unread PRIME TRADE messages");
+        });
+    }
+
     public void onHostPause() {
+        messengerBadgeHandler.removeCallbacks(messengerBadgePoll);
         PrimeFriendlyArenaView arena = onlineArenaView();
         if (arena != null) arena.onHostPause();
     }
 
     public void onHostResume() {
+        messengerBadgeHandler.removeCallbacks(messengerBadgePoll);
+        refreshMessengerUnreadBadge();
+        messengerBadgeHandler.postDelayed(messengerBadgePoll,30_000L);
         PrimeFriendlyArenaView arena = onlineArenaView();
         if (arena != null) arena.onHostResume();
     }
@@ -4245,7 +4279,27 @@ public class NativeWorkspaceView extends LinearLayout {
         TextView title=new TextView(activity);
         title.setText(label);title.setTextSize(8.5f);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setGravity(Gravity.CENTER);
-        item.addView(icon,new LinearLayout.LayoutParams(dp(25),dp(25)));
+        FrameLayout iconFrame=new FrameLayout(activity);
+        iconFrame.addView(icon,new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.CENTER));
+        if("chat".equals(page)){
+            TextView badge=new TextView(activity);
+            badge.setTextColor(Color.WHITE);
+            badge.setTextSize(8);
+            badge.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            badge.setGravity(Gravity.CENTER);
+            badge.setMinWidth(dp(17));
+            badge.setMinHeight(dp(17));
+            badge.setPadding(dp(3),0,dp(3),0);
+            badge.setBackground(round(0xFFE34F63,dp(10)));
+            badge.setElevation(dp(4));
+            badge.setVisibility(View.GONE);
+            FrameLayout.LayoutParams badgeLp=new FrameLayout.LayoutParams(-2,dp(17),Gravity.TOP|Gravity.RIGHT);
+            badgeLp.topMargin=-dp(2);
+            badgeLp.rightMargin=-dp(3);
+            iconFrame.addView(badge,badgeLp);
+            messengerUnreadBadge=badge;
+        }
+        item.addView(iconFrame,new LinearLayout.LayoutParams(dp(25),dp(25)));
         item.addView(title,new LinearLayout.LayoutParams(-1,dp(17)));
         item.setOnClickListener(v->render(page));
         item.setHapticFeedbackEnabled(hapticsEnabled());
@@ -4269,8 +4323,16 @@ public class NativeWorkspaceView extends LinearLayout {
                 LinearLayout item=(LinearLayout)child;
                 for(int j=0;j<item.getChildCount();j++){
                     View part=item.getChildAt(j);
-                    if(part instanceof TextView)((TextView)part).setTextColor(color);
+                    if(part instanceof TextView&&part!=messengerUnreadBadge)((TextView)part).setTextColor(color);
                     if(part instanceof SmartIconView)((SmartIconView)part).setTint(color);
+                    if(part instanceof FrameLayout){
+                        FrameLayout iconFrame=(FrameLayout)part;
+                        for(int k=0;k<iconFrame.getChildCount();k++){
+                            View nested=iconFrame.getChildAt(k);
+                            if(nested instanceof SmartIconView)((SmartIconView)nested).setTint(color);
+                            else if(nested instanceof TextView&&nested!=messengerUnreadBadge)((TextView)nested).setTextColor(color);
+                        }
+                    }
                 }
             }
         }
