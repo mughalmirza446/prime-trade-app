@@ -4238,10 +4238,24 @@ public class NativeWorkspaceView extends LinearLayout {
     private void renderLudoArena() {
         heading("LUDO PRO · NATIVE OFFLINE + LIVE ARENA",
                 "Play offline against PRIME TRADE AI, or create and join server-verified 2, 3 or 4-player private rooms. Invite friends by code and start once every seat is filled.");
-        PrimeLudoArenaView ludo=new PrimeLudoArenaView(activity,remoteAction);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.topMargin=dp(5);
-        body.addView(ludo,lp);
+        try {
+            PrimeLudoArenaView ludo=new PrimeLudoArenaView(activity,remoteAction);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            lp.topMargin=dp(5);
+            body.addView(ludo,lp);
+        } catch (OutOfMemoryError allocationError) {
+            // Do not let a renderer allocation failure terminate the whole business workspace.
+            android.util.Log.e("PRIME TRADE","Ludo renderer ran out of memory while opening.",allocationError);
+            body.removeAllViews();
+            heading("LUDO · LOW-MEMORY SAFE MODE",
+                    "The app kept your workspace open. Close other screens and retry the lightweight arena.");
+            System.gc();
+            empty("Ludo could not reserve enough graphics memory on this device. Your saved PRIME TRADE records remain untouched.");
+            Button retry=actionButton("RETRY LUDO ARENA");
+            retry.setOnClickListener(v->render("game_ludo"));
+            body.addView(retry);
+            return;
+        }
         Button back=actionButton("←  BACK TO ONLINE ARENA");
         LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,dp(45));
         backLp.topMargin=dp(8);
