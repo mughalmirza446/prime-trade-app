@@ -27,8 +27,8 @@ android {
         // Updates open the verified official release page; Android retains final install confirmation.
         // Native Online Arena board layout heights are converted to px after dp-based sizing.
         // Microphone permission is used only for foreground Messenger voice notes.
-        versionCode = 172
-        versionName = "1.13.68"
+        versionCode = 173
+        versionName = "1.13.69"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
