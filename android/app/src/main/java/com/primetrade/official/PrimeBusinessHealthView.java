@@ -21,6 +21,7 @@ public final class PrimeBusinessHealthView extends LinearLayout {
     public interface Actions {
         void refresh();
         void openSection(String section);
+        void createFollowUp(JSONObject alert);
     }
 
     private final Context context;
@@ -261,7 +262,22 @@ public final class PrimeBusinessHealthView extends LinearLayout {
                 Button open=button("OPEN",false);
                 String page=alert.optString("section","");
                 open.setOnClickListener(v->{if(actions!=null&&!page.isEmpty())actions.openSection(page);});
-                item.addView(open,new LinearLayout.LayoutParams(dp(60),dp(32)));
+                LinearLayout actionButtons=new LinearLayout(context);
+                actionButtons.setOrientation(VERTICAL);
+                actionButtons.setGravity(Gravity.CENTER_HORIZONTAL);
+                actionButtons.addView(open,new LinearLayout.LayoutParams(dp(66),dp(32)));
+                JSONObject permissions=snapshot.optJSONObject("permissions");
+                if(permissions!=null&&permissions.optBoolean("can_create_followup_task",false)){
+                    Button create=button("TASK +",true);
+                    create.setContentDescription("Create a follow-up task from "+alert.optString("title","business alert"));
+                    create.setOnClickListener(v->{if(actions!=null)actions.createFollowUp(alert);});
+                    LinearLayout.LayoutParams createLp=new LinearLayout.LayoutParams(dp(66),dp(32));
+                    createLp.topMargin=dp(5);
+                    actionButtons.addView(create,createLp);
+                }
+                LinearLayout.LayoutParams actionsLp=new LinearLayout.LayoutParams(dp(72),-2);
+                actionsLp.leftMargin=dp(5);
+                item.addView(actionButtons,actionsLp);
                 LinearLayout.LayoutParams itemLp=new LinearLayout.LayoutParams(-1,-2);
                 itemLp.topMargin=dp(6);
                 addView(item,itemLp);
