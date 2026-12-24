@@ -1,6 +1,6 @@
 # PRIME TRADE — International Feature Roadmap
 
-This is the coordinated roadmap for the Official Web App, Owner Control and Android APK. A feature is marked **Existing** only when already present in the product; **Added in 1.13.63** is implemented in source but still subject to build and live acceptance checks; **Planned** is not yet implemented.
+This is the coordinated roadmap for the Official Web App, Owner Control and Android APK. A feature is marked **Existing** only when already present in the product; **Added in 1.13.63 / 1.13.65** means implemented in the relevant source or web deployment, with APK features still gated by their signed build and acceptance checks; **Planned** is not yet implemented.
 
 ## Existing platform foundation
 - Business dashboard, invoices/cash memos, payments, expenses and customer/supplier records.
@@ -21,6 +21,14 @@ This is the coordinated roadmap for the Official Web App, Owner Control and Andr
 - One Official API feeds Web and Android. Owner Control receives a signed, read-only snapshot.
 - Android keeps a locally encrypted snapshot, isolated by employee and branch.
 - Task records remain separate from invoices, customer balances, payments and stock ledgers.
+
+### Smart Business Health & Action Center — Official Web v359 / Owner Control v209 / Android 1.13.65 source
+- Read-only, role- and branch-scoped inventory, receivables, supplier-payables, document-proof and team-workflow indicators.
+- Real percentages retain their denominator; low-stock, overdue invoice, overdue supplier bill and missing non-cash-proof indicators are not presented as arbitrary risk scores.
+- Prioritised alerts include source section and a safe next step. No bill, payment, price, stock, reminder or customer record is changed.
+- Official Web and Android use the same `/api/business-health` response. Android uses an employee/branch-isolated Android Keystore-encrypted offline snapshot.
+- Owner Control receives a signed health summary and displays a private read-only radar; session lock clears the panel.
+- Trash-aware active-record filters are applied to the Business Health denominators.
 
 ## Priority roadmap — next releases
 
