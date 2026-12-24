@@ -220,10 +220,12 @@ public final class PrimeBusinessHealthView extends LinearLayout {
             LinearLayout.LayoutParams dailyLp=new LinearLayout.LayoutParams(-1,-2);
             dailyLp.topMargin=dp(2);
             addView(dailyRow,dailyLp);
-            String salesGoal=daily.optDouble("sales_target",0)>0?percent(daily,"sales_progress"):"Not set";
-            String collectionsGoal=daily.optDouble("collections_target",0)>0?percent(daily,"collections_progress"):"Not set";
-            String salesNote="Sales "+money(daily.optDouble("sales_actual",0))+" / "+money(daily.optDouble("sales_target",0));
-            String collectionsNote="Collections "+money(daily.optDouble("collections_actual",0))+" / "+money(daily.optDouble("collections_target",0));
+            boolean salesAvailable=daily.optBoolean("sales_available",false);
+            boolean collectionsAvailable=daily.optBoolean("collections_available",false);
+            String salesGoal=!salesAvailable?"Not in scope":daily.optDouble("sales_target",0)>0?percent(daily,"sales_progress"):"Not set";
+            String collectionsGoal=!collectionsAvailable?"Not in scope":daily.optDouble("collections_target",0)>0?percent(daily,"collections_progress"):"Not set";
+            String salesNote=salesAvailable?"Sales "+money(daily.optDouble("sales_actual",0))+" / "+money(daily.optDouble("sales_target",0)):"Sales metrics are not permitted for this account";
+            String collectionsNote=collectionsAvailable?"Collections "+money(daily.optDouble("collections_actual",0))+" / "+money(daily.optDouble("collections_target",0)):"Collection metrics are not permitted for this account";
             addSection(dailyRow,"DAILY GOALS","Sales "+salesGoal,salesNote+" · "+collectionsNote);
         }
 
