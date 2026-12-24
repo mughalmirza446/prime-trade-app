@@ -4290,7 +4290,7 @@ public class NativeWorkspaceView extends LinearLayout {
             badge.setMinWidth(dp(17));
             badge.setMinHeight(dp(17));
             badge.setPadding(dp(3),0,dp(3),0);
-            badge.setBackground(round(0xFFE34F63,dp(10)));
+            badge.setBackground(round(0xFFE34F63,10));
             badge.setElevation(dp(4));
             badge.setVisibility(View.GONE);
             FrameLayout.LayoutParams badgeLp=new FrameLayout.LayoutParams(-2,dp(17),Gravity.TOP|Gravity.RIGHT);
