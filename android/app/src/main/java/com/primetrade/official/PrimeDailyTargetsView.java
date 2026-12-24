@@ -225,18 +225,18 @@ final class PrimeDailyTargetsView extends LinearLayout {
 
     private void updateGoal(GoalRingView ring, TextView value, TextView remaining,
                             double actual, double target, boolean currency) {
-        int percentage = target > 0 ? (int)Math.max(0, Math.min(100, Math.round(actual / target * 100d))) : 0;
+        int percentage = PrimeDailyGoalMath.percentage(actual, target);
         ring.setProgress(percentage);
         value.setText(currency ? money(actual) + (target > 0 ? " / " + money(target) : " actual") :
                 number(actual) + (target > 0 ? " / " + number(target) : " actual"));
         if (target <= 0) {
             remaining.setText("Target not set");
             remaining.setTextColor(0xFFB5D4D3);
-        } else if (actual >= target) {
+        } else if (PrimeDailyGoalMath.achieved(actual, target)) {
             remaining.setText("GOAL ACHIEVED");
             remaining.setTextColor(0xFFFFD58F);
         } else {
-            double left = target - actual;
+            double left = PrimeDailyGoalMath.remaining(actual, target);
             remaining.setText(currency ? money(left) + " left" : number(left) + " left");
             remaining.setTextColor(0xFFB5D4D3);
         }
