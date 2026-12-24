@@ -1490,6 +1490,7 @@ public class NativeWorkspaceView extends LinearLayout {
 
         addNativeDailyActionCard(products,invoices,businessDay);
         addNativeDailyTargetsCard();
+        addNativeOperationsDeskCard();
         addNativeBusinessIntelligenceCard();
 
         if(allowed("game")){
@@ -1806,6 +1807,139 @@ public class NativeWorkspaceView extends LinearLayout {
                 preferences.edit().putString("snapshot",data.toString()).apply();
                 card.setData(data);
                 card.setConnectionState("SYNCED · "+data.optString("date",today())+" · PKT",false);
+            }));
+        }
+    }
+
+
+    /** Shared Official task workflow with an Android Keystore-encrypted offline snapshot. */
+    private void addNativeOperationsDeskCard() {
+        JSONObject profile=currentStaffProfile();
+        String role=profile.optString("role","").trim();
+        if(role.isEmpty()||"game_only".equalsIgnoreCase(role))return;
+
+        String cacheIdentity=profile.optString("workspace_owner_id",
+                profile.optString("user_id",profile.optString("email",""))).trim();
+        String cacheScope=cacheIdentity.isEmpty()?"unavailable":
+                java.util.UUID.nameUUIDFromBytes(cacheIdentity.getBytes(StandardCharsets.UTF_8)).toString();
+        SharedPreferences preferences=activity.getSharedPreferences(
+                "pt_operations_desk_cache_"+cacheScope,Context.MODE_PRIVATE);
+        JSONObject cached=new JSONObject();
+        try {
+            String protectedSnapshot=preferences.getString("snapshot","");
+            if(!protectedSnapshot.isEmpty())cached=new JSONObject(LocalDataCipher.decrypt(protectedSnapshot));
+        } catch(Exception ignored) { cached=new JSONObject(); }
+
+        final PrimeOperationsDeskView[] cardRef=new PrimeOperationsDeskView[1];
+        PrimeOperationsDeskView card=new PrimeOperationsDeskView(activity,cached,
+                new PrimeOperationsDeskView.Actions() {
+            private void setStatus(String value,boolean warning) {
+                if(cardRef[0]!=null)cardRef[0].setConnectionState(value,warning);
+            }
+            private void applySnapshot(JSONObject response,String successLabel) {
+                if(response==null||!response.optBoolean("ok",false)) {
+                    setStatus(response==null?"SYNC FAILED · SAVED SNAPSHOT":
+                            response.optString("error","SYNC FAILED · SAVED SNAPSHOT"),true);
+                    return;
+                }
+                JSONObject snapshot=response.optJSONObject("snapshot");
+                if(snapshot==null)snapshot=response;
+                if(!snapshot.optBoolean("ok",false)) {
+                    setStatus("SYNC FAILED · SAVED SNAPSHOT",true);
+                    return;
+                }
+                try {
+                    preferences.edit().putString("snapshot",LocalDataCipher.encrypt(snapshot.toString())).apply();
+                } catch(Exception encryptionError) {
+                    setStatus("LIVE DATA LOADED · OFFLINE CACHE NOT SAVED",true);
+                }
+                if(cardRef[0]!=null)cardRef[0].setData(snapshot);
+                setStatus(successLabel+" · "+snapshot.optInt("summary")==0?"SYNCED":"SYNCED",false);
+            }
+
+            @Override public void refresh() {
+                if(remoteAction==null||!androidOnline()) {
+                    setStatus("OFFLINE · ENCRYPTED SAVED SNAPSHOT",true);
+                    return;
+                }
+                setStatus("SYNCING OFFICIAL TASKS",false);
+                remoteAction.request("/api/operations-tasks","GET",null,(data,error)->activity.runOnUiThread(()->{
+                    if(!"dashboard".equals(section))return;
+                    if(error!=null&&!error.trim().isEmpty()) {
+                        setStatus("SYNC FAILED · ENCRYPTED SNAPSHOT KEPT",true);
+                        return;
+                    }
+                    applySnapshot(data,"TASKS SYNCED");
+                }));
+            }
+
+            @Override public void create(JSONObject task) {
+                if(remoteAction==null||!androidOnline()) {
+                    setStatus("CONNECT TO ASSIGN A TASK",true);
+                    Toast.makeText(activity,"Connect to the internet before assigning a task.",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                setStatus("SAVING TASK ASSIGNMENT",false);
+                remoteAction.request("/api/operations-tasks","POST",task,(data,error)->activity.runOnUiThread(()->{
+                    if(!"dashboard".equals(section))return;
+                    if(error!=null&&!error.trim().isEmpty()) {
+                        setStatus(error,true);
+                        Toast.makeText(activity,error,Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    applySnapshot(data,"TASK ASSIGNED");
+                    Toast.makeText(activity,"Task assigned. Business ledgers were not changed.",Toast.LENGTH_LONG).show();
+                }));
+            }
+
+            @Override public void update(long taskId,int version,String action,String note,String assigneeUserId) {
+                if(remoteAction==null||!androidOnline()) {
+                    setStatus("CONNECT TO UPDATE THIS TASK",true);
+                    return;
+                }
+                JSONObject request=new JSONObject();
+                try {
+                    request.put("task_id",taskId);
+                    request.put("version",version);
+                    request.put("action",action);
+                    request.put("note",note==null?"":note);
+                    if(assigneeUserId!=null&&!assigneeUserId.trim().isEmpty())
+                        request.put("assigned_to_user_id",assigneeUserId);
+                } catch(Exception ignored) {}
+                setStatus("SAVING TASK UPDATE",false);
+                remoteAction.request("/api/operations-tasks","PATCH",request,(data,error)->activity.runOnUiThread(()->{
+                    if(!"dashboard".equals(section))return;
+                    if(error!=null&&!error.trim().isEmpty()) {
+                        setStatus(error,true);
+                        Toast.makeText(activity,error,Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    applySnapshot(data,"TASK UPDATED");
+                    Toast.makeText(activity,"Task workflow updated.",Toast.LENGTH_SHORT).show();
+                }));
+            }
+        });
+        cardRef[0]=card;
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+        cardLp.topMargin=dp(12);
+        cardLp.bottomMargin=dp(5);
+        body.addView(card,cardLp);
+
+        card.setConnectionState(androidOnline()?"SAVED SNAPSHOT · REFRESHING":"OFFLINE · ENCRYPTED SAVED SNAPSHOT",!androidOnline());
+        if(androidOnline()&&remoteAction!=null) {
+            remoteAction.request("/api/operations-tasks","GET",null,(data,error)->activity.runOnUiThread(()->{
+                if(!"dashboard".equals(section))return;
+                if(error!=null&&!error.trim().isEmpty()||data==null||!data.optBoolean("ok",false)) {
+                    card.setConnectionState("SYNC FAILED · ENCRYPTED SNAPSHOT KEPT",true);
+                    return;
+                }
+                try {
+                    preferences.edit().putString("snapshot",LocalDataCipher.encrypt(data.toString())).apply();
+                } catch(Exception encryptionError) {
+                    card.setConnectionState("LIVE TASKS LOADED · OFFLINE CACHE NOT SAVED",true);
+                }
+                card.setData(data);
+                card.setConnectionState("SYNCED · OFFICIAL TASKS",false);
             }));
         }
     }
