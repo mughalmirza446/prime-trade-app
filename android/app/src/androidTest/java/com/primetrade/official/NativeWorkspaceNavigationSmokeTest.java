@@ -172,7 +172,12 @@ public final class NativeWorkspaceNavigationSmokeTest {
                             findByDescription(workspace, "Write a private message to your match opponent."));
                     assertNotNull("Private chat must provide a secure Send action",
                             findByDescription(workspace, "Send a private message to the opponent in this match."));
-                    workspace.render("game_ludo");
+                    View openLudoArena = findText(workspace,
+                            "OPEN LUDO PRO ARENA · 2 / 3 / 4 PLAYERS");
+                    assertNotNull("Online Arena must expose the Ludo launch button", openLudoArena);
+                    openLudoArena.performClick();
+                    assertNotNull("Tapping Ludo must keep the Native Workspace alive",
+                            findText(workspace, "LUDO NATIVE ARENA"));
                     assertNotNull("Ludo Arena must offer a two-player private room",
                             findText(workspace, "CREATE 2-PLAYER ARENA"));
                     assertNotNull("Ludo Arena must offer a three-player private room",
