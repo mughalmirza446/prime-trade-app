@@ -155,7 +155,10 @@ final class PrimeGameUi {
                 float density = context.getResources().getDisplayMetrics().density;
                 root.setElevation(Math.max(root.getElevation(), dp(context, 2.8f)));
                 root.setCameraDistance(5600f * density);
-                boolean motionAllowed = !reducedMotionEnabled(context)
+                // Keep animated depth for HIGH+ devices. LOW / BALANCED phones retain
+                // the enamel colours and static elevation without allocating per-control animators.
+                boolean motionAllowed = PrimeGamePerformanceProfile.tier(context) >= PrimeGamePerformanceProfile.HIGH
+                        && !reducedMotionEnabled(context)
                         && (android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
                 if (!motionAllowed) {
                     root.setStateListAnimator(null);
