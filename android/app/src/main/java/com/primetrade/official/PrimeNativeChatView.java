@@ -57,6 +57,7 @@ public final class PrimeNativeChatView extends LinearLayout {
     private JSONArray directory=new JSONArray();
     private JSONArray messages=new JSONArray();
     private JSONArray participants=new JSONArray();
+    private JSONObject currentReadAt=new JSONObject();
     private String currentConversationId="";
     private String currentType="direct";
     private String currentTitle="";
@@ -213,6 +214,34 @@ public final class PrimeNativeChatView extends LinearLayout {
             return out.format(d);
         }catch(Exception ignored){return "";}
     }
+    private int readCountForMessage(JSONObject message){
+        if(message==null||!message.optBoolean("is_mine"))return 0;
+        String created=message.optString("created_at","");
+        if(created.length()<19||participants==null)return 0;
+        long sentAt=parseChatTimestamp(created);
+        if(sentAt<=0)return 0;
+        int seen=0;
+        for(int i=0;i<participants.length();i++){
+            JSONObject participant=participants.optJSONObject(i);
+            if(participant==null||participant.optBoolean("is_me"))continue;
+            String userId=participant.optString("user_id","");
+            if(userId.isEmpty())continue;
+            long readAt=parseChatTimestamp(currentReadAt.optString(userId,""));
+            if(readAt>0&&readAt>=sentAt)seen++;
+        }
+        return seen;
+    }
+    private long parseChatTimestamp(String value){
+        if(value==null||value.length()<19)return 0L;
+        try{
+            java.text.SimpleDateFormat parse=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",java.util.Locale.US);
+            parse.setLenient(false);
+            parse.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            java.util.Date parsed=parse.parse(value.substring(0,19));
+            return parsed==null?0L:parsed.getTime();
+        }catch(Exception ignored){return 0L;}
+    }
+
     private void say(String text){
         if(status!=null)status.setText(text==null?"":text);
         if(text!=null&&!text.isEmpty())Toast.makeText(context,text,Toast.LENGTH_SHORT).show();
@@ -507,6 +536,8 @@ public final class PrimeNativeChatView extends LinearLayout {
             if(error!=null||data==null){preserveScrollOnRender=false;say(error==null?"Could not load messages.":error);return;}
             JSONObject conversation=data.optJSONObject("conversation");
             currentType=conversation==null?"direct":conversation.optString("type","direct");
+            currentReadAt=conversation==null?new JSONObject():conversation.optJSONObject("read_at");
+            if(currentReadAt==null)currentReadAt=new JSONObject();
             currentTitle=conversation==null?"PRIME TRADE conversation":
                     ("group".equals(currentType)?conversation.optString("title","PRIME TRADE Group"):
                             peerName(conversations,currentConversationId));
@@ -747,8 +778,11 @@ public final class PrimeNativeChatView extends LinearLayout {
                 if(m.optString("body","").isEmpty()&& !m.isNull("deleted_at"))text.setText("Message deleted");
                 bubble.addView(text);
             }
+            int seenBy=mine&&!deleted?readCountForMessage(m):0;
+            String receipt=seenBy<=0?"":(currentType.equals("group")?" · Seen by "+seenBy:" · Seen");
             TextView stamp=label(time(m.optString("created_at",""))+(mine?" · You":"")+
-                    (m.optString("edited_at","").isEmpty()?"":" · edited"),8,0xFF7D9189,false);
+                    (m.optString("edited_at","").isEmpty()?"":" · edited")+receipt,8,
+                    seenBy>0?TEAL:0xFF7D9189,false);
             stamp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);bubble.addView(stamp);
             JSONObject reactions=deleted?null:m.optJSONObject("reactions");
             if(reactions!=null&&reactions.length()>0){
