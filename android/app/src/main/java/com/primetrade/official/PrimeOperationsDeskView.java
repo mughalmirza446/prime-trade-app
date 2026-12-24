@@ -357,12 +357,10 @@ public final class PrimeOperationsDeskView extends LinearLayout {
         EditText description=new EditText(context);description.setHint("Instructions / expected result");description.setMinLines(2);
         Spinner assigneeSpinner=new Spinner(context);
         ArrayList<String> employeeLabels=new ArrayList<>(),employeeIds=new ArrayList<>();
+        ArrayList<JSONObject> employeeRows=new ArrayList<>();
         for(int i=0;i<assignees.length();i++){
-            JSONObject person=assignees.optJSONObject(i);if(person==null)continue;
-            employeeLabels.add(person.optString("display_name",person.optString("staff_code","Employee"))+" · "+person.optString("role",""));
-            employeeIds.add(person.optString("user_id",""));
+            JSONObject person=assignees.optJSONObject(i);if(person!=null)employeeRows.add(person);
         }
-        assigneeSpinner.setAdapter(new ArrayAdapter<>(context,android.R.layout.simple_spinner_dropdown_item,employeeLabels));
         Spinner branchSpinner=new Spinner(context);
         ArrayList<String> branchLabels=new ArrayList<>();ArrayList<Integer> branchIds=new ArrayList<>();
         if(branches!=null){
@@ -373,6 +371,23 @@ public final class PrimeOperationsDeskView extends LinearLayout {
             }
         }
         branchSpinner.setAdapter(new ArrayAdapter<>(context,android.R.layout.simple_spinner_dropdown_item,branchLabels));
+        Runnable filterEmployees=()->{
+            employeeLabels.clear();employeeIds.clear();
+            int branchAt=branchSpinner.getSelectedItemPosition();
+            int selectedBranch=branchAt>=0&&branchAt<branchIds.size()?branchIds.get(branchAt):0;
+            for(JSONObject person:employeeRows){
+                if(selectedBranch>0&&person.optInt("branch_id",0)!=selectedBranch)continue;
+                employeeLabels.add(person.optString("display_name",person.optString("staff_code","Employee"))+" · "+person.optString("role",""));
+                employeeIds.add(person.optString("user_id",""));
+            }
+            assigneeSpinner.setAdapter(new ArrayAdapter<>(context,android.R.layout.simple_spinner_dropdown_item,employeeLabels));
+            if(employeeIds.isEmpty())Toast.makeText(context,"No active employee found in this branch.",Toast.LENGTH_SHORT).show();
+        };
+        filterEmployees.run();
+        branchSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){filterEmployees.run();}
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
         Spinner priority=new Spinner(context);
         String[] priorityValues={"normal","low","high","urgent"};
         priority.setAdapter(new ArrayAdapter<>(context,android.R.layout.simple_spinner_dropdown_item,priorityValues));
