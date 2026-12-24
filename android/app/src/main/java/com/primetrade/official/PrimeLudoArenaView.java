@@ -935,7 +935,10 @@ final class PrimeLudoArenaView extends LinearLayout {
                 canvas.drawText("·",0,side*.14f,diePaint);diePaint.setTextAlign(Paint.Align.LEFT);diePaint.setTypeface(Typeface.DEFAULT);
             }
             canvas.restore();
-            if(rolling&&elapsed<820L)postInvalidateDelayed(16L);else rolling=false;
+            if(rolling&&elapsed<820L){
+                // Keep a smooth roll while respecting each device's animation budget.
+                postInvalidateDelayed(PrimeGamePerformanceProfile.ambientFrameIntervalMs(context));
+            }else rolling=false;
         }
     }
 
@@ -950,11 +953,15 @@ final class PrimeLudoArenaView extends LinearLayout {
         private JSONArray legal=new JSONArray();
         private float cell;
         private float boardLeft,boardTop,boardSize;
+        private final boolean animateLegalHints;
+        private final long legalHintFrameMs;
 
         BoardView(Context context){
             super(context);
             int tier=PrimeGamePerformanceProfile.tier(context);
             setLayerType(tier>=PrimeGamePerformanceProfile.HIGH?View.LAYER_TYPE_HARDWARE:View.LAYER_TYPE_NONE,null);
+            animateLegalHints=tier>=PrimeGamePerformanceProfile.BALANCED;
+            legalHintFrameMs=PrimeGamePerformanceProfile.ambientFrameIntervalMs(context);
             setMinimumHeight(dp(280));
             setContentDescription("PRIME TRADE Ludo 15 by 15 board. Tap a highlighted pawn to move it.");
         }
@@ -1141,10 +1148,12 @@ final class PrimeLudoArenaView extends LinearLayout {
         private void drawToken(Canvas canvas,float x,float y,float radius,int color,boolean legal,boolean finished,int pawnNumber){
             canvas.drawOval(x-radius*.78f,y+radius*.58f,x+radius*.78f,y+radius*1.02f,paint);
             if(legal){
-                float pulse=.94f+.16f*(.5f+.5f*(float)Math.sin(SystemClock.uptimeMillis()/190.0));
+                float pulse=animateLegalHints
+                        ?.94f+.16f*(.5f+.5f*(float)Math.sin(SystemClock.uptimeMillis()/260.0))
+                        :1f;
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(cell*.095f);paint.setColor(0xFFFFE7A3);
                 canvas.drawCircle(x,y,radius*1.42f*pulse,paint);paint.setStyle(Paint.Style.FILL);
-                postInvalidateDelayed(48L);
+                if(animateLegalHints)postInvalidateDelayed(legalHintFrameMs);
             }
             paint.setColor(blend(color,Color.BLACK,.38f));
             canvas.drawCircle(x,y+radius*.12f,radius*.96f,paint);
