@@ -45,8 +45,8 @@ final class PrimeDailyTargetsView extends LinearLayout {
         this.actions = actions;
         setOrientation(VERTICAL);
         setPadding(dp(14), dp(14), dp(14), dp(13));
-        setBackground(PrimeGameUi.arcadeSurfaceDrawable(context,
-                0xFF09263B, 0xFF164B55, 0x9977CFC1, 20, 0xFF73D8C7));
+        setBackground(PrimeGameUi.gradient(context,
+                0xFF09263B, 0xFF164B55, 0x9977CFC1, 20));
         setElevation(dp(5));
         PrimeGameUi.attachArcadeMotion(this);
 
@@ -157,8 +157,8 @@ final class PrimeDailyTargetsView extends LinearLayout {
         cell.setOrientation(VERTICAL);
         cell.setGravity(Gravity.CENTER);
         cell.setPadding(dp(4), dp(9), dp(4), dp(9));
-        cell.setBackground(PrimeGameUi.arcadeSurfaceDrawable(getContext(),
-                0xFF14394D, 0xFF0D2C3E, 0x557AC9C3, 15, accent));
+        cell.setBackground(PrimeGameUi.gradient(getContext(),
+                0xFF14394D, 0xFF0D2C3E, 0x557AC9C3, 15));
         cell.setElevation(dp(2));
         PrimeGameUi.attachArcadeMotion(cell);
 
