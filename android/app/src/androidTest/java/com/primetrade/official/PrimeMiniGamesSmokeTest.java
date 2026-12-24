@@ -123,8 +123,8 @@ public final class PrimeMiniGamesSmokeTest {
                 android.widget.TextView rollDice = findTextContaining(ludo, "ROLL DICE");
                 assertNotNull("Ludo must expose its on-screen dice control", rollDice);
                 rollDice.performClick();
-                assertNotNull("Ludo must keep its dice visible after a touch action",
-                        findByDescription(ludo, "PRIME TRADE Ludo dice"));
+                assertNotNull("Ludo must update its dice after a touch action",
+                        findByDescriptionContaining(ludo, "Ludo dice result"));
             });
             scenario.onActivity(activity -> activity.setContentView(new View(activity)));
         }
@@ -139,6 +139,18 @@ public final class PrimeMiniGamesSmokeTest {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
                 android.widget.TextView found = findTextContaining(group.getChildAt(i), fragment);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static View findByDescriptionContaining(View view, String fragment) {
+        if (String.valueOf(view.getContentDescription()).contains(fragment)) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findByDescriptionContaining(group.getChildAt(i), fragment);
                 if (found != null) return found;
             }
         }
