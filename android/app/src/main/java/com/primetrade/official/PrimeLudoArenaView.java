@@ -506,7 +506,9 @@ final class PrimeLudoArenaView extends LinearLayout {
         refresh.setEnabled(!offlineMatch);
         if(!offlineMatch)refresh.setOnClickListener(v->loadCurrentRoom(false));
 
-        addView(root,new LayoutParams(-1,-2));
+        // The match view belongs inside roomHost, which is the dedicated container
+        // hidden on the room list screen. Re-rendering must not attach the same View twice.
+        if (root.getParent() == null) roomHost.addView(root,new LayoutParams(-1,-2));
         if(refreshButton!=null)refreshButton.setVisibility(offlineMatch?GONE:VISIBLE);
         updateBoard();
     }
