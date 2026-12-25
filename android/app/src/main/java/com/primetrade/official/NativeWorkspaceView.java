@@ -157,11 +157,13 @@ public class NativeWorkspaceView extends LinearLayout {
     private final java.util.ArrayList<Runnable> authorizationRefreshCallbacks=new java.util.ArrayList<>();
 
     private static final class InvoiceLineInput {
-        final LinearLayout card;
-        final Spinner product;
+        final LinearLayout card,quantityShortcuts;
+        final Spinner product,unit;
         final EditText customName,quantity,rate;
-        InvoiceLineInput(LinearLayout card,Spinner product,EditText customName,EditText quantity,EditText rate){
-            this.card=card;this.product=product;this.customName=customName;this.quantity=quantity;this.rate=rate;
+        final TextView unitHint;
+        InvoiceLineInput(LinearLayout card,Spinner product,Spinner unit,EditText customName,EditText quantity,EditText rate,TextView unitHint,LinearLayout quantityShortcuts){
+            this.card=card;this.product=product;this.unit=unit;this.customName=customName;this.quantity=quantity;this.rate=rate;
+            this.unitHint=unitHint;this.quantityShortcuts=quantityShortcuts;
         }
     }
 
@@ -7155,7 +7157,8 @@ private String privateMediaSize(long bytes) {
                 double quantity=item.optDouble("quantity");
                 double rate=item.optDouble("unit_price",item.optDouble("rate"));
                 double line=item.optDouble("line_total",quantity*rate);
-                addListRowInto(content,name,number(quantity)+" × "+money(rate)+" = "+money(line));
+                String itemUnit=PrimeInvoiceUnitMath.normalizeUnit(item.optString("unit","piece"));
+                addListRowInto(content,name,number(quantity)+" "+itemUnit+" × "+money(rate)+" / "+itemUnit+" = "+money(line));
             }
         }
         double subtotal=invoice.optDouble("subtotal",invoice.optDouble("total")+invoice.optDouble("discount"));
@@ -7342,7 +7345,8 @@ private String privateMediaSize(long bytes) {
                 double rate=item.optDouble("unit_price",item.optDouble("rate"));
                 double line=item.optDouble("line_total",quantity*rate);
                 canvas.drawText(name,40,y,paint);paint.setTextAlign(Paint.Align.RIGHT);
-                canvas.drawText(number(quantity),365,y,paint);
+                String itemUnit=PrimeInvoiceUnitMath.normalizeUnit(item.optString("unit","piece"));
+                canvas.drawText(number(quantity)+" "+itemUnit,365,y,paint);
                 canvas.drawText(String.format(Locale.US,"%.2f",rate),455,y,paint);
                 canvas.drawText(String.format(Locale.US,"%.2f",line),555,y,paint);
                 paint.setTextAlign(Paint.Align.LEFT);y+=20;
@@ -7639,7 +7643,8 @@ private String privateMediaSize(long bytes) {
                 paint.setTypeface(Typeface.DEFAULT_BOLD);
                 y=drawReceiptWrappedText(canvas,paint,name,margin,y,textWidth,lineHeight);
                 paint.setTypeface(Typeface.DEFAULT);
-                y=drawReceiptWrappedText(canvas,paint,"Qty "+number(quantity)+" × Rate "+String.format(Locale.US,"%.2f",rate),
+                String itemUnit=PrimeInvoiceUnitMath.normalizeUnit(item.optString("unit","piece"));
+                y=drawReceiptWrappedText(canvas,paint,"Qty "+number(quantity)+" "+itemUnit+" × Rate "+String.format(Locale.US,"%.2f",rate)+" / "+itemUnit,
                         margin,y,textWidth,lineHeight);
                 paint.setTextAlign(Paint.Align.RIGHT);
                 canvas.drawText("Amount "+money(line),right,y,paint);
@@ -8663,7 +8668,7 @@ private String privateMediaSize(long bytes) {
             View qView=card.getChildAt(5),rateView=card.getChildAt(6);
             if(!(qView instanceof EditText)||!(rateView instanceof EditText))continue;
             double quantity=decimal((EditText)qView),rate=decimal((EditText)rateView);
-            if(quantity>0&&rate>0){subtotal+=quantity*rate;activeItems++;}
+            if(quantity>0&&rate>0){subtotal+=PrimeInvoiceUnitMath.lineTotal(quantity,rate);activeItems++;}
         }
         subtotal=Math.round(subtotal*100.0)/100.0;
         double taxableBeforeDiscount=Math.max(0,subtotal-Math.max(0,decimal(discount)));
@@ -8772,6 +8777,43 @@ private String privateMediaSize(long bytes) {
         return true;
     }
 
+    private String invoiceLineUnit(InvoiceLineInput input,List<JSONObject> products){
+        int position=input.product.getSelectedItemPosition();
+        if(position>0&&position<=products.size())return PrimeInvoiceUnitMath.normalizeUnit(products.get(position-1).optString("unit","piece"));
+        Object selected=input.unit.getSelectedItem();
+        return PrimeInvoiceUnitMath.normalizeUnit(selected==null?"piece":String.valueOf(selected));
+    }
+
+    private void refreshInvoiceLineUnitUi(InvoiceLineInput input,List<JSONObject> products,Runnable updater){
+        int position=input.product.getSelectedItemPosition();
+        boolean savedProduct=position>0&&position<=products.size();
+        String unit=invoiceLineUnit(input,products);
+        input.unit.setVisibility(savedProduct?View.GONE:View.VISIBLE);
+        input.rate.setHint("Sale rate per "+unit+" (PKR) *");
+        if(savedProduct){
+            JSONObject product=products.get(position-1);
+            input.unitHint.setText("STOCK UNIT · "+unit.toUpperCase(Locale.ROOT)+"  ·  AVAILABLE "+number(availableStock(product))+" "+unit);
+        }else{
+            input.unitHint.setText("CUSTOM ITEM · NO STOCK DEDUCTION  ·  PRICE PER "+unit.toUpperCase(Locale.ROOT));
+        }
+        input.quantityShortcuts.removeAllViews();
+        double[] quantities=PrimeInvoiceUnitMath.quickQuantities(unit);
+        String[] labels=PrimeInvoiceUnitMath.quickLabels(unit);
+        for(int i=0;i<quantities.length;i++){
+            final double preset=quantities[i];
+            Button chip=new Button(activity);
+            chip.setText(labels[i]);chip.setTextSize(8);chip.setAllCaps(false);
+            chip.setTextColor(0xFF28695F);chip.setMinHeight(dp(28));chip.setMinWidth(0);
+            chip.setPadding(dp(3),0,dp(3),0);
+            chip.setBackground(outlined(0xFFF3FAF7,8,0xFFD6E7E2));
+            LinearLayout.LayoutParams chipLp=new LinearLayout.LayoutParams(0,dp(31),1f);
+            if(i>0)chipLp.leftMargin=dp(4);
+            input.quantityShortcuts.addView(chip,chipLp);
+            chip.setOnClickListener(v->{input.quantity.setText(number(preset));if(updater!=null)updater.run();});
+            chip.setContentDescription("Set quantity to "+labels[i]+" for unit "+unit);
+        }
+    }
+
     private void addInvoiceLine(LinearLayout host,List<JSONObject> products,List<InvoiceLineInput> lines){
         if(lines.size()>=100){
             Toast.makeText(activity,"An invoice can contain up to 100 items.",Toast.LENGTH_LONG).show();
@@ -8783,7 +8825,10 @@ private String privateMediaSize(long bytes) {
         heading.setTextColor(NAVY);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setTextSize(10);
         card.addView(heading);
         List<String> labels=new ArrayList<>();labels.add("Custom / non-stock item");
-        for(JSONObject product:products)labels.add(product.optString("name","Product")+" · Available "+number(availableStock(product)));
+        for(JSONObject product:products){
+            String stockUnit=PrimeInvoiceUnitMath.normalizeUnit(product.optString("unit","piece"));
+            labels.add(product.optString("name","Product")+" · Available "+number(availableStock(product))+" "+stockUnit);
+        }
         Spinner picker=new Spinner(activity);
         picker.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));
         card.addView(picker,new LinearLayout.LayoutParams(-1,dp(46)));
@@ -8791,40 +8836,50 @@ private String privateMediaSize(long bytes) {
         EditText barcode=field(card,"Product barcode / SKU (optional)",InputType.TYPE_CLASS_TEXT);
         Button scan=actionButton("Scan barcode / QR");
         LinearLayout.LayoutParams scanLp=new LinearLayout.LayoutParams(-1,dp(42));
-        scanLp.bottomMargin=dp(6);
-        card.addView(scan,scanLp);
+        scanLp.bottomMargin=dp(6);card.addView(scan,scanLp);
         scan.setOnClickListener(v->scanBarcode(barcode));
         barcode.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             @Override public void onTextChanged(CharSequence s,int start,int before,int count){
-                String code=s==null?"":s.toString().trim();
-                if(code.isEmpty())return;
+                String code=s==null?"":s.toString().trim();if(code.isEmpty())return;
                 for(int i=0;i<products.size();i++){
                     JSONObject product=products.get(i);
-                    String productBarcode=product.optString("barcode","").trim();
-                    String productSku=product.optString("sku","").trim();
-                    if(code.equalsIgnoreCase(productBarcode)||code.equalsIgnoreCase(productSku)){
-                        picker.setSelection(i+1);
-                        return;
+                    if(code.equalsIgnoreCase(product.optString("barcode","").trim())||code.equalsIgnoreCase(product.optString("sku","").trim())){
+                        picker.setSelection(i+1);return;
                     }
                 }
             }
             @Override public void afterTextChanged(Editable editable){}
         });
+        // Keep quantity/rate at child positions 5 and 6 for the existing live-draft calculator.
         EditText quantity=field(card,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);quantity.setText("1");
         EditText rate=field(card,"Sale rate per unit (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        TextView unitHint=new TextView(activity);unitHint.setTextColor(MUTED);unitHint.setTextSize(8);
+        LinearLayout.LayoutParams unitHintLp=new LinearLayout.LayoutParams(-1,-2);unitHintLp.topMargin=dp(3);card.addView(unitHint,unitHintLp);
+        Spinner unit=new Spinner(activity);
+        String[] units={"piece","kg","g","litre","ml","pack","box","dozen","bottle"};
+        unit.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,units));
+        LinearLayout.LayoutParams unitLp=new LinearLayout.LayoutParams(-1,dp(42));unitLp.topMargin=dp(4);card.addView(unit,unitLp);
+        LinearLayout quantityShortcuts=new LinearLayout(activity);quantityShortcuts.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams shortcutLp=new LinearLayout.LayoutParams(-1,-2);shortcutLp.topMargin=dp(5);card.addView(quantityShortcuts,shortcutLp);
+        InvoiceLineInput input=new InvoiceLineInput(card,picker,unit,name,quantity,rate,unitHint,quantityShortcuts);
+        Runnable updater=host.getTag() instanceof Runnable?(Runnable)host.getTag():null;
         picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
                 if(position>0&&position<=products.size()){
-                    JSONObject product=products.get(position-1);
-                    name.setText(product.optString("name",""));
+                    JSONObject product=products.get(position-1);name.setText(product.optString("name",""));
                     rate.setText(String.valueOf(product.optDouble("sale_price")));
                 }
+                refreshInvoiceLineUnitUi(input,products,updater);if(updater!=null)updater.run();
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
-        InvoiceLineInput input=new InvoiceLineInput(card,picker,name,quantity,rate);
-        Runnable updater=host.getTag() instanceof Runnable?(Runnable)host.getTag():null;
+        unit.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                refreshInvoiceLineUnitUi(input,products,updater);if(updater!=null)updater.run();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
         TextWatcher draftWatcher=new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             @Override public void onTextChanged(CharSequence s,int start,int before,int count){if(updater!=null)updater.run();}
@@ -8841,7 +8896,7 @@ private String privateMediaSize(long bytes) {
         card.addView(remove,new LinearLayout.LayoutParams(-1,dp(40)));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(9);
         host.addView(card,lp);lines.add(input);
-        if(updater!=null)updater.run();
+        refreshInvoiceLineUnitUi(input,products,updater);if(updater!=null)updater.run();
     }
 
     private void addInvoice() {
@@ -8957,8 +9012,9 @@ private String privateMediaSize(long bytes) {
                     if(custom.isEmpty())throw new IllegalArgumentException("Enter a custom item name or select a saved product.");
                     jsonPut(line,"product_id",JSONObject.NULL);jsonPut(line,"product_name",custom);
                 }
-                jsonPut(line,"quantity",q);jsonPut(line,"unit_price",rate);
-                double lineTotal=Math.round(q*rate*100.0)/100.0;
+                String itemUnit=selected==null?invoiceLineUnit(input,products):PrimeInvoiceUnitMath.normalizeUnit(selected.optString("unit","piece"));
+                jsonPut(line,"quantity",q);jsonPut(line,"unit",itemUnit);jsonPut(line,"unit_price",rate);
+                double lineTotal=PrimeInvoiceUnitMath.lineTotal(q,rate);
                 subtotal=Math.round((subtotal+lineTotal)*100.0)/100.0;
                 jsonAdd(items,line);
             }
@@ -8996,7 +9052,7 @@ private String privateMediaSize(long bytes) {
             jsonPut(row,"id",id);jsonPut(row,"user_id",creatorUserId);jsonPut(row,"created_by_user_id",creatorUserId);
             jsonPut(row,"created_by_email",creator.optString("email",""));
             jsonPut(row,"created_by_name",creator.optString("display_name",creator.optString("full_name",creator.optString("name",""))));
-            jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",customerName);jsonPut(row,"invoice_date",businessDate);jsonPut(row,"due_date",due);jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"tax_amount",taxTotal);jsonPut(row,"tax_lines",taxArray);jsonPut(row,"total",total);jsonPut(row,"paid_amount",received);jsonPut(row,"status",received>=total?"paid":received>0?"partial":"unpaid");
+            jsonPut(row,"items",items);jsonPut(row,"invoice_no",invoiceNo);jsonPut(row,"customer_name",customerName);jsonPut(row,"invoice_date",businessDate);jsonPut(row,"due_date",due);jsonPut(row,"subtotal",subtotal);jsonPut(row,"discount",d);jsonPut(row,"tax_amount",taxTotal);jsonPut(row,"tax_lines",taxArray);jsonPut(row,"total",total);jsonPut(row,"paid_amount",received);jsonPut(row,"status",received>=total?"paid":received>0?"partial":"unpaid");
             if(initialOnline){
                 remoteAction.request("/api/data?type=invoices","POST",body,(response,error)->{
                     if(error!=null&&!error.isEmpty()){Toast.makeText(activity,"Cash memo was not saved: "+error,Toast.LENGTH_LONG).show();return;}
