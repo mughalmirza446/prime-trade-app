@@ -843,7 +843,9 @@ public class MainActivity extends FragmentActivity {
 
     private void scheduleWebBridgeRecovery(String recoveryCode){
         if(!internet()||web==null)return;
-        if(nativeMode&&!biometricLocationGatePending)return;
+        // In the native workspace the WebView is a hidden authentication / biometric
+        // bridge. It must remain recoverable after sign-in as well as before sign-in.
+        if(nativeMode&&(!AuthVault.hasCredentials(this)||nativeWorkspace==null))return;
         long now=SystemClock.elapsedRealtime();
         if(now-webBridgeRecoveryWindowAt>60_000L){
             webBridgeRecoveryWindowAt=now;
@@ -851,8 +853,11 @@ public class MainActivity extends FragmentActivity {
         }
         if(webBridgeRecoveryAttempts>=2){
             reportClientHealthEvent("client_recovery_failed","WEB_BRIDGE_RETRY_LIMIT",0);
-            if(nativeSignIn!=null&&!nativeMode)
+            if(nativeSignIn!=null&&!nativeMode){
                 nativeSignIn.setAuthError("The secure sign-in service could not recover automatically. Tap refresh to retry; saved business data remains untouched.");
+            }else if(nativeMode){
+                Toast.makeText(this,"The secure PRIME TRADE bridge is still reconnecting. Restore internet access and tap refresh; saved business records remain untouched.",Toast.LENGTH_LONG).show();
+            }
             return;
         }
         final int attempt=++webBridgeRecoveryAttempts;
@@ -860,7 +865,7 @@ public class MainActivity extends FragmentActivity {
         if(webBridgeRecoveryRunnable!=null)webRecoveryHandler.removeCallbacks(webBridgeRecoveryRunnable);
         webBridgeRecoveryRunnable=()->{
             if(web==null||!internet()||authBridgeReady)return;
-            if(nativeMode&&!biometricLocationGatePending)return;
+            if(nativeMode&&(!AuthVault.hasCredentials(this)||nativeWorkspace==null))return;
             web.setVisibility(View.VISIBLE);
             web.loadUrl(BRIDGE_URL);
         };
@@ -2702,6 +2707,7 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onDestroy(){
         stopNativePresenceHeartbeat();
+        if(webBridgeRecoveryRunnable!=null)webRecoveryHandler.removeCallbacks(webBridgeRecoveryRunnable);
         if(web!=null){
             web.stopLoading();
             web.setWebChromeClient(null);
