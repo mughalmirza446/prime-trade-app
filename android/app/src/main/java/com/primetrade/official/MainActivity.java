@@ -115,6 +115,11 @@ public class MainActivity extends FragmentActivity {
     private WebView web;
     private TextView offline, lockButton;
     private FrameLayout appFrame;
+    private final Handler webRecoveryHandler=new Handler(Looper.getMainLooper());
+    private Runnable webBridgeRecoveryRunnable;
+    private int webBridgeRecoveryAttempts=0;
+    private long webBridgeRecoveryWindowAt=0L;
+    private long lastClientTelemetryAt=0L;
     private View lockOverlay;
     private final List<Item> nav=new ArrayList<>();
     private SharedPreferences securePrefs;
@@ -802,6 +807,68 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private void reportClientHealthEvent(String eventType,String errorCode,int httpStatus){
+        if(!AuthVault.hasCredentials(this)||!internet()||nativeWorkspace==null||nativeWorkspace.isGamingOnly())return;
+        long now=SystemClock.elapsedRealtime();
+        if(now-lastClientTelemetryAt<12_000L)return;
+        lastClientTelemetryAt=now;
+        JSONObject body=new JSONObject();
+        try{
+            body.put("event_id",UUID.randomUUID().toString());
+            body.put("event_type",eventType);
+            body.put("error_code",errorCode==null?"CLIENT_EVENT":errorCode.replaceAll("[^A-Za-z0-9_.:-]","_").substring(0,Math.min(60,errorCode.replaceAll("[^A-Za-z0-9_.:-]","_").length())));
+            body.put("http_status",httpStatus>=100&&httpStatus<=599?httpStatus:JSONObject.NULL);
+            body.put("platform","Android APK");
+            body.put("app_version",BuildConfig.VERSION_NAME);
+        }catch(Exception ignored){return;}
+        nativeApiRequest("/api/staff/client-health","POST",body,(data,error)->{});
+    }
+
+    private void scheduleWebBridgeRecovery(String recoveryCode){
+        if(!internet()||web==null)return;
+        if(nativeMode&&!biometricLocationGatePending)return;
+        long now=SystemClock.elapsedRealtime();
+        if(now-webBridgeRecoveryWindowAt>60_000L){
+            webBridgeRecoveryWindowAt=now;
+            webBridgeRecoveryAttempts=0;
+        }
+        if(webBridgeRecoveryAttempts>=2){
+            reportClientHealthEvent("client_recovery_failed","WEB_BRIDGE_RETRY_LIMIT",0);
+            if(nativeSignIn!=null&&!nativeMode)
+                nativeSignIn.setAuthError("The secure sign-in service could not recover automatically. Tap refresh to retry; saved business data remains untouched.");
+            return;
+        }
+        final int attempt=++webBridgeRecoveryAttempts;
+        reportClientHealthEvent("client_recovery_attempted",recoveryCode,0);
+        if(webBridgeRecoveryRunnable!=null)webRecoveryHandler.removeCallbacks(webBridgeRecoveryRunnable);
+        webBridgeRecoveryRunnable=()->{
+            if(web==null||!internet()||authBridgeReady)return;
+            if(nativeMode&&!biometricLocationGatePending)return;
+            web.setVisibility(View.VISIBLE);
+            web.loadUrl(BRIDGE_URL);
+        };
+        webRecoveryHandler.postDelayed(webBridgeRecoveryRunnable,attempt==1?700L:1700L);
+    }
+
+    @SuppressLint("NewApi")
+    private void rebuildWebBridgeAfterRendererExit(WebView failedView){
+        if(failedView!=web||appFrame==null)return;
+        authBridgeReady=false;
+        try{
+            appFrame.removeView(failedView);
+            failedView.stopLoading();
+            failedView.destroy();
+        }catch(Exception ignored){}
+        web=new WebView(this);
+        ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        setupWeb(progress);
+        web.setVisibility(View.VISIBLE);
+        appFrame.addView(web,new FrameLayout.LayoutParams(dp(1),dp(1),Gravity.TOP|Gravity.END));
+        scheduleWebBridgeRecovery("WEBVIEW_RENDERER_EXIT");
+    }
+
+    @SuppressLint("NewApi")
     private void setupWeb(ProgressBar progress){
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -847,12 +914,28 @@ public class MainActivity extends FragmentActivity {
                     if(nativeSignIn!=null)nativeSignIn.setAuthError("Secure sign-in did not load from the approved PRIME TRADE address.");
                     return;
                 }
+                webBridgeRecoveryAttempts=0;
+                if(webBridgeRecoveryRunnable!=null)webRecoveryHandler.removeCallbacks(webBridgeRecoveryRunnable);
                 CookieManager.getInstance().flush();
                 if(nativeSignIn!=null)nativeSignIn.onBridgeReady();
                 startPendingBiometricLocationGateIfReady();
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError err){
-                if(req.isForMainFrame()&&offline!=null)offline.setVisibility(View.VISIBLE);
+                if(req.isForMainFrame()){
+                    if(offline!=null&&!nativeMode)offline.setVisibility(View.VISIBLE);
+                    scheduleWebBridgeRecovery("WEBVIEW_MAIN_FRAME_"+(err==null?"ERROR":err.getErrorCode()));
+                }
+            }
+            @Override public void onReceivedHttpError(WebView v,WebResourceRequest req,android.webkit.WebResourceResponse response){
+                if(req.isForMainFrame()&&response!=null&&(response.getStatusCode()==429||response.getStatusCode()>=500)){
+                    scheduleWebBridgeRecovery("WEBVIEW_HTTP_"+response.getStatusCode());
+                }
+            }
+            @Override public boolean onRenderProcessGone(WebView v,android.webkit.RenderProcessGoneDetail detail){
+                android.util.Log.e("PRIME TRADE","Hidden secure WebView renderer exited; rebuilding only the trusted bridge. didCrash="+(detail!=null&&detail.didCrash()));
+                reportClientHealthEvent("client_runtime_error","WEBVIEW_RENDERER_EXIT",0);
+                rebuildWebBridgeAfterRendererExit(v);
+                return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
@@ -1925,41 +2008,72 @@ public class MainActivity extends FragmentActivity {
         final JSONObject actionIntent=nativeWorkspace!=null&&!nativeWorkspace.isGamingOnly()?nativeBusinessActionIntent(path,method,body):null;
         final JSONObject[] locationHolder=new JSONObject[]{null};
         final Runnable request=()->new Thread(()->{
-            HttpURLConnection connection=null;
+            boolean readOnlyGet="GET".equalsIgnoreCase(method);
+            boolean recovered=false;
             try{
                 String route=path.startsWith("/")?path.substring(1):path;
-                connection=OfficialHttp.open(new URL(new URL(URL),route).toString());
-                connection.setRequestMethod(method);
-                boolean liveGameRequest = route.startsWith("api/game-zone-matches");
-                connection.setConnectTimeout(liveGameRequest ? 8000 : 15000);
-                connection.setReadTimeout(liveGameRequest ? 10000 : 20000);
-                connection.setUseCaches(false);
-                connection.setRequestProperty("Accept","application/json");
-                connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
-                connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
-                if(requestBody!=null){
-                    byte[] bytes=requestBody.toString().getBytes(StandardCharsets.UTF_8);
-                    connection.setDoOutput(true);
-                    connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
-                    connection.setFixedLengthStreamingMode(bytes.length);
-                    try(OutputStream output=connection.getOutputStream()){output.write(bytes);}
-                }
-                int code=connection.getResponseCode();
-                String responseBody=OfficialHttp.readBody(connection,OfficialHttp.MAX_API_RESPONSE_BYTES);
-                if(code<200||code>=300)throw new IllegalStateException(OfficialHttp.safeErrorMessage(responseBody,code));
-                JSONObject response=OfficialHttp.parseJson(responseBody);
-                if(actionIntent!=null&&locationHolder[0]!=null){
-                    try{postNativeBusinessActionLocation(credentials,actionIntent,locationHolder[0],response);}
-                    catch(Exception auditError){
-                        android.util.Log.e("PRIME TRADE","Business action saved but its location audit could not sync",auditError);
-                        runOnUiThread(()->Toast.makeText(MainActivity.this,"Record saved, but its GPS audit stamp could not sync. Reconnect and retry the record log.",Toast.LENGTH_LONG).show());
+                for(int attempt=0;attempt<3;attempt++){
+                    HttpURLConnection connection=null;
+                    try{
+                        connection=OfficialHttp.open(new URL(new URL(URL),route).toString());
+                        connection.setRequestMethod(method);
+                        boolean liveGameRequest = route.startsWith("api/game-zone-matches");
+                        connection.setConnectTimeout(liveGameRequest ? 8000 : 15000);
+                        connection.setReadTimeout(liveGameRequest ? 10000 : 20000);
+                        connection.setUseCaches(false);
+                        connection.setRequestProperty("Accept","application/json");
+                        connection.setRequestProperty("Cookie",credentials.optString("cookie",""));
+                        connection.setRequestProperty("x-pt-session",credentials.optString("session",""));
+                        if(requestBody!=null){
+                            byte[] bytes=requestBody.toString().getBytes(StandardCharsets.UTF_8);
+                            connection.setDoOutput(true);
+                            connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                            connection.setFixedLengthStreamingMode(bytes.length);
+                            try(OutputStream output=connection.getOutputStream()){output.write(bytes);}
+                        }
+                        int code=connection.getResponseCode();
+                        String responseBody=OfficialHttp.readBody(connection,OfficialHttp.MAX_API_RESPONSE_BYTES);
+                        if(code<200||code>=300){
+                            boolean transientStatus=code==408||code==429||code==500||code==502||code==503||code==504;
+                            if(readOnlyGet&&transientStatus&&attempt<2){
+                                recovered=true;
+                            }else{
+                                throw new IllegalStateException(OfficialHttp.safeErrorMessage(responseBody,code));
+                            }
+                        }else{
+                            JSONObject response=OfficialHttp.parseJson(responseBody);
+                            if(actionIntent!=null&&locationHolder[0]!=null){
+                                try{postNativeBusinessActionLocation(credentials,actionIntent,locationHolder[0],response);}
+                                catch(Exception auditError){
+                                    android.util.Log.e("PRIME TRADE","Business action saved but its location audit could not sync",auditError);
+                                    runOnUiThread(()->Toast.makeText(MainActivity.this,"Record saved, but its GPS audit stamp could not sync. Reconnect and retry the record log.",Toast.LENGTH_LONG).show());
+                                }
+                            }
+                            if(recovered)reportClientHealthEvent("client_recovery_succeeded","NATIVE_READ_RETRY",code);
+                            JSONObject finalResponse=response;
+                            runOnUiThread(()->callback.complete(finalResponse,null));
+                            return;
+                        }
+                    }catch(java.io.IOException networkError){
+                        if(!readOnlyGet||attempt>=2)throw networkError;
+                        recovered=true;
+                    }finally{
+                        if(connection!=null)connection.disconnect();
+                    }
+                    if(readOnlyGet&&attempt<2){
+                        try{Thread.sleep(attempt==0?450L:1100L);}
+                        catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new java.io.IOException("Native API retry was interrupted.",interrupted);}
                     }
                 }
-                runOnUiThread(()->callback.complete(response,null));
+                throw new java.io.IOException("The bounded native GET recovery retry limit was reached.");
             }catch(Exception error){
                 String message=error.getMessage()==null?"Official request could not be completed.":error.getMessage();
+                if(!"/api/staff/client-health".equals(path)&&
+                    (error instanceof java.io.IOException||message.matches("(?s).*\\b(408|429|5[0-9]{2})\\b.*")||
+                     message.toLowerCase(java.util.Locale.ROOT).contains("timed out")))
+                    reportClientHealthEvent("client_runtime_error","NATIVE_API_REQUEST",0);
                 runOnUiThread(()->callback.complete(null,message));
-            }finally{if(connection!=null)connection.disconnect();}
+            }
         },"pt-native-api").start();
 
         if(actionIntent!=null){
