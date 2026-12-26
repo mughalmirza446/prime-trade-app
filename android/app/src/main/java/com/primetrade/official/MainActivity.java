@@ -812,16 +812,33 @@ public class MainActivity extends FragmentActivity {
         long now=SystemClock.elapsedRealtime();
         if(now-lastClientTelemetryAt<12_000L)return;
         lastClientTelemetryAt=now;
+        String safeCode=(errorCode==null?"CLIENT_EVENT":errorCode.replaceAll("[^A-Za-z0-9_.:-]","_"));
+        if(safeCode.length()>60)safeCode=safeCode.substring(0,60);
+        final String telemetryCode=safeCode;
         JSONObject body=new JSONObject();
         try{
             body.put("event_id",UUID.randomUUID().toString());
             body.put("event_type",eventType);
-            body.put("error_code",errorCode==null?"CLIENT_EVENT":errorCode.replaceAll("[^A-Za-z0-9_.:-]","_").substring(0,Math.min(60,errorCode.replaceAll("[^A-Za-z0-9_.:-]","_").length())));
+            body.put("error_code",telemetryCode);
             body.put("http_status",httpStatus>=100&&httpStatus<=599?httpStatus:JSONObject.NULL);
             body.put("platform","Android APK");
             body.put("app_version",BuildConfig.VERSION_NAME);
         }catch(Exception ignored){return;}
-        nativeApiRequest("/api/staff/client-health","POST",body,(data,error)->{});
+        nativeApiRequest("/api/staff/client-health","POST",body,(data,error)->{
+            if(error==null&&data!=null&&data.optBoolean("ok",false)&&telemetryCode.startsWith("PREVIOUS_PROCESS_CRASH_")){
+                getSharedPreferences(PREFS,MODE_PRIVATE).edit()
+                        .remove("pt_pending_crash_type")
+                        .remove("pt_pending_crash_at")
+                        .apply();
+            }
+        });
+    }
+
+    private void flushPendingCrashSignal(){
+        if(!AuthVault.hasCredentials(this)||!internet())return;
+        String crash=getSharedPreferences(PREFS,MODE_PRIVATE).getString("pt_pending_crash_type","");
+        if(crash==null||crash.trim().isEmpty())return;
+        reportClientHealthEvent("client_runtime_error","PREVIOUS_PROCESS_CRASH_"+crash,0);
     }
 
     private void scheduleWebBridgeRecovery(String recoveryCode){
@@ -1368,6 +1385,7 @@ public class MainActivity extends FragmentActivity {
 
     private void activateVerifiedNativeSession(){
         if(!locationVerifiedThisLaunch||!AuthVault.hasCredentials(this)||nativeWorkspace==null)return;
+        flushPendingCrashSignal();
         if(nativeWorkspace.isGamingOnly()){
             stopNativePresenceHeartbeat();
             trackGameZoneSection(nativeSection);
