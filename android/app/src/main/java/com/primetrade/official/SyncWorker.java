@@ -27,6 +27,15 @@ public class SyncWorker extends Worker {
         store = new OfflineStore(context);
     }
 
+    private Result retryWithRecoveryMarker() {
+        getApplicationContext()
+                .getSharedPreferences("prime_trade_secure_settings", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("pt_sync_recovery_pending", true)
+                .apply();
+        return androidx.work.ListenableWorker.Result.retry();
+    }
+
     @NonNull @Override public Result doWork() {
         // WorkManager can start in the background before MainActivity is shown.
         // Business sync stays paused until this app process has passed its fresh
@@ -36,7 +45,7 @@ public class SyncWorker extends Worker {
                 .getSharedPreferences("prime_trade_secure_settings",Context.MODE_PRIVATE)
                 .getBoolean("pt_location_verified_this_launch",false);
         if(!verified)return Result.success();
-        if (!hasValidatedInternet()) return Result.retry();
+        if (!hasValidatedInternet()) return retryWithRecoveryMarker();
         JSONObject auth = AuthVault.read(getApplicationContext());
         if (auth == null) return Result.failure();
         String session = auth.optString("session", "");
@@ -46,7 +55,7 @@ public class SyncWorker extends Worker {
         try {
             HttpResult staffResult;
             try{staffResult=request("/api/staff/profile","GET",null,cookie,session);}
-            catch(Exception networkError){return Result.retry();}
+            catch(Exception networkError){return retryWithRecoveryMarker();}
             if(staffResult.code==401)return Result.failure();
             if(staffResult.code==403)return Result.success();
             if(staffResult.code<200||staffResult.code>=300)return staffResult.code>=500||staffResult.code==429?Result.retry():Result.success();
@@ -72,14 +81,14 @@ public class SyncWorker extends Worker {
                 try {
                     result = request("/api/data?type=" + item.type, "POST", body.toString(), cookie, session);
                 } catch (Exception networkError) {
-                    return Result.retry();
+                    return retryWithRecoveryMarker();
                 }
 
                 if (result.code == 401) {
                     store.setMutationError(item.id, "Your PRIME TRADE sign-in expired. Connect to the internet and sign in again.");
                     return Result.failure();
                 }
-                if (result.code >= 500 || result.code == 408 || result.code == 429) return Result.retry();
+                if (result.code >= 500 || result.code == 408 || result.code == 429) return retryWithRecoveryMarker();
                 if (result.code < 200 || result.code >= 300) {
                     JSONObject error = parseError(result.body);
                     store.setMutationError(item.id, error.optString("error", "The Official server rejected this entry (" + result.code + ")."));
@@ -94,14 +103,14 @@ public class SyncWorker extends Worker {
                             || !Double.isFinite(response.optDouble("stock_quantity", Double.NaN))) {
                         // Keep the outbox item. A 2xx response without the documented
                         // acknowledgement must never delete a locally saved stock movement.
-                        return Result.retry();
+                        return retryWithRecoveryMarker();
                     }
                 } else {
                     JSONObject row = response.optJSONObject("row");
                     long id = row == null ? 0L : row.optLong("id", 0L);
                     if (id <= 0L) {
                         // Server writes are idempotent by client_mutation_id, so a retry is safe.
-                        return Result.retry();
+                        return retryWithRecoveryMarker();
                     }
                     serverId = String.valueOf(id);
                 }
@@ -112,14 +121,14 @@ public class SyncWorker extends Worker {
                         HttpResult auditResult=request("/api/staff/login-location","POST",
                                 actionLocationAudit.toString(),cookie,session);
                         if(auditResult.code>=500||auditResult.code==408||auditResult.code==429)
-                            return Result.retry();
+                            return retryWithRecoveryMarker();
                         if(auditResult.code<200||auditResult.code>=300){
                             store.setMutationError(item.id,
                                     "Business record saved, but its GPS audit stamp could not be recorded ("+auditResult.code+"). Reconnect, review location permission and retry.");
                             return Result.success();
                         }
                     }catch(Exception auditNetworkError){
-                        return Result.retry();
+                        return retryWithRecoveryMarker();
                     }
                 }
                 store.markSynced(item, serverId);
@@ -139,7 +148,7 @@ public class SyncWorker extends Worker {
                     if (result.code < 200 || result.code >= 300) return result.code >= 500 ? Result.retry() : Result.success();
                     store.saveCache(type, parse(result.body));
                 } catch (Exception networkError) {
-                    return Result.retry();
+                    return retryWithRecoveryMarker();
                 }
             }
 
@@ -159,23 +168,42 @@ public class SyncWorker extends Worker {
                     return suppliers.code >= 500 || suppliers.code == 429 ? Result.retry() : Result.success();
                 }
             } catch (Exception networkError) {
-                return Result.retry();
+                return retryWithRecoveryMarker();
             }
 
             try {
                 HttpResult profile = request("/api/profile", "GET", null, cookie, session);
                 if (profile.code >= 200 && profile.code < 300) store.saveCache("profile", parse(profile.body));
                 else if (profile.code == 401) return Result.failure();
-            } catch (Exception ignored) { return Result.retry(); }
+            } catch (Exception ignored) { return retryWithRecoveryMarker(); }
 
             try {
                 HttpResult summary = request("/api/summary", "GET", null, cookie, session);
                 if (summary.code >= 200 && summary.code < 300) store.saveCache("summary", parse(summary.body));
             } catch (Exception ignored) { /* Cached business rows still remain usable. */ }
 
+            android.content.SharedPreferences syncPrefs=getApplicationContext()
+                    .getSharedPreferences("prime_trade_secure_settings",Context.MODE_PRIVATE);
+            if(syncPrefs.getBoolean("pt_sync_recovery_pending",false)){
+                JSONObject recoveredEvent=new JSONObject();
+                try{
+                    recoveredEvent.put("event_id",java.util.UUID.randomUUID().toString());
+                    recoveredEvent.put("event_type","client_sync_recovered");
+                    recoveredEvent.put("error_code","ANDROID_OFFLINE_SYNC_RECOVERED");
+                    recoveredEvent.put("platform","Android APK");
+                    recoveredEvent.put("app_version",BuildConfig.VERSION_NAME);
+                    HttpResult telemetry=request("/api/staff/client-health","POST",recoveredEvent.toString(),cookie,session);
+                    if(telemetry.code>=200&&telemetry.code<300){
+                        syncPrefs.edit().remove("pt_sync_recovery_pending").apply();
+                    }
+                }catch(Exception telemetryError){
+                    // Business sync has succeeded. A missing telemetry event must not
+                    // turn a successful financial sync into a failed worker run.
+                }
+            }
             return Result.success();
         } catch (Exception e) {
-            return Result.retry();
+            return retryWithRecoveryMarker();
         } finally {
             store.close();
         }
