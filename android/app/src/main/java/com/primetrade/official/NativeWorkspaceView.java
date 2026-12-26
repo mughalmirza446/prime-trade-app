@@ -5604,6 +5604,7 @@ public class NativeWorkspaceView extends LinearLayout {
                     "Available: "+number(availableStock(row))+" "+row.optString("unit","piece"),
                     pendingLabel(row),searchIndex(row.optString("name",""),row.optString("sku",""),row.optString("barcode","")));
         }
+        addInventoryLotRadar();
         if(canViewBusinessRecords("stock")){
             JSONArray stockRows=sortedNewestFirst(store.rows("stock"),"stock");
             cardTitle("Recent movements");
@@ -5614,6 +5615,78 @@ public class NativeWorkspaceView extends LinearLayout {
             empty("Previous stock movement records are restricted by your rank. Current product quantities remain available for assigned warehouse operations.");
         }
     }
+    private void addInventoryLotRadar(){
+        cardTitle("Batch & expiry intelligence");
+        LinearLayout panel=new LinearLayout(activity);panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(12),dp(12),dp(12),dp(12));
+        panel.setBackground(gradient(0xFFFFFFFF,0xFFF1F7F4,14,0xFFDCE9E3));
+        LinearLayout.LayoutParams panelLp=new LinearLayout.LayoutParams(-1,-2);
+        panelLp.topMargin=dp(6);panelLp.bottomMargin=dp(12);body.addView(panel,panelLp);
+        TextView intro=new TextView(activity);
+        intro.setText("Supplier batches, live available quantity and expiry risk · sales allocate by FEFO · expired batches are blocked for new cash memos.");
+        intro.setTextColor(MUTED);intro.setTextSize(10);intro.setPadding(0,0,0,dp(8));panel.addView(intro);
+        ProgressBar loading=new ProgressBar(activity);panel.addView(loading,new LinearLayout.LayoutParams(dp(28),dp(28)));
+        if(remoteAction==null||!androidOnline()){
+            TextView offline=new TextView(activity);
+            offline.setText("Connect to PRIME TRADE to view the live batch ledger. The current stock snapshot remains available above.");
+            offline.setTextColor(MUTED);offline.setTextSize(10);panel.addView(offline);loading.setVisibility(GONE);return;
+        }
+        remoteAction.request("/api/inventory-lots","GET",null,(data,error)->activity.runOnUiThread(()->{
+            if(!panel.isAttachedToWindow()||!"warehouse".equals(section))return;
+            panel.removeAllViews();
+            if(error!=null&&!error.isEmpty()||data==null||!data.optBoolean("ok",false)){
+                TextView failed=new TextView(activity);
+                failed.setText(error==null||error.isEmpty()?"Live batch data could not be loaded. Refresh the Warehouse screen and retry.":error);
+                failed.setTextColor(0xFF9A4C36);failed.setTextSize(10);panel.addView(failed);
+                Button retry=actionButton("↻ Retry batch & expiry data");
+                retry.setOnClickListener(v->render("warehouse"));panel.addView(retry,new LinearLayout.LayoutParams(-1,dp(40)));
+                return;
+            }
+            JSONObject summary=data.optJSONObject("summary");if(summary==null)summary=new JSONObject();
+            JSONArray lots=data.optJSONArray("lots");if(lots==null)lots=new JSONArray();
+            String todayDate=today(),weekEnd=dateAfterDays(7),monthEnd=dateAfterDays(30);
+            double expiredQty=summary.optDouble("expired_quantity",0d);
+            String[] metricNames={"Expired qty","Due in 7 days","Due in 30 days","No expiry"};
+            String[] metricValues={number(expiredQty),String.valueOf(summary.optInt("expiring_7d_lots",0)),String.valueOf(summary.optInt("expiring_30d_lots",0)),String.valueOf(summary.optInt("no_expiry_lots",0))};
+            LinearLayout metrics=new LinearLayout(activity);metrics.setOrientation(HORIZONTAL);
+            for(int i=0;i<metricNames.length;i++){
+                LinearLayout tile=new LinearLayout(activity);tile.setOrientation(VERTICAL);
+                tile.setPadding(dp(8),dp(8),dp(8),dp(8));tile.setBackground(gradient(0xFFF4F8F6,0xFFFFFFFF,10,0xFFE0EAE5));
+                TextView value=new TextView(activity);value.setText(metricValues[i]);value.setTextColor(i==0&&expiredQty>0?0xFFB3483D:NAVY);value.setTypeface(Typeface.DEFAULT,Typeface.BOLD);value.setTextSize(17);tile.addView(value);
+                TextView label=new TextView(activity);label.setText(metricNames[i]);label.setTextColor(MUTED);label.setTextSize(8);tile.addView(label);
+                LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,-2,1f);tileLp.setMargins(dp(2),0,dp(2),dp(4));metrics.addView(tile,tileLp);
+            }
+            panel.addView(metrics);
+            TextView subhead=new TextView(activity);subhead.setText("ACTIVE INVENTORY LOTS · EARLIEST EXPIRY FIRST");subhead.setTextColor(0xFF317361);subhead.setTypeface(Typeface.DEFAULT,Typeface.BOLD);subhead.setTextSize(9);subhead.setPadding(0,dp(8),0,dp(5));panel.addView(subhead);
+            int shown=0;
+            for(int i=0;i<lots.length()&&shown<30;i++){
+                JSONObject lot=lots.optJSONObject(i);if(lot==null)continue;
+                String expiry=lot.optString("expiry_date","");if(expiry.length()>10)expiry=expiry.substring(0,10);
+                String statusLabel="NO EXPIRY RECORDED";
+                if(!expiry.isEmpty()){
+                    if(expiry.compareTo(todayDate)<0)statusLabel="EXPIRED · blocked for new sales";
+                    else if(expiry.compareTo(weekEnd)<=0)statusLabel="EXPIRING IN 7 DAYS";
+                    else if(expiry.compareTo(monthEnd)<=0)statusLabel="EXPIRING IN 30 DAYS";
+                    else statusLabel="IN DATE";
+                }
+                String line="Lot "+lot.optString("lot_code",String.valueOf(lot.optLong("id")))+
+                    " · Available "+number(lot.optDouble("available_quantity"))+" "+lot.optString("unit","")+
+                    " · Expiry "+(expiry.isEmpty()?"not recorded":expiry)+
+                    " · "+lot.optString("supplier_name",lot.optString("source_type",""));
+                addListRowTo(panel,lot.optString("product_name","Product"),line,statusLabel,
+                    searchIndex(lot.optString("product_name",""),lot.optString("sku",""),lot.optString("lot_code",""),expiry));
+                shown++;
+            }
+            if(shown==0){
+                TextView emptyLots=new TextView(activity);emptyLots.setText("No active lot records are currently available for this branch.");emptyLots.setTextColor(MUTED);emptyLots.setTextSize(10);panel.addView(emptyLots);
+            }
+            if(data.optBoolean("has_more",false)){
+                TextView more=new TextView(activity);more.setText("The live ledger contains more than 30 active lots. The latest expiry-first entries are shown here; the Official Web radar provides the full list.");
+                more.setTextColor(MUTED);more.setTextSize(9);more.setPadding(0,dp(8),0,0);panel.addView(more);
+            }
+        }));
+    }
+
     private void renderList(String type,String title,String first,String second,Runnable add) {
         heading(title,"Search each record, filter by date and sync status, then open a record to review its saved details.");
         if(!isBusinessRecordReadOnly()&&allowed(type)){
@@ -6069,6 +6142,12 @@ public class NativeWorkspaceView extends LinearLayout {
                     jsonPut(item,"create_raw_material",line.createRawMaterial.isChecked());
                     if(line.createRawMaterial.isChecked())jsonPut(item,"unit",String.valueOf(line.unit.getSelectedItem()));
                 }
+                String lot=text(line.lotCode),expiry=text(line.expiryDate);
+                if((!lot.isEmpty()||!expiry.isEmpty())&&pos==0&&!line.createRawMaterial.isChecked())
+                    throw new IllegalArgumentException("Batch / expiry details require a stock product or the Create Raw Material option.");
+                if(!expiry.isEmpty()&&!isIsoDate(expiry))throw new IllegalArgumentException("Enter a real batch expiry date in YYYY-MM-DD format.");
+                if(!lot.isEmpty())jsonPut(item,"lot_code",lot);
+                if(!expiry.isEmpty())jsonPut(item,"expiry_date",expiry);
                 jsonPut(item,"quantity",q);jsonPut(item,"unit_cost",cost);itemArray.put(item);
             }
             String taxLabel=text(taxName);double taxRate=decimal(taxValue);String taxMode=taxMethod.getSelectedItemPosition()==0?"percent":"fixed";
@@ -6080,8 +6159,10 @@ public class NativeWorkspaceView extends LinearLayout {
     }
 
     private static final class SupplierLineInput {
-        final LinearLayout card;final Spinner product,unit;final CheckBox createRawMaterial;final EditText customName,quantity,cost;
-        SupplierLineInput(LinearLayout card,Spinner product,Spinner unit,CheckBox createRawMaterial,EditText customName,EditText quantity,EditText cost){this.card=card;this.product=product;this.unit=unit;this.createRawMaterial=createRawMaterial;this.customName=customName;this.quantity=quantity;this.cost=cost;}
+        final LinearLayout card;final Spinner product,unit;final CheckBox createRawMaterial;final EditText customName,quantity,cost,lotCode,expiryDate;
+        SupplierLineInput(LinearLayout card,Spinner product,Spinner unit,CheckBox createRawMaterial,EditText customName,EditText quantity,EditText cost,EditText lotCode,EditText expiryDate){
+            this.card=card;this.product=product;this.unit=unit;this.createRawMaterial=createRawMaterial;this.customName=customName;this.quantity=quantity;this.cost=cost;this.lotCode=lotCode;this.expiryDate=expiryDate;
+        }
     }
 
     private void addSupplierPurchaseLine(LinearLayout host,List<JSONObject> products,List<String> labels,List<SupplierLineInput> lines){
@@ -6094,7 +6175,9 @@ public class NativeWorkspaceView extends LinearLayout {
         Spinner unit=new Spinner(activity);unit.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,units));unit.setEnabled(false);card.addView(unit,new LinearLayout.LayoutParams(-1,dp(42)));
         EditText quantity=field(card,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText cost=field(card,"Unit purchase cost (PKR) *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        SupplierLineInput input=new SupplierLineInput(card,picker,unit,createRaw,custom,quantity,cost);
+        EditText lotCode=field(card,"Batch / lot code (optional)",InputType.TYPE_CLASS_TEXT);
+        EditText expiryDate=field(card,"Expiry date (YYYY-MM-DD · optional)",InputType.TYPE_CLASS_DATETIME);
+        SupplierLineInput input=new SupplierLineInput(card,picker,unit,createRaw,custom,quantity,cost,lotCode,expiryDate);
         picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
                 if(position>0&&position<=products.size()){
@@ -9077,6 +9160,8 @@ private String privateMediaSize(long bytes) {
         LinearLayout box=formBox();Spinner product=new Spinner(activity);product.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));box.addView(product,new LinearLayout.LayoutParams(-1,dp(48)));
         Spinner direction=new Spinner(activity);direction.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"Stock IN","Stock OUT"}));box.addView(direction,new LinearLayout.LayoutParams(-1,dp(48)));
         EditText quantity=field(box,"Quantity *",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText lotCode=field(box,"Batch / lot code (Stock IN)",InputType.TYPE_CLASS_TEXT);
+        EditText expiryDate=field(box,"Expiry date (YYYY-MM-DD · Stock IN)",InputType.TYPE_CLASS_DATETIME);
         EditText reference=field(box,"Reference",InputType.TYPE_CLASS_TEXT);
         EditText note=field(box,"Note",InputType.TYPE_CLASS_TEXT);
         showForm("Stock movement",box,"Save offline",()->{
@@ -9084,7 +9169,12 @@ private String privateMediaSize(long bytes) {
             JSONObject p=available.get(product.getSelectedItemPosition());long productId=p.optLong("id");
             if(direction.getSelectedItemPosition()==1&&q>availableStock(p))throw new IllegalArgumentException("Not enough locally available stock after pending offline entries.");
             String dir=direction.getSelectedItemPosition()==0?"in":"out";
-            JSONObject body=new JSONObject();jsonPut(body,"product_id",productId);jsonPut(body,"direction",dir);jsonPut(body,"quantity",q);jsonPut(body,"reference",text(reference));jsonPut(body,"note",text(note));jsonPut(body,"movement_date",today());
+            String expiry=text(expiryDate);
+            if(!expiry.isEmpty()&&!isIsoDate(expiry))throw new IllegalArgumentException("Enter the expiry date as a real YYYY-MM-DD date.");
+            JSONObject body=new JSONObject();jsonPut(body,"product_id",productId);jsonPut(body,"direction",dir);jsonPut(body,"quantity",q);
+            if(!text(lotCode).isEmpty())jsonPut(body,"lot_code",text(lotCode));
+            if(!expiry.isEmpty())jsonPut(body,"expiry_date",expiry);
+            jsonPut(body,"reference",text(reference));jsonPut(body,"note",text(note));jsonPut(body,"movement_date",today());
             long id=store.nextLocalId();JSONObject row=new JSONObject();jsonPut(row,"id",id);jsonPut(row,"product_name",p.optString("name"));jsonPut(row,"movement_type","adjustment");jsonPut(row,"quantity",dir.equals("in")?q:-q);jsonPut(row,"reference",text(reference));jsonPut(row,"note",text(note));jsonPut(row,"movement_date",today());
             enqueue("stock","stock",row,body,String.valueOf(id));
         });
