@@ -808,7 +808,7 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void reportClientHealthEvent(String eventType,String errorCode,int httpStatus){
-        if(!AuthVault.hasCredentials(this)||!internet()||nativeWorkspace==null||nativeWorkspace.isGamingOnly())return;
+        if(!AuthVault.hasCredentials(this)||!internet()||nativeWorkspace==null)return;
         long now=SystemClock.elapsedRealtime();
         if(now-lastClientTelemetryAt<12_000L)return;
         lastClientTelemetryAt=now;
