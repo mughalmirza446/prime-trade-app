@@ -2,6 +2,7 @@ import java.awt.Color as AwtColor
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.security.MessageDigest
+import java.util.Base64
 import javax.imageio.ImageIO
 
 plugins {
@@ -157,7 +158,7 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
         val embeddedLogoBase64 = Regex("href=\\\"data:image/jpeg;base64,([^\\\"]+)\\\"")
             .find(stampSvg)?.groupValues?.get(1)
             ?: error("The official stamp must embed the original PRIME TRADE JPEG logo.")
-        val embeddedLogoBytes = java.util.Base64.getDecoder().decode(embeddedLogoBase64)
+        val embeddedLogoBytes = Base64.getDecoder().decode(embeddedLogoBase64)
         val embeddedLogoSha256 = MessageDigest.getInstance("SHA-256").digest(embeddedLogoBytes)
             .joinToString("") { "%02x".format(it) }
         check(embeddedLogoSha256 == expectedSha256) {
