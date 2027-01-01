@@ -6567,14 +6567,21 @@ private String privateMediaSize(long bytes) {
         Button check = primaryButton("◈  Run local integrity & resource check");
         check.setOnClickListener(v -> {
             check.setEnabled(false);
-            boolean healthy = store.verifyDatabaseIntegrity();
-            int afterIssues = store.integrityIssueCount();
-            String message = healthy
-                    ? "Local SQLite quick-check passed. No business records or pending mutations were changed."
-                    : "Local integrity check needs review. Keep this app installed; encrypted records were not automatically reset.";
-            if (afterIssues > 0) message += " Recorded integrity warning(s): " + afterIssues + ".";
-            Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
-            render("settings");
+            Toast.makeText(activity, "Checking local SQLite integrity in the background…", Toast.LENGTH_SHORT).show();
+            Thread worker = new Thread(() -> {
+                boolean healthy = store.verifyDatabaseIntegrity();
+                int afterIssues = store.integrityIssueCount();
+                String message = healthy
+                        ? "Local SQLite quick-check passed. No business records or pending mutations were changed."
+                        : "Local integrity check needs review. Keep this app installed; encrypted records were not automatically reset.";
+                if (afterIssues > 0) message += " Recorded integrity warning(s): " + afterIssues + ".";
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                    render("settings");
+                });
+            }, "pt-resource-integrity-check");
+            worker.setDaemon(true);
+            worker.start();
         });
         body.addView(check);
     }
