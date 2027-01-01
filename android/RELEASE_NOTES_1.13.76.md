@@ -8,6 +8,15 @@
 - Reuses the existing encrypted OfflineStore and Android Keystore AES-GCM protection.
 - No new Android permissions or network telemetry.
 
+
+## Official Brand Stamp & Professional Printing
+
+- Uses the exact checksum-verified original PRIME TRADE logo inside the shared green-and-gold official stamp artwork.
+- Adds the official stamp to native A4, A5 and A6 invoice PDFs and to 80 mm, 58 mm compact and 58 mm ultra-compact thermal receipts.
+- Adds an issuer signature line across the lower area of the stamp so the bill can be manually signed.
+- Adds a non-destructive local SQLite integrity and storage-footprint check in Settings.
+- Android CI validates that the canonical stamp embeds the exact original logo bytes before building.
+
 ## Safety
 
 - Existing pending invoice/payment outbox and server-acknowledgement semantics are unchanged.
