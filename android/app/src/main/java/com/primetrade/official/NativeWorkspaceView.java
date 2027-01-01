@@ -6587,6 +6587,61 @@ private String privateMediaSize(long bytes) {
         body.addView(check);
     }
 
+    private void runLocalIntegrityResourceCheck(Button trigger) {
+        if(trigger!=null){trigger.setEnabled(false);trigger.setText("Checking local database…");}
+        Thread worker=new Thread(()->{
+            boolean healthy=false;
+            int cache=-1,localRows=-1,pending=-1,failed=-1,issues=-1;
+            long bytes=0L;
+            String failure=null;
+            try {
+                healthy=store.verifyDatabaseIntegrity();
+                cache=store.cacheCount();
+                localRows=store.localRowCount();
+                pending=store.pendingCount();
+                failed=store.failedCount();
+                issues=store.integrityIssueCount();
+                File database=activity.getDatabasePath("prime_trade_offline.db");
+                if(database.isFile())bytes+=database.length();
+                File wal=new File(database.getPath()+"-wal");
+                File shm=new File(database.getPath()+"-shm");
+                if(wal.isFile())bytes+=wal.length();
+                if(shm.isFile())bytes+=shm.length();
+            } catch(Exception error) {
+                failure=error.getMessage()==null?"The local check could not be completed.":error.getMessage();
+            }
+            final boolean databaseHealthy=healthy;
+            final int cacheCount=cache,localRowCount=localRows,pendingCount=pending,failedCount=failed,issueCount=issues;
+            final long databaseBytes=bytes;
+            final String errorText=failure;
+            activity.runOnUiThread(()->{
+                if(trigger!=null){trigger.setEnabled(true);trigger.setText("Run local integrity & resource check");}
+                String size=databaseBytes>=1024L*1024L
+                        ?String.format(Locale.US,"%.2f MB",databaseBytes/(1024d*1024d))
+                        :String.format(Locale.US,"%.1f KB",databaseBytes/1024d);
+                String status=errorText!=null?"CHECK NEEDS ATTENTION":databaseHealthy?"SQLITE INTEGRITY · PASS":"SQLITE INTEGRITY · FAILED";
+                String message=status
+                        +"\nLocal database footprint: "+size
+                        +"\nEncrypted API cache entries: "+cacheCount
+                        +"\nLocal optimistic rows: "+localRowCount
+                        +"\nPending offline mutations: "+pendingCount
+                        +"\nFailed / quarantined mutations: "+failedCount
+                        +"\nRecorded integrity warnings: "+issueCount
+                        +"\n\n"+(errorText!=null?errorText:
+                            databaseHealthy&&failedCount==0&&issueCount==0
+                                ?"No local integrity or sync-queue issue was detected."
+                                :"Review the recorded warnings and pending queue before signing out or changing devices.")
+                        +"\n\nPRIME TRADE does not automatically clear this database. Do not clear app storage or uninstall to resolve an integrity warning.";
+                new AlertDialog.Builder(activity)
+                        .setTitle("Local integrity & resource check")
+                        .setMessage(message)
+                        .setPositiveButton("Close",null)
+                        .show();
+            });
+        },"pt-local-integrity-check");
+        worker.start();
+    }
+
     private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
         addNativeSecurityCommandPanel();
@@ -6672,6 +6727,14 @@ private String privateMediaSize(long bytes) {
                         ?"No local encryption or cache-integrity exceptions have been recorded by this app."
                         :"The app recorded "+integrityCount+" integrity warning(s). Affected encrypted records are retained and excluded from sync until recovery.",
                 integrityCount==0?"NO RECORDED ISSUES":"REVIEW REQUIRED");
+        Button integrityAction=primaryButton("Run local integrity & resource check");
+        integrityAction.setOnClickListener(v->runLocalIntegrityResourceCheck(integrityAction));
+        body.addView(integrityAction);
+        TextView integrityNote=new TextView(activity);
+        integrityNote.setText("Runs SQLite quick_check and checks encrypted cache, local rows and pending sync counts. It never deletes or rewrites business records.");
+        integrityNote.setTextColor(MUTED);integrityNote.setTextSize(9);integrityNote.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams integrityNoteLp=new LinearLayout.LayoutParams(-1,-2);
+        integrityNoteLp.topMargin=dp(5);integrityNoteLp.bottomMargin=dp(8);body.addView(integrityNote,integrityNoteLp);
         addListRow("Automatic sync & outbox",
                 "Pending business entries stay in the encrypted local outbox. A record is removed from that queue only after a valid server acknowledgement. Corrupt entries are quarantined, not auto-retried.",
                 store.pendingCount()+" pending · "+store.failedCount()+" needing attention");
@@ -7424,6 +7487,68 @@ private String privateMediaSize(long bytes) {
         lp.bottomMargin=dp(6);parent.addView(card,lp);
     }
 
+    /**
+     * Builds the native PDF seal from the checksum-verified original PRIME TRADE logo.
+     * The source logo itself is drawn as-is; only the surrounding stamp ring is added.
+     */
+    private Bitmap createOfficialStampBitmap(int size) {
+        int edge=Math.max(180,Math.min(512,size));
+        Bitmap stamp=Bitmap.createBitmap(edge,edge,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(stamp);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0xFFFFFEF8);
+        canvas.drawCircle(edge/2f,edge/2f,edge*.475f,paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(edge*.026f);
+        paint.setColor(0xFF14533F);
+        canvas.drawCircle(edge/2f,edge/2f,edge*.465f,paint);
+        paint.setStrokeWidth(edge*.012f);
+        paint.setColor(0xFFC69A47);
+        canvas.drawCircle(edge/2f,edge/2f,edge*.425f,paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFF14533F);
+        paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(edge*.075f);
+        Path topArc=new Path();
+        topArc.addArc(new RectF(edge*.13f,edge*.13f,edge*.87f,edge*.87f),205f,130f);
+        canvas.drawTextOnPath("PRIME TRADE",topArc,0f,0f,paint);
+
+        paint.setColor(Color.WHITE);
+        canvas.drawRoundRect(new RectF(edge*.225f,edge*.275f,edge*.775f,edge*.765f),
+                edge*.035f,edge*.035f,paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(edge*.009f);
+        paint.setColor(0xFFC69A47);
+        canvas.drawRoundRect(new RectF(edge*.225f,edge*.275f,edge*.775f,edge*.765f),
+                edge*.035f,edge*.035f,paint);
+        paint.setStyle(Paint.Style.FILL);
+        Bitmap logo=null;
+        try(java.io.InputStream input=activity.getAssets().open("prime_trade_original_logo.jpg")) {
+            logo=BitmapFactory.decodeStream(input);
+        } catch(Exception error) {
+            android.util.Log.e("PRIME TRADE","Original PRIME TRADE logo could not be loaded for the official stamp.",error);
+        }
+        if(logo!=null) {
+            Paint logoPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(logo,null,new RectF(edge*.245f,edge*.295f,edge*.755f,edge*.745f),logoPaint);
+            logo.recycle();
+        }
+        paint.setColor(0xFF14533F);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        paint.setTextSize(edge*.050f);
+        canvas.drawText("TRUST & QUANTITY",edge/2f,edge*.895f,paint);
+        return stamp;
+    }
+
+    private void drawOfficialStamp(Canvas canvas,float left,float top,float size) {
+        Bitmap stamp=createOfficialStampBitmap(320);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(stamp,null,new RectF(left,top,left+size,top+size),paint);
+        stamp.recycle();
+    }
+
     private int drawInvoicePdfHeader(Canvas canvas,Paint paint,JSONObject invoice,boolean provisional,boolean officialConfirmed,int pageNumber) {
         paint.setColor(NAVY);paint.setTextSize(pageNumber==1?22:14);
         paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
@@ -7487,21 +7612,30 @@ private String privateMediaSize(long bytes) {
 
     private File createInvoicePdfFile(JSONObject invoice,JSONArray items,JSONArray taxLines,
                                       JSONObject customer,boolean provisional,boolean officialConfirmed) throws Exception {
+        return createInvoicePdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed,"A4");
+    }
+
+    private File createInvoicePdfFile(JSONObject invoice,JSONArray items,JSONArray taxLines,
+                                      JSONObject customer,boolean provisional,boolean officialConfirmed,
+                                      String paperSize) throws Exception {
+        int pageWidth="A6".equals(paperSize)?298:"A5".equals(paperSize)?420:595;
+        int pageHeight="A6".equals(paperSize)?420:"A5".equals(paperSize)?595:842;
+        float pageScale=pageWidth/595f;
         PdfDocument document=new PdfDocument();
         try{
             File directory=new File(activity.getCacheDir(),"reports");
             if(!directory.exists()&&!directory.mkdirs())throw new IllegalStateException("Could not prepare the private invoice folder.");
             int pageNumber=1;
-            PdfDocument.Page page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
-            Canvas canvas=page.getCanvas();Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            PdfDocument.Page page=document.startPage(new PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create());
+            Canvas canvas=page.getCanvas();canvas.scale(pageScale,pageScale);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
             int y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
             for(int i=0;i<items.length();i++){
                 JSONObject item=items.optJSONObject(i);if(item==null)continue;
                 if(y>735){
                     canvas.drawText("Continued on next page",40,810,paint);
                     document.finishPage(page);pageNumber++;
-                    page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
-                    canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
+                    page=document.startPage(new PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create());
+                    canvas=page.getCanvas();canvas.scale(pageScale,pageScale);y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
                 }
                 String name=item.optString("product_name",item.optString("name","Item"));
                 if(name.length()>43)name=name.substring(0,40)+"...";
@@ -7517,8 +7651,8 @@ private String privateMediaSize(long bytes) {
             }
             if(y>690){
                 document.finishPage(page);pageNumber++;
-                page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());
-                canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
+                page=document.startPage(new PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create());
+                canvas=page.getCanvas();canvas.scale(pageScale,pageScale);y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
             }
             double subtotal=invoice.optDouble("subtotal",invoice.optDouble("total")+invoice.optDouble("discount"));
             double discount=invoice.optDouble("discount");
@@ -7529,7 +7663,7 @@ private String privateMediaSize(long bytes) {
             canvas.drawText("Discount: PKR "+String.format(Locale.US,"%,.2f",discount),555,y,paint);y+=18;
             for(int i=0;i<taxLines.length();i++){
                 JSONObject tax=taxLines.optJSONObject(i);if(tax==null)continue;
-                if(y>755){paint.setTextAlign(Paint.Align.LEFT);document.finishPage(page);pageNumber++;page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,pageNumber).create());canvas=page.getCanvas();y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);paint.setTextAlign(Paint.Align.RIGHT);}
+                if(y>755){paint.setTextAlign(Paint.Align.LEFT);document.finishPage(page);pageNumber++;page=document.startPage(new PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create());canvas=page.getCanvas();canvas.scale(pageScale,pageScale);y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);paint.setTextAlign(Paint.Align.RIGHT);}
                 String taxLabel=tax.optString("tax_name","Tax / levy");if(taxLabel.length()>34)taxLabel=taxLabel.substring(0,31)+"...";
                 canvas.drawText(taxLabel+": PKR "+String.format(Locale.US,"%,.2f",tax.optDouble("tax_amount")),555,y,paint);y+=17;
             }
@@ -7541,7 +7675,28 @@ private String privateMediaSize(long bytes) {
                     :officialConfirmed?"Generated from PRIME TRADE Official invoice data"
                     :"CACHED SUMMARY · Official server was not re-verified";
             if(items.length()==0)provenance+=" · ITEM DETAILS NOT CACHED";
+            if(y>635){
+                document.finishPage(page);pageNumber++;
+                page=document.startPage(new PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create());
+                canvas=page.getCanvas();canvas.scale(pageScale,pageScale);
+                y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber)+24;
+            }
             canvas.drawText(provenance,40,Math.min(y,800),paint);
+            float signatureTop=Math.max(y+28f,650f);
+            if(signatureTop+100f>805f){
+                document.finishPage(page);pageNumber++;
+                page=document.startPage(new PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create());
+                canvas=page.getCanvas();canvas.scale(pageScale,pageScale);
+                y=drawInvoicePdfHeader(canvas,paint,invoice,provisional,officialConfirmed,pageNumber);
+                signatureTop=Math.max(y+28f,650f);
+            }
+            paint.setColor(0xFF7A8C88);paint.setStrokeWidth(0.8f);paint.setTextSize(8.5f);
+            paint.setTypeface(Typeface.DEFAULT);paint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawLine(40,signatureTop+57f,220,signatureTop+57f,paint);
+            canvas.drawText("Customer acknowledgement",40,signatureTop+72f,paint);
+            canvas.drawLine(382,signatureTop+57f,555,signatureTop+57f,paint);
+            canvas.drawText("Issued by / Authorised signature",382,signatureTop+72f,paint);
+            drawOfficialStamp(canvas,426f,signatureTop,82f);
             document.finishPage(page);
             String safeNumber=invoice.optString("invoice_no","cash_memo").replaceAll("[^A-Za-z0-9._-]","_");
             File file=new File(directory,"prime_trade_invoice_"+safeNumber+"_"+System.currentTimeMillis()+".pdf");
@@ -7644,12 +7799,19 @@ private String privateMediaSize(long bytes) {
             Toast.makeText(activity,"Printing is not available for this read-only rank.",Toast.LENGTH_LONG).show();
             return;
         }
-        final String[] paperSizes={"A4 document","80 mm thermal receipt","58 mm mini thermal receipt"};
+        final String[] paperSizes={
+                "A4 · Detailed office invoice",
+                "A5 · Standard compact",
+                "A6 · Pocket invoice",
+                "80 mm · Standard thermal",
+                "58 mm · Compact thermal",
+                "58 mm · Ultra-compact thermal"
+        };
         new AlertDialog.Builder(activity)
-                .setTitle("Choose cash memo paper size")
+                .setTitle("Choose PRIME TRADE print format")
                 .setItems(paperSizes,(dialog,which)->{
-                    String paper=which==0?"A4":which==1?"80mm":"58mm";
-                    startInvoicePrint(invoice,items,taxLines,customer,provisional,officialConfirmed,paper);
+                    String[] paperCodes={"A4","A5","A6","80mm","58mm","58mm-ultra"};
+                    startInvoicePrint(invoice,items,taxLines,customer,provisional,officialConfirmed,paperCodes[which]);
                 })
                 .setNegativeButton("Cancel",null)
                 .show();
@@ -7709,10 +7871,10 @@ private String privateMediaSize(long bytes) {
         return y+lineHeight;
     }
 
-    private int thermalReceiptHeightPoints(JSONObject invoice,JSONArray items,JSONArray taxLines,boolean narrow58) {
+    private int thermalReceiptHeightPoints(JSONObject invoice,JSONArray items,JSONArray taxLines,boolean narrow58,boolean ultraCompact) {
         int width=narrow58?164:227;
-        float margin=narrow58?7f:9f;
-        float fontSize=narrow58?7f:8f;
+        float margin=narrow58?(ultraCompact?5f:7f):9f;
+        float fontSize=narrow58?(ultraCompact?6f:7f):8f;
         float lineHeight=fontSize*1.48f;
         float textWidth=width-margin*2;
         Paint measure=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -7734,18 +7896,19 @@ private String privateMediaSize(long bytes) {
             if(tax==null)continue;
             lines+=countReceiptLines(tax.optString("tax_name","Tax / levy"),measure,textWidth)+1;
         }
-        return Math.max(300,(int)Math.ceil(38+lines*lineHeight+80));
+        return Math.max(300,(int)Math.ceil(38+lines*lineHeight+170));
     }
 
     private File createThermalReceiptPdfFile(JSONObject invoice,JSONArray items,JSONArray taxLines,
-                                             boolean provisional,boolean officialConfirmed,boolean narrow58) throws Exception {
+                                             boolean provisional,boolean officialConfirmed,boolean narrow58,
+                                             boolean ultraCompact) throws Exception {
         int width=narrow58?164:227;
-        float margin=narrow58?7f:9f;
+        float margin=narrow58?(ultraCompact?5f:7f):9f;
         float right=width-margin;
         float textWidth=width-margin*2;
-        float bodySize=narrow58?7f:8f;
+        float bodySize=narrow58?(ultraCompact?6f:7f):8f;
         float lineHeight=bodySize*1.48f;
-        int height=thermalReceiptHeightPoints(invoice,items,taxLines,narrow58);
+        int height=thermalReceiptHeightPoints(invoice,items,taxLines,narrow58,ultraCompact);
         PdfDocument document=new PdfDocument();
         try {
             File directory=new File(activity.getCacheDir(),"reports");
@@ -7760,7 +7923,7 @@ private String privateMediaSize(long bytes) {
             float y=15;
             canvas.drawText("PRIME TRADE",width/2f,y,paint);
             y+=lineHeight+2;
-            paint.setTextSize(narrow58?6.5f:7.2f);
+            paint.setTextSize(narrow58?(ultraCompact?5.6f:6.5f):7.2f);
             paint.setTypeface(Typeface.DEFAULT);
             canvas.drawText("BUSINESS MANAGEMENT · OFFICIAL",width/2f,y,paint);
             y+=lineHeight+2;
@@ -7843,13 +8006,23 @@ private String privateMediaSize(long bytes) {
             y=drawReceiptSummaryRow(canvas,paint,"Received",money(paid),margin,right,y,lineHeight,false);
             y=drawReceiptSummaryRow(canvas,paint,"Balance due",money(Math.max(0,total-paid)),margin,right,y,lineHeight,true);
             y+=lineHeight;
+            float stampSize=narrow58?(ultraCompact?36f:41f):50f;
+            float stampTop=y+3f;
+            drawOfficialStamp(canvas,(width-stampSize)/2f,stampTop,stampSize);
+            paint.setColor(0xFF7A8C88);paint.setStrokeWidth(0.65f);
+            canvas.drawLine(margin,stampTop+stampSize*.72f,right,stampTop+stampSize*.72f,paint);
+            y=stampTop+stampSize+lineHeight;
             paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTextSize(narrow58?(ultraCompact?5.5f:6f):7f);
+            canvas.drawText("Issued by / Authorised signature",width/2f,y,paint);
+            y+=lineHeight;
             paint.setTypeface(Typeface.DEFAULT_BOLD);
-            paint.setTextSize(narrow58?7f:8f);
+            paint.setTextSize(narrow58?(ultraCompact?6f:6.5f):8f);
             canvas.drawText("PRIME TRADE Official",width/2f,y,paint);
             y+=lineHeight;
             paint.setTypeface(Typeface.DEFAULT);
-            paint.setTextSize(narrow58?6f:7f);
+            paint.setTextSize(narrow58?(ultraCompact?5f:5.5f):6.5f);
             canvas.drawText(provisional?"Saved on this phone · Awaiting sync":"Thank you",width/2f,y,paint);
 
             document.finishPage(page);
@@ -7874,19 +8047,25 @@ private String privateMediaSize(long bytes) {
                 Toast.makeText(activity,"Only the account that created this cash memo can print it in the Android app.",Toast.LENGTH_LONG).show();
                 return;
             }
-            boolean a4="A4".equals(paper);
-            boolean narrow58="58mm".equals(paper);
-            printFile=a4
-                    ?createInvoicePdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed)
-                    :createThermalReceiptPdfFile(invoice,items,taxLines,provisional,officialConfirmed,narrow58);
+            boolean officePaper="A4".equals(paper)||"A5".equals(paper)||"A6".equals(paper);
+            boolean narrow58=paper.startsWith("58mm");
+            boolean ultraCompact="58mm-ultra".equals(paper);
+            printFile=officePaper
+                    ?createInvoicePdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed,paper)
+                    :createThermalReceiptPdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed,narrow58,ultraCompact);
             PrintManager printManager=(PrintManager)activity.getSystemService(Context.PRINT_SERVICE);
             if(printManager==null)throw new IllegalStateException("Android print service is not available on this device.");
-            int widthMils=a4?PrintAttributes.MediaSize.ISO_A4.getWidthMils():(narrow58?2283:3150);
-            int heightMils=a4?PrintAttributes.MediaSize.ISO_A4.getHeightMils()
-                    :(int)Math.ceil(thermalReceiptHeightPoints(invoice,items,taxLines,narrow58)*1000.0/72.0);
-            PrintAttributes.MediaSize mediaSize=a4?PrintAttributes.MediaSize.ISO_A4
-                    :new PrintAttributes.MediaSize(narrow58?"PRIME_TRADE_58MM":"PRIME_TRADE_80MM",
-                            narrow58?"58 mm mini receipt":"80 mm thermal receipt",widthMils,heightMils);
+            PrintAttributes.MediaSize mediaSize;
+            if("A5".equals(paper))mediaSize=PrintAttributes.MediaSize.ISO_A5;
+            else if("A6".equals(paper))mediaSize=PrintAttributes.MediaSize.ISO_A6;
+            else if(officePaper)mediaSize=PrintAttributes.MediaSize.ISO_A4;
+            else {
+                int widthMils=narrow58?2283:3150;
+                int heightMils=(int)Math.ceil(thermalReceiptHeightPoints(invoice,items,taxLines,narrow58,ultraCompact)*1000.0/72.0);
+                mediaSize=new PrintAttributes.MediaSize(narrow58?"PRIME_TRADE_58MM":"PRIME_TRADE_80MM",
+                        ultraCompact?"58 mm ultra-compact receipt":narrow58?"58 mm compact receipt":"80 mm thermal receipt",
+                        widthMils,heightMils);
+            }
             PrintAttributes attributes=new PrintAttributes.Builder()
                     .setMediaSize(mediaSize)
                     .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
