@@ -6507,9 +6507,82 @@ private String privateMediaSize(long bytes) {
                 }).show());
     }
 
+    private String formatResourceBytes(long bytes) {
+        if (bytes < 0) return "Not available";
+        if (bytes >= 1024L * 1024L) return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+        if (bytes >= 1024L) return String.format(Locale.US, "%.1f KB", bytes / 1024.0);
+        return bytes + " bytes";
+    }
+
+    private void addNativeResourceGuardian() {
+        cardTitle("Resource & Recovery Guard");
+
+        int queueTotal = store.pendingCount();
+        int failed = store.failedCount();
+        int pending = queueTotal >= 0 && failed >= 0 ? Math.max(0, queueTotal - failed) : -1;
+        int cached = store.cacheCount();
+        int localRows = store.localRowCount();
+        int integrityIssues = store.integrityIssueCount();
+        String integrityWarning = store.integrityWarning();
+
+        java.io.File database = activity.getDatabasePath("prime_trade_offline.db");
+        long databaseBytes = 0L;
+        for (String suffix : new String[]{"", "-wal", "-shm"}) {
+            java.io.File part = new java.io.File(database.getAbsolutePath() + suffix);
+            if (part.isFile()) databaseBytes += Math.max(0L, part.length());
+        }
+
+        addListRow("Local encrypted database",
+                formatResourceBytes(databaseBytes) + " across the SQLite database and active WAL/SHM files. This is a device-local measurement; it is not uploaded.",
+                database.exists() ? "ON THIS DEVICE" : "NOT CREATED");
+        addListRow("Encrypted API cache",
+                cached < 0 ? "The cache index could not be read. Do not clear app storage." :
+                        cached + " cached API snapshot(s). Payload columns remain protected by the existing Android Keystore encryption layer.",
+                cached < 0 ? "CHECK NEEDED" : "ENCRYPTED CACHE");
+        addListRow("Local optimistic rows",
+                localRows < 0 ? "The local row index could not be read. Original encrypted rows have not been removed." :
+                        localRows + " locally saved row(s) awaiting their normal server mapping / acknowledgement.",
+                localRows < 0 ? "CHECK NEEDED" : "DEVICE ONLY");
+        addListRow("Offline outbox",
+                queueTotal < 0 || failed < 0
+                        ? "The outbox count could not be verified. Do not uninstall or clear app data."
+                        : pending + " waiting entry/entries · " + failed + " failed or quarantined. Existing queue semantics are unchanged.",
+                queueTotal < 0 || failed < 0 ? "CHECK NEEDED" : (failed > 0 ? "REVIEW REQUIRED" : (pending > 0 ? "WAITING FOR SERVER" : "CLEAR")));
+        addListRow("Last successful data refresh",
+                store.latestSyncLabel() + ". The date is taken from the existing local cache metadata.",
+                "LOCAL SYNC HISTORY");
+        addListRow("Offline data integrity",
+                integrityWarning == null
+                        ? (integrityIssues == 0 ? "No local integrity exception is recorded. A full SQLite quick-check can be run below." :
+                            integrityIssues + " integrity warning(s) are recorded for Owner / support review.")
+                        : integrityWarning,
+                integrityIssues < 0 ? "NOT VERIFIED" : (integrityIssues == 0 ? "NO RECORDED ISSUES" : "REVIEW REQUIRED"));
+        addListRow("Encryption at rest",
+                "Offline cache, queued business payloads and local rows use AES-GCM through the existing non-exportable Android Keystore key. This panel never reads or exports that key.",
+                "ANDROID KEYSTORE");
+        addListRow("Telemetry & privacy",
+                "These counters stay on this phone. No customer names, invoices, payment values, message bodies, session tokens, device IDs or GPS data are sent by this panel.",
+                "LOCAL ONLY");
+
+        Button check = primaryButton("◈  Run local integrity & resource check");
+        check.setOnClickListener(v -> {
+            check.setEnabled(false);
+            boolean healthy = store.verifyDatabaseIntegrity();
+            int afterIssues = store.integrityIssueCount();
+            String message = healthy
+                    ? "Local SQLite quick-check passed. No business records or pending mutations were changed."
+                    : "Local integrity check needs review. Keep this app installed; encrypted records were not automatically reset.";
+            if (afterIssues > 0) message += " Recorded integrity warning(s): " + afterIssues + ".";
+            Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+            render("settings");
+        });
+        body.addView(check);
+    }
+
     private void renderSettings() {
         heading("My PRIME TRADE app","Security, privacy, offline storage and device protection.");
         addNativeSecurityCommandPanel();
+        addNativeResourceGuardian();
         addPrimeCoreRuntimeUnit("SETTINGS");
         addMessengerStorageManager();
         cardTitle("Ultra Pro appearance & interaction");

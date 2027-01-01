@@ -85,6 +85,16 @@ public final class NativeWorkspaceNavigationSmokeTest {
                                 containsText(workspace, "This section could not be opened"));
                         assertFalse(section + " unexpectedly finished MainActivity",
                                 activity.isFinishing());
+                        if ("settings".equals(section)) {
+                            assertNotNull("Settings must expose the encrypted API cache resource row",
+                                    findText(workspace, "Encrypted API cache"));
+                            assertNotNull("Settings must expose the local optimistic row resource row",
+                                    findText(workspace, "Local optimistic rows"));
+                            assertNotNull("Settings must expose the encrypted offline outbox health row",
+                                    findText(workspace, "Offline outbox"));
+                            assertNotNull("Settings must expose the local SQLite integrity action",
+                                    findText(workspace, "Run local integrity & resource check"));
+                        }
                         if ("customers".equals(section)) {
                             assertNotNull("Native Customers page must expose Customer Retention Radar",
                                     findText(workspace, "CUSTOMER RETENTION RADAR"));
