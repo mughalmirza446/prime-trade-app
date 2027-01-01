@@ -2,7 +2,6 @@ import java.awt.Color as AwtColor
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.security.MessageDigest
-import java.util.Base64
 import javax.imageio.ImageIO
 
 plugins {
@@ -28,8 +27,8 @@ android {
         // Updates open the verified official release page; Android retains final install confirmation.
         // Native Online Arena board layout heights are converted to px after dp-based sizing.
         // Microphone permission is used only for foreground Messenger voice notes.
-        versionCode = 180
-        versionName = "1.13.76"
+        versionCode = 181
+        versionName = "1.13.77"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["ptAdmobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("boolean", "PT_ADS_ENABLED", "false")
@@ -124,13 +123,16 @@ dependencyLocking {
 // Only uniform resizing and Android safe-zone placement are applied: no redraw or recolouring.
 val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
     val sourceLogoFile = layout.projectDirectory.file("src/main/assets/prime_trade_original_logo.jpg").asFile
-    val officialStampFile = layout.projectDirectory.file("src/main/assets/prime-trade-official-stamp.svg").asFile
+    val officialStampFile = layout.projectDirectory.file("src/main/assets/prime-trade-premium-round-stamp.png").asFile
+    val officialStampUrl = "https://prime-trade-v14.hatchable.site/prime-trade-premium-round-stamp.png"
+    val expectedStampSha256 = "8cf5bdaed05fd7605c558ba448cf7f734e2731866c72764c7eff82a615daa0f4"
     val logoFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/prime_trade_original_logo.jpg").asFile
     val foregroundFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/ic_launcher_foreground.png").asFile
     val densitySizes = mapOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
     inputs.file(sourceLogoFile)
-    inputs.file(officialStampFile)
-    outputs.files(logoFile, foregroundFile)
+    inputs.property("officialStampUrl", officialStampUrl)
+    inputs.property("expectedStampSha256", expectedStampSha256)
+    outputs.files(logoFile, foregroundFile, officialStampFile)
     densitySizes.keys.forEach { density ->
         outputs.file(layout.projectDirectory.file("src/main/res/mipmap-$density/ic_launcher.png"))
         outputs.file(layout.projectDirectory.file("src/main/res/mipmap-$density/ic_launcher_round.png"))
@@ -148,21 +150,29 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
         check(actualSha256 == expectedSha256) {
             "Official PRIME TRADE logo checksum mismatch; refusing to build with an unverified logo."
         }
-        check(officialStampFile.isFile) {
-            "The canonical PRIME TRADE official stamp is missing from Android assets."
+        // Fetch the one canonical round seal exported by the Official Web App.
+        // The asset is identical in web, Owner Control and Android; the checksum prevents drift.
+        officialStampFile.parentFile.mkdirs()
+        val stampConnection = java.net.URL(officialStampUrl).openConnection().apply {
+            connectTimeout = 15000
+            readTimeout = 30000
         }
-        val stampSvg = officialStampFile.readText(Charsets.UTF_8)
-        check(stampSvg.contains("<svg") && stampSvg.contains("PRIME TRADE")) {
-            "The Android official stamp SVG is invalid or has lost its PRIME TRADE identity."
+        stampConnection.getInputStream().use { input ->
+            officialStampFile.outputStream().use { output -> input.copyTo(output) }
         }
-        val embeddedLogoBase64 = Regex("href=\\\"data:image/jpeg;base64,([^\\\"]+)\\\"")
-            .find(stampSvg)?.groupValues?.get(1)
-            ?: error("The official stamp must embed the original PRIME TRADE JPEG logo.")
-        val embeddedLogoBytes = Base64.getDecoder().decode(embeddedLogoBase64)
-        val embeddedLogoSha256 = MessageDigest.getInstance("SHA-256").digest(embeddedLogoBytes)
+        check(officialStampFile.isFile && officialStampFile.length() > 0L) {
+            "The canonical PRIME TRADE premium round seal could not be downloaded."
+        }
+        val stampBytes = officialStampFile.readBytes()
+        val stampSha256 = MessageDigest.getInstance("SHA-256").digest(stampBytes)
             .joinToString("") { "%02x".format(it) }
-        check(embeddedLogoSha256 == expectedSha256) {
-            "Official stamp logo checksum mismatch; the stamp must use the exact original PRIME TRADE logo."
+        check(stampSha256 == expectedStampSha256) {
+            "Premium PRIME TRADE round seal checksum mismatch; all three platforms must use the same central-emblem artwork."
+        }
+        val stampImage = ImageIO.read(officialStampFile)
+            ?: error("The official PRIME TRADE round seal PNG could not be decoded.")
+        check(stampImage.width >= 600 && stampImage.height == stampImage.width && stampImage.colorModel.hasAlpha()) {
+            "The official PRIME TRADE round seal must be a high-resolution square PNG with transparent outer background."
         }
 
         logoFile.parentFile.mkdirs()
@@ -194,7 +204,7 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
             ImageIO.write(canvas, "png", folder.resolve("ic_launcher.png"))
             ImageIO.write(canvas, "png", folder.resolve("ic_launcher_round.png"))
         }
-        println("Verified original PRIME TRADE logo ($actualSha256); generated full-size launcher icons with 72% adaptive safe-zone scale.")
+        println("Verified original PRIME TRADE logo ($actualSha256) and canonical premium round seal ($stampSha256); generated full-size launcher icons with 72% adaptive safe-zone scale.")
     }
 }
 
