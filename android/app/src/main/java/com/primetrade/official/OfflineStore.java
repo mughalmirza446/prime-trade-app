@@ -406,6 +406,24 @@ public final class OfflineStore extends SQLiteOpenHelper {
         }
     }
 
+    public int cacheCount() {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM api_cache", null)) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        } catch (Exception error) {
+            recordIntegrityIssue("cache_count");
+            return -1;
+        }
+    }
+
+    public int localRowCount() {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM local_rows", null)) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        } catch (Exception error) {
+            recordIntegrityIssue("local_row_count");
+            return -1;
+        }
+    }
+
     public int integrityIssueCount() {
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT COUNT(*) FROM local_meta WHERE meta_key GLOB 'integrity_issue_*'", null)) {
