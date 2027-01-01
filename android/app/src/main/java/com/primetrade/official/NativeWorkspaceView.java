@@ -8052,7 +8052,7 @@ private String privateMediaSize(long bytes) {
             boolean ultraCompact="58mm-ultra".equals(paper);
             printFile=officePaper
                     ?createInvoicePdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed,paper)
-                    :createThermalReceiptPdfFile(invoice,items,taxLines,customer,provisional,officialConfirmed,narrow58,ultraCompact);
+                    :createThermalReceiptPdfFile(invoice,items,taxLines,provisional,officialConfirmed,narrow58,ultraCompact);
             PrintManager printManager=(PrintManager)activity.getSystemService(Context.PRINT_SERVICE);
             if(printManager==null)throw new IllegalStateException("Android print service is not available on this device.");
             PrintAttributes.MediaSize mediaSize;
