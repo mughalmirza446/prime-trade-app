@@ -2,6 +2,7 @@ import java.awt.Color as AwtColor
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.security.MessageDigest
+import java.net.URL
 import javax.imageio.ImageIO
 
 plugins {
@@ -153,7 +154,7 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
         // Fetch the one canonical round seal exported by the Official Web App.
         // The asset is identical in web, Owner Control and Android; the checksum prevents drift.
         officialStampFile.parentFile.mkdirs()
-        val stampConnection = java.net.URL(officialStampUrl).openConnection().apply {
+        val stampConnection = URL(officialStampUrl).openConnection().apply {
             connectTimeout = 15000
             readTimeout = 30000
         }
