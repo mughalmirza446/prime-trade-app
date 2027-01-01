@@ -123,10 +123,12 @@ dependencyLocking {
 // Only uniform resizing and Android safe-zone placement are applied: no redraw or recolouring.
 val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
     val sourceLogoFile = layout.projectDirectory.file("src/main/assets/prime_trade_original_logo.jpg").asFile
+    val officialStampFile = layout.projectDirectory.file("src/main/assets/prime-trade-official-stamp.svg").asFile
     val logoFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/prime_trade_original_logo.jpg").asFile
     val foregroundFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/ic_launcher_foreground.png").asFile
     val densitySizes = mapOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
     inputs.file(sourceLogoFile)
+    inputs.file(officialStampFile)
     outputs.files(logoFile, foregroundFile)
     densitySizes.keys.forEach { density ->
         outputs.file(layout.projectDirectory.file("src/main/res/mipmap-$density/ic_launcher.png"))
@@ -144,6 +146,22 @@ val prepareOfficialBrandAssets = tasks.register("prepareOfficialBrandAssets") {
             .joinToString("") { "%02x".format(it) }
         check(actualSha256 == expectedSha256) {
             "Official PRIME TRADE logo checksum mismatch; refusing to build with an unverified logo."
+        }
+        check(officialStampFile.isFile) {
+            "The canonical PRIME TRADE official stamp is missing from Android assets."
+        }
+        val stampSvg = officialStampFile.readText(Charsets.UTF_8)
+        check(stampSvg.contains("<svg") && stampSvg.contains("PRIME TRADE")) {
+            "The Android official stamp SVG is invalid or has lost its PRIME TRADE identity."
+        }
+        val embeddedLogoBase64 = Regex("href=\\\"data:image/jpeg;base64,([^\\\"]+)\\\"")
+            .find(stampSvg)?.groupValues?.get(1)
+            ?: error("The official stamp must embed the original PRIME TRADE JPEG logo.")
+        val embeddedLogoBytes = java.util.Base64.getDecoder().decode(embeddedLogoBase64)
+        val embeddedLogoSha256 = MessageDigest.getInstance("SHA-256").digest(embeddedLogoBytes)
+            .joinToString("") { "%02x".format(it) }
+        check(embeddedLogoSha256 == expectedSha256) {
+            "Official stamp logo checksum mismatch; the stamp must use the exact original PRIME TRADE logo."
         }
 
         logoFile.parentFile.mkdirs()
