@@ -6575,8 +6575,9 @@ private String privateMediaSize(long bytes) {
                         ? "Local SQLite quick-check passed. No business records or pending mutations were changed."
                         : "Local integrity check needs review. Keep this app installed; encrypted records were not automatically reset.";
                 if (afterIssues > 0) message += " Recorded integrity warning(s): " + afterIssues + ".";
+                final String resultMessage = message;
                 new Handler(Looper.getMainLooper()).post(() -> {
-                    Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity, resultMessage, Toast.LENGTH_LONG).show();
                     render("settings");
                 });
             }, "pt-resource-integrity-check");
