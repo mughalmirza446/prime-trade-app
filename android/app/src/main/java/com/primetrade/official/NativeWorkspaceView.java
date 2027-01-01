@@ -7492,54 +7492,20 @@ private String privateMediaSize(long bytes) {
      * The source logo itself is drawn as-is; only the surrounding stamp ring is added.
      */
     private Bitmap createOfficialStampBitmap(int size) {
-        int edge=Math.max(180,Math.min(512,size));
-        Bitmap stamp=Bitmap.createBitmap(edge,edge,Bitmap.Config.ARGB_8888);
-        Canvas canvas=new Canvas(stamp);
-        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0xFFFFFEF8);
-        canvas.drawCircle(edge/2f,edge/2f,edge*.475f,paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(edge*.026f);
-        paint.setColor(0xFF14533F);
-        canvas.drawCircle(edge/2f,edge/2f,edge*.465f,paint);
-        paint.setStrokeWidth(edge*.012f);
-        paint.setColor(0xFFC69A47);
-        canvas.drawCircle(edge/2f,edge/2f,edge*.425f,paint);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFF14533F);
-        paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(edge*.075f);
-        Path topArc=new Path();
-        topArc.addArc(new RectF(edge*.13f,edge*.13f,edge*.87f,edge*.87f),205f,130f);
-        canvas.drawTextOnPath("PRIME TRADE",topArc,0f,0f,paint);
-
-        paint.setColor(Color.WHITE);
-        canvas.drawRoundRect(new RectF(edge*.225f,edge*.275f,edge*.775f,edge*.765f),
-                edge*.035f,edge*.035f,paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(edge*.009f);
-        paint.setColor(0xFFC69A47);
-        canvas.drawRoundRect(new RectF(edge*.225f,edge*.275f,edge*.775f,edge*.765f),
-                edge*.035f,edge*.035f,paint);
-        paint.setStyle(Paint.Style.FILL);
-        Bitmap logo=null;
-        try(java.io.InputStream input=activity.getAssets().open("prime_trade_original_logo.jpg")) {
-            logo=BitmapFactory.decodeStream(input);
+        try(java.io.InputStream input=activity.getAssets().open("prime-trade-premium-round-stamp.png")) {
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inScaled=false;
+            options.inPreferredConfig=Bitmap.Config.ARGB_8888;
+            Bitmap source=BitmapFactory.decodeStream(input,null,options);
+            if(source==null)throw new IllegalStateException("The premium PRIME TRADE round seal image could not be decoded.");
+            int edge=Math.max(180,Math.min(1024,size));
+            Bitmap scaled=Bitmap.createScaledBitmap(source,edge,edge,true);
+            if(scaled!=source)source.recycle();
+            return scaled;
         } catch(Exception error) {
-            android.util.Log.e("PRIME TRADE","Original PRIME TRADE logo could not be loaded for the official stamp.",error);
+            android.util.Log.e("PRIME TRADE","The canonical premium round business seal could not be loaded for invoice printing.",error);
+            throw new IllegalStateException("The official PRIME TRADE round seal is unavailable. Please refresh the app before printing this invoice.",error);
         }
-        if(logo!=null) {
-            Paint logoPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-            canvas.drawBitmap(logo,null,new RectF(edge*.245f,edge*.295f,edge*.755f,edge*.745f),logoPaint);
-            logo.recycle();
-        }
-        paint.setColor(0xFF14533F);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        paint.setTextSize(edge*.050f);
-        canvas.drawText("TRUST & QUANTITY",edge/2f,edge*.895f,paint);
-        return stamp;
     }
 
     private void drawOfficialStamp(Canvas canvas,float left,float top,float size) {
@@ -7694,9 +7660,11 @@ private String privateMediaSize(long bytes) {
             paint.setTypeface(Typeface.DEFAULT);paint.setTextAlign(Paint.Align.LEFT);
             canvas.drawLine(40,signatureTop+57f,220,signatureTop+57f,paint);
             canvas.drawText("Customer acknowledgement",40,signatureTop+72f,paint);
-            canvas.drawLine(382,signatureTop+57f,555,signatureTop+57f,paint);
-            canvas.drawText("Issued by / Authorised signature",382,signatureTop+72f,paint);
             drawOfficialStamp(canvas,426f,signatureTop,82f);
+            paint.setColor(0xFF345748);paint.setStrokeWidth(0.9f);
+            canvas.drawLine(382,signatureTop+57f,555,signatureTop+57f,paint);
+            paint.setColor(0xFF7A8C88);paint.setTextSize(8.5f);
+            canvas.drawText("Issued by / Authorised signature",382,signatureTop+72f,paint);
             document.finishPage(page);
             String safeNumber=invoice.optString("invoice_no","cash_memo").replaceAll("[^A-Za-z0-9._-]","_");
             File file=new File(directory,"prime_trade_invoice_"+safeNumber+"_"+System.currentTimeMillis()+".pdf");
